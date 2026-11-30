@@ -148,6 +148,19 @@
     return all.find((x) => norm(x.section.title) === t) || all.find((x) => norm(x.section.title).includes(t)) || null;
   }
 
+  const PANELS = ['storage-health', 'vm-panel', 'object-storage', 'backup-panel'];
+  /** Bloco de painel do mesmo tipo já no book: o da mesma origem (sincronização anterior) ou um vazio
+   *  adicionado à mão (sem cloud ou da mesma cloud). Painel preenchido pela planilha fica como está. */
+  function panelInBook(it, T) {
+    const type = it.blocks && it.blocks[0] && it.blocks[0].type;
+    if (!PANELS.includes(type)) return null;
+    const all = allSections(T).flatMap((x) => x.section.blocks.map((block) => ({ block, section: x.section })));
+    const mine = all.filter((x) => x.block.type === type && x.block.data && !x.block.data.fromTable);
+    return mine.find((x) => x.block.data.origin === it.origin)
+      || mine.find((x) => BT.blocks.isEmpty(x.block) && (!x.block.data.provider || x.block.data.provider === it.provider))
+      || null;
+  }
+
   function plan(it, T, keepDest) {
     if (it.destTitle && !keepDest) {
       const cloudP = it.provider && !it.global && !BT.data.providers[it.provider]?.tool && it.provider !== 'generic';
@@ -155,6 +168,9 @@
       const hit = scoped ? byDestTitle(scoped, it.destTitle) : byDestTitle(T, it.destTitle);
       it.dest = hit ? hit.section.id : '__new__';
       it.newTitle = hit ? '' : (it.newTitleHint || it.destTitle);
+      // painel (storage, VMs, buckets, backup) que já está no book: a sincronização preenche ele, na seção onde estiver
+      const own = it.kind === 'blocks' ? panelInBook(it, scoped || T) : null;
+      if (own) { it.dest = own.section.id; it.newTitle = ''; it.include = true; it.replaceEmptyType = own.block.type; }
       if (it.kind === 'data') {
         it.mapper = it.forceMapper || 'raw';
         // tableTitle (ex.: "Pools" no SAN / NAS): só substitui a planilha com esse título; sem ela, cria uma nova
@@ -374,6 +390,8 @@
             let at = sec.blocks.findIndex(same);
             // bloco anterior: o da mesma origem ou o vazio do template que este vai substituir (herda as opções dele)
             const prev = at >= 0 ? sec.blocks[at] : (it.replaceEmptyType && sec.blocks.find((b) => b.type === it.replaceEmptyType && BT.blocks.isEmpty(b))) || null;
+            if (at < 0 && prev) at = sec.blocks.indexOf(prev); // entra no lugar do bloco vazio
+            if (at >= 0) at -= sec.blocks.slice(0, at).filter((b) => same(b) || (it.replaceEmptyType && b.type === it.replaceEmptyType && BT.blocks.isEmpty(b))).length;
             sec.blocks = sec.blocks.filter((b) => !same(b) && !(it.replaceEmptyType && b.type === it.replaceEmptyType && BT.blocks.isEmpty(b)));
             if (at < 0 || at > sec.blocks.length) at = 0;
             const fresh = it.blocks.map((b) => Object.assign(BT.core.utils.clone(b), { id: BT.uid('blk'), include: true }));
@@ -383,6 +401,8 @@
             // topologia: mantém o que foi ajustado no mês anterior (título, redes ocultas, subnets/gateways)
             // score: mantém o que mostrar no book e o mês escolhido para o comparativo
             fresh.forEach((b) => { if (b.type === 'score' && prev && prev.type === 'score') ['show', 'compareWith', 'note'].forEach((k) => { if (prev.data[k] !== undefined) b.data[k] = prev.data[k]; }); });
+            // painéis: mantém o que foi ajustado no bloco anterior (partes exibidas, título, resumo, aviso de firmware)
+            fresh.forEach((b) => { if (PANELS.includes(b.type) && prev && prev.type === b.type) ['show', 'title', 'resumo', 'firmwareNote'].forEach((k) => { if (prev.data[k] !== undefined && prev.data[k] !== '' && !(k === 'show' && !Object.keys(prev.data[k] || {}).length)) b.data[k] = prev.data[k]; }); });
             // bloco novo sem anterior: opções padrão da equipe
             fresh.forEach((b) => { if (b.type === 'score' && !b.data.show && BT.data.defaults) BT.data.defaults.applyToBlock(b); });
             fresh.forEach((b) => { if (b.type === 'topology' && prev && prev.type === 'topology') ['title', 'hidden', ...(prev.data.styleByUser ? ['style', 'styleByUser', 'showSubnets', 'showGateways'] : [])].forEach((k) => { if (prev.data[k] !== undefined) b.data[k] = prev.data[k]; }); });

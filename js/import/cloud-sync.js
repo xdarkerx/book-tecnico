@@ -291,8 +291,8 @@
       // storages físicos: menu Storage Físico › SAN / NAS / On-Premises (cria o menu se o book não tiver)
       const onprem = { groupHint: 'storage fisico', groupNew: { title: 'Storage Físico', icon: '🗄️' }, sourceLabel: 'SNMP dos storages' };
       const n = res.summary.devices.length;
-      // painel em imagem vem desmarcado: dá para marcar na revisão ou adicionar o bloco depois
-      items.push(Object.assign({}, base, onprem, { include: false, id: BT.uid('zi'), kind: 'blocks', path: `Storage (SNMP) · Saúde operacional e pontos de atenção (${n} equipamento${n !== 1 ? 's' : ''})`, destTitle: 'SAN / NAS', newTitleHint: 'SAN / NAS / On-Premises', origin: 'snmp-storage', entry: { name: 'Storage' },
+      // painel de indicadores do Storage On-Premises (capacidade, saúde, localidades, pontos de atenção) na seção SAN / NAS
+      items.push(Object.assign({}, base, onprem, { include: true, id: BT.uid('zi'), kind: 'blocks', path: `Storage (SNMP) · Storage On-Premises — indicadores: capacidade, saúde e pontos de atenção (${n} equipamento${n !== 1 ? 's' : ''})`, destTitle: 'SAN / NAS', newTitleHint: 'SAN / NAS / On-Premises', origin: 'snmp-storage', entry: { name: 'Storage' },
         blocks: [{ type: 'storage-health', data: BT.blocks.infra.storageHealth(res.summary, opts.book) }] }));
       items.push(Object.assign(dataItem(res.sheets.storage, 'SAN / NAS', 'SAN / NAS / On-Premises', `Storages físicos (${n})`), onprem, { tableTitle: 'Storage físico (SNMP)' }));
     }

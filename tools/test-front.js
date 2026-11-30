@@ -50,6 +50,9 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   ok('painéis: Backup por compartimento (políticas, incrementais, full e resumo)');
   const bkJobs = I.backup([{ Item: 'j1', 'Situação': 'OK', Compartimento: 'PRD' }, { Item: 'j2', 'Situação': 'Falha', Compartimento: 'PRD' }], 'aws', {});
   assert.ok(/<b>2 backups<\/b> no período em <b>1 conta<\/b>: <b>1<\/b> concluído e <b>1<\/b> com falha/.test(defs['backup-panel'].render({ data: bkJobs }, {}))); ok('painéis: sem políticas, o painel de backup mostra os backups do período (concluídos e falhas)');
+  // vCenter sem nada no período: só "Sem agendamento" e snapshot → sem painel de backup
+  assert.strictEqual(I.backup([{ Item: 'vCenter Server (VCSA)', 'Situação': 'Sem agendamento', 'Frequência': '—' }, { Item: 'vm1 — snapshot "x"', 'Situação': 'Snapshot (não é backup)' }, { Item: 'vCenter — agendamento 1', 'Situação': 'Desativado' }], 'vmware', {}), null);
+  assert.ok(I.backup([{ Item: 'vCenter Server (VCSA)', 'Situação': 'Sem agendamento' }, { Item: 'vCenter — backup', 'Situação': 'OK' }], 'vmware', {})); ok('painéis: sem política nem backup no período não cria o painel de backup');
   // Storage On-Premises: classificação, localidades, capacidade crítica e pontos críticos
   const sh = I.storageHealth({ fetchedAt: '01/11/2026', devices: [
     { name: 'NAS-1', local: 'CENTRO', pct: 50, issues: [] },
