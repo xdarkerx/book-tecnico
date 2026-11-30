@@ -214,7 +214,9 @@
     const M = vmModel(d); const P = d.providerLabel || ''; const n = M.v.length;
     const cpuL = d.provider === 'oci' ? 'OCPUs' : 'vCPUs';
     let out = head('device', [P, d.period].filter(Boolean).join(' • '), 'Servidores / VMs — Visão Geral', 'Inventário de máquinas virtuais: estado, capacidade alocada, sistemas operacionais e distribuição');
-    if (show.kpis) out += `<div class="ipn-kpis k5">${kpi('device', C.p, n, 'VMs', 'inventariadas')}${kpi('check', C.green, M.on, 'Ligadas', n ? Math.round((M.on / n) * 100) + '% do parque' : '')}${kpi('crit', M.off ? C.orange : C.green, M.off, 'Desligadas', 'paradas ou inativas')}${kpi('stack', C.blue, M.cpu ? nf(M.cpu, M.cpu % 1 ? 1 : 0) : '—', cpuL, 'alocadas')}${kpi('db', C.sky, M.ram ? sizeTxt(M.ram) : '—', 'Memória', 'alocada')}</div>`;
+    // indicadores: só capacidade e risco (quantas VMs, ligadas e desligadas já estão no resumo e nos quadros)
+    const grpL = d.provider === 'oci' ? 'Compartimentos' : 'Grupos'; const nGrp = M.groups.filter(([g]) => g !== '—').length;
+    if (show.kpis) out += `<div class="ipn-kpis">${kpi('stack', C.blue, M.cpu ? nf(M.cpu, M.cpu % 1 ? 1 : 0) : '—', cpuL, 'alocadas')}${kpi('db', C.sky, M.ram ? sizeTxt(M.ram) : '—', 'Memória', 'alocada')}${kpi('device', C.p, nGrp || '—', grpL, 'com VMs')}${kpi('crit', M.sup.semSuporte.length ? C.red : C.green, M.sup.semSuporte.length, 'SO sem suporte', M.sup.atencao.length ? M.sup.atencao.length + ' com fim em até 12 meses' : 'do fabricante')}</div>`;
     const cards = [];
     if (show.grupos && M.groups.length && !(M.groups.length === 1 && M.groups[0][0] === '—')) cards.push(`<div class="ipn-card"><div class="ipn-h">VMs por ${d.provider === 'oci' ? 'compartimento' : 'grupo'}</div><div class="ipn-hs">Quantidade e participação no total</div>${bars(M.groups.slice(0, 10).map(([g, x]) => ({ label: g, value: x, pct: (x / n) * 100 })), M.groups[0][1])}</div>`);
     if (show.so && n) {
@@ -238,7 +240,8 @@
   }
   function vmWord(d) {
     const M = vmModel(d);
-    return wKpis([['VMs', M.v.length], ['Ligadas', M.on], ['Desligadas', M.off], [d.provider === 'oci' ? 'OCPUs' : 'vCPUs', nf(M.cpu, M.cpu % 1 ? 1 : 0)], ['Memória', M.ram ? sizeTxt(M.ram) : '—']])
+    return wKpis([[d.provider === 'oci' ? 'OCPUs' : 'vCPUs', nf(M.cpu, M.cpu % 1 ? 1 : 0)], ['Memória', M.ram ? sizeTxt(M.ram) : '—'], ['SO sem suporte', M.sup.semSuporte.length]])
+      + `<p style="font-family:Arial;font-size:9pt;margin:4pt 0">${M.v.length} VM(s): ${M.on} ligada(s) e ${M.off} desligada(s).</p>`
       + wTable([d.provider === 'oci' ? 'Compartimento' : 'Grupo', 'VMs'], M.groups.map(([g, x]) => [g, String(x)]))
       + wTable(['Sistema operacional', 'VMs'], M.os.map(([g, x]) => [g, String(x)]));
   }

@@ -56,7 +56,7 @@
   }
 
   // ── o que mostrar no book (data.show) ──
-  const SHOW_DEF = { recs: true, alerts: true, charts: false, compare: true, evolution: false };
+  const SHOW_DEF = { recs: true, alerts: true, compare: true, evolution: false };
   const show = (d) => Object.assign({}, SHOW_DEF, d.show || {});
 
   // ── comparativo: pontuação dos books dos meses anteriores (data.history = [{ label, mes: 'AAAA-MM', value }], data.month = mês do book) ──
@@ -81,7 +81,7 @@
   const fmtN = (n) => String(n).replace('.', ',');
   const cmp = (d, i) => { const c = compare(d, i); return c ? `<div class="bscore-cmp" style="color:${c.color}">${BT.esc(c.text)}</div>` : ''; };
   const chart = (data, ctx) => BT.blocks.renderBook({ type: 'chart', include: true, data: Object.assign({ source: 'manual', table: {}, showValues: true, legend: true, height: 220, unit: '' }, data) }, ctx);
-  /** Gráfico de evolução (opcional) e gráficos de risco (rosca/colunas). */
+  /** Gráfico de evolução (opcional). Os gráficos de risco saíram: o cartão e as tabelas já trazem os números por risco. */
   function extras(b, ctx) {
     const d = b.data; const sh = show(d); let out = '';
     if (sh.evolution && d.month) {
@@ -91,13 +91,6 @@
         const series = items.map((i) => ({ name: i.label || 'Score', values: months.map((m) => (m === d.month ? num(i.value) : (hist(d, i.label).find((x) => x.mes === m) || {}).value ?? '')) }));
         out += chart({ title: 'Evolução da pontuação', kind: 'line', labels: months.map(mesLabel), series, unit: '%', legend: series.length > 1, height: 200 }, ctx);
       }
-    }
-    if (sh.charts) {
-      const by = (t) => { const c = {}; const si = t ? t.columns.findIndex(isSevCol) : -1; if (si >= 0) rowsOf(t).forEach((r) => { const l = levelOf(r[si]); if (l) c[l] = (c[l] || 0) + 1; }); return LEVELS.filter(([k]) => c[k]).map(([k, l]) => [l, c[k]]); };
-      const f = fmtOf(d.provider);
-      const rc = sh.recs ? by(d.recs) : []; const al = sh.alerts ? by(d.alerts) : [];
-      if (rc.length) out += chart({ title: `${f.recsTitle} por risco`, kind: 'donut', labels: rc.map((x) => x[0]), series: [{ name: 'Itens', values: rc.map((x) => x[1]) }] }, ctx);
-      if (al.length) out += chart({ title: `${f.alertsTitle} por risco`, kind: 'column', labels: al.map((x) => x[0]), series: [{ name: 'Itens', values: al.map((x) => x[1]) }], legend: false }, ctx);
     }
     return out;
   }
@@ -199,7 +192,7 @@
       const boxes = {};
       const toggle = (k, label) => h('label', { class: 'cp' }, [boxes[k] = h('input', { type: 'checkbox', checked: sh[k], onchange: (e) => { d.show = Object.assign(show(d), { [k]: e.target.checked }); ctx.save(); drawHist(); } }), label]);
       const showRow = h('div', { class: 'score-show' }, [h('span', { class: 'lbl' }, 'Mostrar no book'), h('div', { class: 'cprow' }, [
-        toggle('recs', '💡 Recomendações'), toggle('alerts', '🚨 Problemas / alertas'), toggle('charts', '📊 Gráficos de risco'),
+        toggle('recs', '💡 Recomendações'), toggle('alerts', '🚨 Problemas / alertas'),
         toggle('compare', '↔️ Comparativo com o mês passado'), toggle('evolution', '📈 Gráfico de evolução')])]);
       const histInfo = h('div', { class: 'set-help', style: { margin: '4px 0 0', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } });
       const drawHist = () => {

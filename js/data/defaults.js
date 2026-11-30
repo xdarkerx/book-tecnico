@@ -10,9 +10,9 @@
   const FACTORY = {
     blocks: {
       compareHideUnchanged: true, // Comparativo mensal: "Ocultar itens sem mudança"
-      // Cloud Security Score: recomendações e gráficos de risco ligados; problemas/alertas desligados (muitos itens);
+      // Cloud Security Score: recomendações ligadas; problemas/alertas desligados (muitos itens);
       // comparativo e evolução ligados, mas só aparecem quando há pontuação de um mês anterior
-      scoreShow: { recs: true, alerts: false, charts: true, compare: true, evolution: true },
+      scoreShow: { recs: true, alerts: false, compare: true, evolution: true },
       topologyStyle: 'tree' // hierárquico: raiz → switches/hubs → redes, com ícones
     },
     import: {

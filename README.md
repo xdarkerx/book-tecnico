@@ -274,7 +274,6 @@ com o seu padrão (Importação padrão). Itens sem risco informado sempre entra
 **Mostrar no book** (no editor do bloco):
 - **💡 Recomendações** e **🚨 Problemas / alertas:** ligue ou desligue cada parte. Quando desligada, a parte some do
   book, mas os dados continuam no bloco.
-- **📊 Gráficos de risco:** rosca com as recomendações por risco e colunas com os problemas/alertas por risco.
 - **↔️ Comparativo com o mês passado**: cada pontuação mostra a de um mês anterior e a variação, por exemplo
   "out/26: 82% · ▲ +7 pts". A pontuação vem dos **books dos meses anteriores** do mesmo cliente e área e é buscada
   sozinha ao sincronizar e ao abrir o bloco. Por padrão compara com o **mês anterior mais recente** que tiver
@@ -360,7 +359,7 @@ copiado (⧉ próximo mês) mantém o que estava no original e os books antigos 
 | Onde | Padrão de fábrica |
 |---|---|
 | Comparativo mensal | "Ocultar itens sem mudança" ligado. Liga sozinho quando existe o book do mês anterior; sem ele, fica desligado |
-| Cloud Security Score (todas as clouds) | Recomendações e gráficos de risco ligados; problemas/alertas desligados; comparativo e evolução ligados (só aparecem com pontuação de um mês anterior) |
+| Cloud Security Score (todas as clouds) | Recomendações ligadas; problemas/alertas desligados; comparativo e evolução ligados (só aparecem com pontuação de um mês anterior) |
 | Topologia de rede | Compacto |
 | Sincronização e importação | Zabbix só Desastre e Alta; servidores sem alerta de fora; riscos de segurança só Crítica e Alta; backup só políticas / agendamentos |
 
@@ -383,11 +382,14 @@ como vDS, vSwitch, DRG e Transit Gateway desenhados como equipamentos, e as rede
 estilo, esconder redes e ligar/desligar subnets e gateways; a escolha feita no editor continua na próxima sincronização.
 
 #### Painéis de Storage e Backup
-A sincronização também monta painéis no visual dos books de referência, acima das planilhas:
+A sincronização também monta painéis no visual dos books de referência, acima das planilhas. Os painéis de
+**Servidores / VMs**, **Object Storage** e **Storage On-Premises** vêm **desmarcados** na revisão (as planilhas e os gráficos
+já trazem esses dados): marque-os na revisão ou adicione o bloco depois pela lista de blocos. O de Backup vem marcado.
 
 | Painel | De onde vem | Onde fica |
 |---|---|---|
 | **Object Storage — distribuição por compartimento** | **💾 Storage** da cloud (buckets): quantidade de buckets, volume total, compartimentos, regiões, buckets por compartimento, rosca do volume e buckets com/sem consumo | Storage da cloud |
+| **Servidores / VMs — visão geral** | **🖥️ Servidores** da cloud: OCPUs/vCPUs, memória, compartimentos, SO sem suporte, VMs por compartimento, sistemas operacionais, ambientes e ciclo de vida do SO | Servidores da cloud |
 | **Backup — visão consolidada** | **🗄️ Backup** da cloud: políticas por compartimento, agendamentos incrementais e Full (ou, sem políticas, os backups do mês com concluídos e falhas) | Backup da cloud |
 | **Storage On-Premises — saúde operacional e pontos de atenção** | Conexão **🗄️ Storage (SNMP)**: equipamentos, localidades, saúde do parque, origem dos pontos de atenção, capacidade crítica (uso ≥ 80%), pontos críticos e aviso de firmware | Storage Físico › SAN / NAS / On-Premises |
 
