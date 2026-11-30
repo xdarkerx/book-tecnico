@@ -57,7 +57,7 @@
       for (let i = 0; i < n; i++) if (rows.some((r) => !empty(r[i]))) keep.push(i);
       return keep.length ? keep : [...Array(n).keys()];
     },
-    ZEBRA: '#ecebf7',
+    ZEBRA: '#fafafe',
     titleHtml(block, ctx, cls = 'bh2') {
       const t = (block.data.title || '').trim();
       if (!t) return '';
