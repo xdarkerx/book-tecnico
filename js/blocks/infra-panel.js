@@ -1,5 +1,5 @@
 /* ═══ Blocos: painéis de storage e backup (visual igual aos books de referência) ═══
- * - storage-health: NAS — Resumo (Storage on-premises: saúde operacional e pontos de atenção, storages físicos via SNMP)
+ * - storage-health: NAS / SAN — Resumo (Storage on-premises: saúde operacional e pontos de atenção, storages físicos via SNMP)
  *     data = { title, origin, period, devices: [{ name, local, vendor, model, capacity, used, pct, issues:[{sev,text}], firmwareUpdate }], firmwareNote, show }
  * - object-storage: Object Storage — distribuição por compartimento (buckets da cloud)
  *     data = { title, origin, period, provider, providerLabel, buckets: [{ name, group, gb, region }], show }
@@ -77,7 +77,7 @@
     const M = healthModel(d); const n = M.devs.length; const att = n - M.count('ok');
     const fwNote = (d.firmwareNote || '').trim() || (M.fw ? `${M.fw} storage(s) com atualização de firmware disponível.` : '');
     const aside = fwNote ? `<div class="ipn-fw">${icon('crit', 26, C.p)}<div><b>Atualização de firmware</b><div>${esc(fwNote)}</div></div></div>` : '';
-    let out = head('db', '', 'NAS — Resumo', `Storage on-premises: condição dos equipamentos por localidade, capacidade, saúde do parque e destaques críticos${d.period ? ` — <b style="color:${C.p}">${esc(d.period)}</b>` : ''}`, aside);
+    let out = head('db', '', 'NAS / SAN — Resumo', `Storage on-premises: condição dos equipamentos por localidade, capacidade, saúde do parque e destaques críticos${d.period ? ` — <b style="color:${C.p}">${esc(d.period)}</b>` : ''}`, aside);
     if (show.kpis) out += `<div class="ipn-kpis k5">${kpi('device', C.p, n, 'Equipamentos', 'inventariados')}${kpi('pin', C.blue, M.locals.length, 'Localidades', 'unidades')}${kpi('check', C.green, M.count('ok'), 'Sem alerta', 'do parque')}${kpi('warn', C.orange, att, 'Com ponto de atenção', 'do parque')}${kpi('crit', C.red, M.count('crit'), 'Críticos', 'equipamentos')}</div>`;
     const right = [];
     if (show.saude) right.push(`<div class="ipn-card"><div class="ipn-h">Saúde do parque</div><div class="ipn-donut">${donut([{ value: M.count('ok'), color: C.green }, { value: att, color: C.p }], String(n), 'equipamentos', 130)}<div class="ipn-leg"><div><span class="ipn-dot" style="background:${C.p}"></span><b>${att}</b> com atenção (${n ? Math.round((att / n) * 100) : 0}%)</div><div><span class="ipn-dot" style="background:${C.green}"></span><b>${M.count('ok')}</b> sem alerta (${n ? Math.round((M.count('ok') / n) * 100) : 0}%)</div></div></div></div>`);
@@ -515,7 +515,7 @@
     });
   }
   panel('storage-health', {
-    label: 'NAS — Resumo', icon: '🗄️', desc: 'Storage on-premises (SNMP): indicadores de capacidade, localidades, saúde do parque e pontos críticos', order: 95,
+    label: 'NAS / SAN — Resumo', icon: '🗄️', desc: 'Storage on-premises (SNMP): indicadores de capacidade, localidades, saúde do parque e pontos críticos', order: 65,
     empty: () => ({ origin: 'snmp-storage', period: '', devices: [], firmwareNote: '' }), isEmpty: (d) => !(d.devices || []).length,
     emptyText: 'Sem dados ainda. Cadastre os storages em 🔑 Conexões › Storage (SNMP) e use 🔄 Sincronizar.',
     show: [['kpis', 'Indicadores'], ['local', 'Condição por localidade'], ['saude', 'Saúde do parque'], ['origem', 'Origem dos pontos de atenção'], ['capacidade', 'Capacidade crítica'], ['pontos', 'Pontos críticos']],
