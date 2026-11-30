@@ -62,106 +62,67 @@ O log do MongoDB não aparece no terminal: ele vai para `/data/db/mongod.log` de
 (`docker exec book-tecnico-mongo tail -f /data/db/mongod.log`). Com `BOOK_STORAGE` definido, ⚙️ Configurações
 mostra só o armazenamento em uso e se está conectado.
 
-## Instalar, atualizar e remover com um comando (Windows)
+## Instalar, atualizar e remover com um comando (Docker)
 
-O **instalar** baixa o projeto para **Downloads**, cria o `.env` a partir do exemplo, sobe o app com o MongoDB e abre o navegador.
+O **instalar** baixa o projeto, cria o `.env` a partir do exemplo, sobe o app com o MongoDB e abre o navegador
+(no Linux, acesse http://localhost:5173).
 O **atualizar** baixa a versão mais nova do GitHub e mantém o `.env` e os dados (books, usuários, MongoDB).
 O **remover** apaga containers, volumes (**inclusive os dados do MongoDB**), imagens e arquivos baixados.
 
-### > Docker
+### > Windows (PowerShell 5.1)
 
-Requisito: **Docker Desktop** aberto (já traz o `docker compose`).
-
-#### PowerShell 7
+Requisito: **Docker Desktop** aberto (já traz o `docker compose`). O projeto fica em **Downloads\book-tecnico-main**.
 
 Instalar:
 
 ```powershell
-Invoke-WebRequest https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.zip -OutFile $HOME\Downloads\book-tecnico.zip && Expand-Archive $HOME\Downloads\book-tecnico.zip $HOME\Downloads -Force && Set-Location $HOME\Downloads\book-tecnico-main && Copy-Item .env.example .env && docker compose up -d --build && Start-Process http://localhost:5173
+$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.zip -OutFile $HOME\Downloads\book-tecnico.zip -UseBasicParsing; Expand-Archive $HOME\Downloads\book-tecnico.zip $HOME\Downloads -Force; Set-Location $HOME\Downloads\book-tecnico-main; if (-not (Test-Path .env)) { Copy-Item .env.example .env }; docker compose up -d --build; if ($LASTEXITCODE) { throw 'docker compose falhou' }; Start-Process http://localhost:5173
 ```
 
 Atualizar:
 
 ```powershell
-Invoke-WebRequest https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.zip -OutFile $HOME\Downloads\book-tecnico.zip && Expand-Archive $HOME\Downloads\book-tecnico.zip $HOME\Downloads -Force && Set-Location $HOME\Downloads\book-tecnico-main && docker compose up -d --build
+$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.zip -OutFile $HOME\Downloads\book-tecnico.zip -UseBasicParsing; Expand-Archive $HOME\Downloads\book-tecnico.zip $HOME\Downloads -Force; Set-Location $HOME\Downloads\book-tecnico-main; docker compose up -d --build; if ($LASTEXITCODE) { throw 'docker compose falhou' }
 ```
 
 Remover:
 
 ```powershell
-Set-Location $HOME\Downloads\book-tecnico-main && docker compose down -v --rmi all && Set-Location $HOME && Remove-Item $HOME\Downloads\book-tecnico-main, $HOME\Downloads\book-tecnico.zip -Recurse -Force; docker rmi node:22-alpine
+$ErrorActionPreference='Stop'; Set-Location $HOME\Downloads\book-tecnico-main; docker compose down -v --rmi all; if ($LASTEXITCODE) { throw 'docker compose falhou' }; Set-Location $HOME; Remove-Item $HOME\Downloads\book-tecnico-main, $HOME\Downloads\book-tecnico.zip -Recurse -Force; $ErrorActionPreference='Continue'; docker rmi node:22-alpine 2>&1 | Out-Null
 ```
 
-#### PowerShell 5.1
+### > Linux (curl)
+
+Requisitos: **Docker Engine** com o plugin `docker compose`, `curl` e `tar`. O projeto fica em **~/book-tecnico-main**.
+Se o seu usuário não estiver no grupo `docker`, rode os comandos `docker` com `sudo`.
 
 Instalar:
 
-```powershell
-$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.zip -OutFile $HOME\Downloads\book-tecnico.zip -UseBasicParsing; Expand-Archive $HOME\Downloads\book-tecnico.zip $HOME\Downloads -Force; Set-Location $HOME\Downloads\book-tecnico-main; Copy-Item .env.example .env; docker compose up -d --build; if ($LASTEXITCODE) { throw 'compose falhou' }; Start-Process http://localhost:5173
+```bash
+cd ~ && curl -fsSL https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.tar.gz | tar -xz && cd book-tecnico-main && cp -n .env.example .env && docker compose up -d --build && echo "Book Técnico em http://localhost:5173"
 ```
 
 Atualizar:
 
-```powershell
-$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.zip -OutFile $HOME\Downloads\book-tecnico.zip -UseBasicParsing; Expand-Archive $HOME\Downloads\book-tecnico.zip $HOME\Downloads -Force; Set-Location $HOME\Downloads\book-tecnico-main; docker compose up -d --build; if ($LASTEXITCODE) { throw 'compose falhou' }
+```bash
+cd ~ && curl -fsSL https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.tar.gz | tar -xz && cd book-tecnico-main && docker compose up -d --build
 ```
 
 Remover:
 
-```powershell
-$ErrorActionPreference='Stop'; Set-Location $HOME\Downloads\book-tecnico-main; docker compose down -v --rmi all; if ($LASTEXITCODE) { throw 'compose falhou' }; Set-Location $HOME; Remove-Item $HOME\Downloads\book-tecnico-main, $HOME\Downloads\book-tecnico.zip -Recurse -Force; docker rmi node:22-alpine 2>$null
-```
-
-No Docker, a imagem base do Node é removida por último: se ela já não existir, o erro não interrompe o resto.
-
-### > Podman
-
-Requisitos: Podman com a máquina iniciada (`podman machine start`) e um provedor de compose (`podman compose` usa o docker-compose ou o podman-compose).
-
-#### PowerShell 7
-
-Instalar:
-
-```powershell
-Invoke-WebRequest https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.zip -OutFile $HOME\Downloads\book-tecnico.zip && Expand-Archive $HOME\Downloads\book-tecnico.zip $HOME\Downloads -Force && Set-Location $HOME\Downloads\book-tecnico-main && Copy-Item .env.example .env && podman compose up -d --build && Start-Process http://localhost:5173
-```
-
-Atualizar:
-
-```powershell
-Invoke-WebRequest https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.zip -OutFile $HOME\Downloads\book-tecnico.zip && Expand-Archive $HOME\Downloads\book-tecnico.zip $HOME\Downloads -Force && Set-Location $HOME\Downloads\book-tecnico-main && podman compose up -d --build
-```
-
-Remover:
-
-```powershell
-Set-Location $HOME\Downloads\book-tecnico-main && podman compose down -v --rmi all && podman rmi --ignore docker.io/library/node:22-alpine && Set-Location $HOME && Remove-Item $HOME\Downloads\book-tecnico-main, $HOME\Downloads\book-tecnico.zip -Recurse -Force
-```
-
-#### PowerShell 5.1
-
-Instalar:
-
-```powershell
-$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.zip -OutFile $HOME\Downloads\book-tecnico.zip -UseBasicParsing; Expand-Archive $HOME\Downloads\book-tecnico.zip $HOME\Downloads -Force; Set-Location $HOME\Downloads\book-tecnico-main; Copy-Item .env.example .env; podman compose up -d --build; if ($LASTEXITCODE) { throw 'compose falhou' }; Start-Process http://localhost:5173
-```
-
-Atualizar:
-
-```powershell
-$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.zip -OutFile $HOME\Downloads\book-tecnico.zip -UseBasicParsing; Expand-Archive $HOME\Downloads\book-tecnico.zip $HOME\Downloads -Force; Set-Location $HOME\Downloads\book-tecnico-main; podman compose up -d --build; if ($LASTEXITCODE) { throw 'compose falhou' }
-```
-
-Remover:
-
-```powershell
-$ErrorActionPreference='Stop'; Set-Location $HOME\Downloads\book-tecnico-main; podman compose down -v --rmi all; if ($LASTEXITCODE) { throw 'compose falhou' }; podman rmi --ignore docker.io/library/node:22-alpine; Set-Location $HOME; Remove-Item $HOME\Downloads\book-tecnico-main, $HOME\Downloads\book-tecnico.zip -Recurse -Force
+```bash
+cd ~/book-tecnico-main && docker compose down -v --rmi all && cd ~ && rm -rf ~/book-tecnico-main && (docker rmi node:22-alpine >/dev/null 2>&1 || true)
 ```
 
 ### Observações
 
-- **PowerShell 7** usa `&&`, que para no primeiro erro. O **PowerShell 5.1** não tem `&&`, então usa `;` com `$ErrorActionPreference='Stop'` e `if ($LASTEXITCODE) { throw … }`, que fazem o mesmo papel. O `Tls12` e o `-UseBasicParsing` evitam falhas de download no 5.1. O `Stop` continua valendo naquela janela: feche e abra o PowerShell se incomodar.
-- O `.env` criado usa a senha de exemplo do MongoDB: para uso real, edite o `.env` antes de subir.
+- **PowerShell 5.1** (o que já vem no Windows): os comandos usam `;` com `$ErrorActionPreference='Stop'` e
+  `if ($LASTEXITCODE) { throw … }`, que param no primeiro erro. O `Tls12` e o `-UseBasicParsing` evitam falhas de
+  download. O `Stop` continua valendo naquela janela: feche e abra o PowerShell se incomodar.
+- **Linux:** o `&&` para no primeiro erro sem fechar o terminal.
+- A imagem base do Node (`node:22-alpine`) é removida por último: se ela já não existir, o erro não interrompe o resto.
+- O `.env` criado usa a senha de exemplo do MongoDB: para uso real, edite o `.env` antes de subir. Reinstalar não
+  sobrescreve um `.env` que já existe.
 
 ## Como a página e os dados são organizados
 
