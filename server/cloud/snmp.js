@@ -1,6 +1,6 @@
 /* ═══ Conector: storages físicos via SNMP (Dell, Seagate, Synology, QNAP, TrueNAS) ═══
  * Config (por cliente):
- *   { devices: 'um por linha: endereço ; nome ; localidade ; fabricante ; comunidade',
+ *   { devices: 'um por linha: endereço ; nome ; comunidade ; localidade ; fabricante', layout: '2' (sem layout: linhas antigas),
  *     community: 'public' (padrão de todos), version: '2c' | '1', port: 161, timeout: 2500 }
  * O fabricante é detectado pelo sysObjectID / sysDescr (ou informado na linha: dell, seagate, synology, qnap, truenas).
  * Cada fabricante tem um perfil com as MIBs dele; o que não existir no modelo fica em branco e a
@@ -15,13 +15,51 @@ const SYS = { descr: '1.3.6.1.2.1.1.1.0', objectId: '1.3.6.1.2.1.1.2.0', name: '
 const HR = '1.3.6.1.2.1.25.2.3.1'; // hrStorageEntry: 2 tipo, 3 descrição, 4 unidade, 5 tamanho, 6 usado
 const FCMGMT = '1.3.6.1.3.94.1'; // FIBRE-CHANNEL-MGMT-MIB: PowerVault ME4/ME5, Seagate Exos/AssuredSAN
 
-/** "10.0.0.5 ; NAS-01 ; Matriz ; synology ; comunidade" (também aceita | ou tab). Linhas com # são comentário. */
-function parseDevices(text) {
-  return String(text || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l) => {
-    const [host, name, local, vendor, community] = l.split(/\s*[;|\t]\s*/);
-    const v = String(vendor || '').toLowerCase().replace(/[^a-z]/g, '');
-    return { host, name: name || '', local: local || '', vendor: VENDORS[v] ? v : (/freenas/.test(v) ? 'truenas' : ''), community: community || '' };
+/** Campos de cada linha. layout '2' (atual): endereço ; nome ; comunidade ; localidade ; fabricante.
+ *  Sem layout (configurações antigas): endereço ; nome ; localidade ; fabricante ; comunidade. */
+const FIELDS = { 1: ['host', 'name', 'local', 'vendor', 'community'], 2: ['host', 'name', 'community', 'local', 'vendor'] };
+const layoutOf = (l) => (String(l) === '2' ? 2 : 1);
+/** Separa uma linha por ";", "|" ou tab; sem eles, por ":" (ex.: "10.0.0.5 : NAS-01 : comunidade : Matriz").
+ *  Um endereço IPv6 sozinho na linha fica inteiro (com outros campos, use ";"). */
+function splitLine(l) {
+  if (/[;|\t]/.test(l)) return l.split(/\s*[;|\t]\s*/);
+  if (/^[0-9a-f:.]+$/i.test(l) && (l.match(/:/g) || []).length >= 2) return [l]; // IPv6
+  return l.split(/\s*:\s*/);
+}
+const lines = (text) => String(text || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+/** Linhas → [{ host, name, local, vendor, community }]. Linhas com # são comentário. */
+function parseDevices(text, layout) {
+  const F = FIELDS[layoutOf(layout)];
+  return lines(text).map((l) => {
+    const p = splitLine(l); const o = {}; F.forEach((k, i) => (o[k] = String(p[i] || '').trim()));
+    const v = o.vendor.toLowerCase().replace(/[^a-z]/g, '');
+    return { host: o.host, name: o.name, local: o.local, vendor: VENDORS[v] ? v : (/freenas/.test(v) ? 'truenas' : ''), community: o.community };
   }).filter((d) => d.host);
+}
+/** Troca a comunidade de cada linha por MASK (o navegador não recebe as comunidades, como a padrão). */
+function maskDevices(text, layout, MASK) {
+  const ci = FIELDS[layoutOf(layout)].indexOf('community');
+  return String(text || '').split(/\r?\n/).map((l) => {
+    const t = l.trim(); if (!t || t.startsWith('#')) return l;
+    const p = splitLine(t); if (!String(p[ci] || '').trim()) return l;
+    p[ci] = MASK; return p.join(' ; ');
+  }).join('\n');
+}
+/** Ao salvar: a comunidade que veio mascarada volta a ser a gravada para o mesmo endereço (de qualquer layout). */
+function unmaskDevices(text, layout, oldText, oldLayout, MASK) {
+  const ci = FIELDS[layoutOf(layout)].indexOf('community');
+  // por endereço, na ordem em que aparecem (o mesmo endereço pode estar em mais de uma linha)
+  const old = new Map();
+  parseDevices(oldText, oldLayout).forEach((d) => { if (!old.has(d.host)) old.set(d.host, []); old.get(d.host).push(d.community); });
+  const seen = new Map();
+  return String(text || '').split(/\r?\n/).map((l) => {
+    const t = l.trim(); if (!t || t.startsWith('#')) return l;
+    const p = splitLine(t); const host = String(p[0] || '').trim();
+    const n = seen.get(host) || 0; seen.set(host, n + 1);
+    if (String(p[ci] || '').trim() !== MASK) return l;
+    const list = old.get(host) || [];
+    p[ci] = list[Math.min(n, list.length - 1)] || ''; return p.join(' ; ');
+  }).join('\n');
 }
 
 function detect(objectId, descr) {
@@ -193,8 +231,8 @@ function classOf(d) {
 const SITUACAO = { ok: 'OK', cap: 'Atenção', hw: 'Atenção', crit: 'Crítico' };
 
 async function test(cfg) {
-  const devs = parseDevices(cfg.devices);
-  if (!devs.length) throw new Error('Informe ao menos um storage (um por linha: endereço ; nome ; localidade ; fabricante).');
+  const devs = parseDevices(cfg.devices, cfg.layout);
+  if (!devs.length) throw new Error('Informe ao menos um storage (um por linha: endereço ; nome ; comunidade ; localidade ; fabricante).');
   const res = await pool(devs, 6, async (d) => {
     const s = snmp.session({ host: d.host, port: cfg.port, community: d.community || cfg.community, version: cfg.version, timeout: cfg.timeout, retries: 0 });
     try { const g = await s.get([SYS.descr, SYS.objectId]); return { ok: true, txt: `${d.name || d.host}: ${VENDORS[d.vendor || detect(g[SYS.objectId], g[SYS.descr])]}` }; }
@@ -206,7 +244,7 @@ async function test(cfg) {
 }
 
 async function pull(cfg, kind, opts = {}) {
-  const devs = parseDevices(cfg.devices);
+  const devs = parseDevices(cfg.devices, cfg.layout);
   if (!devs.length) throw new Error('Nenhum storage configurado na conexão SNMP.');
   const warnings = [];
   const got = (await pool(devs, 4, async (d) => { try { return await device(d, cfg); } catch (e) { warnings.push({ kind: 'warning', message: `${d.name || d.host}: ${e.message}` }); return null; } })).filter(Boolean);
@@ -222,4 +260,4 @@ async function pull(cfg, kind, opts = {}) {
     sheets: { storage: { kind: 'raw', name: 'Storage físico (SNMP)', fields: Object.keys(rows[0]), rows } } }, ...warnings];
 }
 
-module.exports = { label: 'Storage físico (SNMP)', test, pull, parseDevices, detect, classOf, parseSize, _device: device };
+module.exports = { label: 'Storage físico (SNMP)', test, pull, parseDevices, maskDevices, unmaskDevices, splitLine, detect, classOf, parseSize, _device: device };

@@ -372,8 +372,13 @@ ser trocadas (ex.: **Agrupar por** Ferramenta), e **Valores usados** mostra as l
 planilha: ao editar as linhas, os indicadores do book são recalculados.
 
 #### Storages físicos via SNMP (Dell, Seagate, Synology, QNAP, TrueNAS)
-Em **🔑 Conexões › 🗄️ Storage (SNMP)**, cadastre um storage por linha: `endereço ; nome ; localidade ; fabricante ; comunidade`
-(só o endereço é obrigatório; nome e localidade vêm do SNMP quando ficam em branco). Habilite o **SNMP v2c** (somente
+Em **🔑 Conexões › 🗄️ Storage (SNMP)**, cadastre um storage por linha: `endereço ; nome ; comunidade ; localidade ; fabricante`
+(só o endereço é obrigatório; nome e localidade vêm do SNMP quando ficam em branco; comunidade vazia usa a
+**comunidade padrão**, então storages da mesma localidade podem ter comunidades diferentes). Também dá para separar
+com `:` (ex.: `10.0.0.40 : NAS-FILIAL : comunidade : Filial`); endereço IPv6 com outros campos precisa de `;`.
+As comunidades de cada linha ficam só no servidor: a tela mostra `••••••••` no lugar delas e, ao salvar, a gravada
+volta para a mesma linha. Linhas no formato antigo (`endereço ; nome ; localidade ; fabricante ; comunidade`) continuam
+valendo e passam para a ordem nova ao abrir e salvar a conexão. Habilite o **SNMP v2c** (somente
 leitura) em cada equipamento e libere a porta **UDP 161** a partir do servidor do Book Técnico. O fabricante é detectado sozinho:
 
 | Fabricante | O que é lido |
