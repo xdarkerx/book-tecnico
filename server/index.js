@@ -134,7 +134,7 @@ function mergeConnections(old, incoming) {
 const PUBLIC_API = new Set(['GET /api/health', 'GET /api/auth/me', 'POST /api/auth/login', 'POST /api/auth/logout', 'POST /api/auth/setup',
   'GET /api/auth/saml/login', 'POST /api/auth/saml/acs', 'GET /api/auth/saml/metadata']);
 /** Rotas que mudam a configuração do sistema: só administradores (com login ligado). */
-const ADMIN_API = new Set(['POST /api/settings/storage', 'PUT /api/settings/mongo', 'POST /api/settings/mongo/test', 'POST /api/settings/storage/delete',
+const ADMIN_API = new Set(['GET /api/connections/export', 'POST /api/settings/storage', 'PUT /api/settings/mongo', 'POST /api/settings/mongo/test', 'POST /api/settings/storage/delete',
   'GET /api/users', 'PUT /api/users', 'DELETE /api/users', 'DELETE /api/users/sessions', 'GET /api/auth/config', 'PUT /api/auth/config',
   'POST /api/auth/graph/sync', 'POST /api/auth/graph/test',
   'GET /api/trash', 'POST /api/trash/restore', 'DELETE /api/trash', 'PUT /api/trash/settings',
@@ -261,6 +261,12 @@ async function api(req, res, url) {
     case 'PUT /api/templates': return send(res, 200, await storage.api.saveTemplate(await readBody(req)));
     case 'DELETE /api/templates': await storage.api.deleteTemplate(q.id); return send(res, 200, { ok: true });
     case 'GET /api/connections': return send(res, 200, maskConnections(await storage.api.getConnections(q.cliente)));
+    // ⇅ Transferir books (com as senhas): o front cifra com a senha do arquivo antes de baixar. Só administrador (com login ligado).
+    case 'GET /api/connections/export': {
+      const c = await storage.api.getConnections(q.cliente);
+      logs.audit('connections.export', `Conexões do cliente ${q.cliente} exportadas com senhas e chaves (arquivo de transferência de books)`);
+      return send(res, 200, c);
+    }
     case 'PUT /api/connections': {
       const body = await readBody(req);
       await storage.api.saveConnections(q.cliente, mergeConnections(await storage.api.getConnections(q.cliente), body));

@@ -56,6 +56,8 @@ async function main() {
   assert.strictEqual(masked.providers.aws.secretAccessKey, '••••••••'); ok('segredos mascarados na API');
   await j('PUT', '/api/connections?cliente=acme-logistica', masked);
   assert.strictEqual(storage.api.getConnections('acme-logistica').providers.aws.secretAccessKey, 'SEGREDO'); ok('salvar com máscara preserva o segredo');
+  // ⇅ Transferir books: exportação com as senhas (o front cifra o arquivo)
+  assert.strictEqual((await j('GET', '/api/connections/export?cliente=acme-logistica')).data.providers.aws.secretAccessKey, 'SEGREDO'); ok('transferir books: exporta as conexões com as senhas (para cifrar no arquivo)');
   // várias contas no mesmo provedor (PRD e HML)
   await j('PUT', '/api/connections?cliente=acme-logistica', { providers: { aws: { name: 'PRD', accessKeyId: 'AK1', secretAccessKey: 'S-PRD' }, 'aws~hml1': { name: 'HML', accessKeyId: 'AK2', secretAccessKey: 'S-HML' }, 'xpto~1': { a: 1 } } });
   const m2 = (await j('GET', '/api/connections?cliente=acme-logistica')).data;
@@ -151,7 +153,8 @@ async function main() {
   const bruno = (await call('POST', '/api/auth/login', { username: 'BRUNO', password: 'senha-bruno-1' })).cookie;
   assert.ok(bruno); ok('login com usuário/senha (sem diferenciar maiúsculas no usuário)');
   assert.strictEqual((await call('GET', '/api/users', null, bruno)).status, 403); assert.strictEqual((await call('POST', '/api/settings/storage', { storage: 'mongo' }, bruno)).status, 403);
-  assert.strictEqual((await call('GET', '/api/logs?kind=audit', null, bruno)).status, 403); assert.strictEqual((await call('GET', '/api/trash', null, bruno)).status, 403); ok('usuário comum não acessa áreas de admin (banco, usuários, logs, lixeira)');
+  assert.strictEqual((await call('GET', '/api/connections/export?cliente=acme-logistica', null, bruno)).status, 403);
+  assert.strictEqual((await call('GET', '/api/logs?kind=audit', null, bruno)).status, 403); assert.strictEqual((await call('GET', '/api/trash', null, bruno)).status, 403); ok('usuário comum não acessa áreas de admin (banco, usuários, logs, lixeira, conexões com senhas)');
   assert.strictEqual((await call('PUT', '/api/settings', { defaults: { comparativo: true } }, bruno)).status, 200); ok('todos os usuários ajustam as opções de book');
   assert.strictEqual((await call('PUT', '/api/users', { id: list0.find((u) => u.username === 'admin').id, role: 'user' }, ana)).status, 400); ok('admin não remove o próprio acesso de admin');
 

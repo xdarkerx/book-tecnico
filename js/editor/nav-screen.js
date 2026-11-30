@@ -55,6 +55,8 @@
   }
 
   // ── Nível 0: clientes ───────────────────────────────────
+  // tela de clientes: importar um arquivo de books (o cliente vem do arquivo — ex.: cliente que só existe no app do jump server)
+  const importBtn = () => (BT.editor.transfer ? h('button', { class: 'btn btn-sec btn-sm', title: 'Importar um arquivo gerado em "⇅ Transferir › Exportar books"', onclick: () => BT.editor.transfer.importDialog(null, { onDone: async (t) => { clientsCache = await BT.api.listClients(); show({ cliente: t.slug }); } }) }, '⬆ Importar books') : null);
   async function clientsView() {
     clientsCache = await BT.api.listClients();
     const ptr = SS().pointer.get();
@@ -111,8 +113,9 @@
         h('div', { class: 'nv-empty-ic' }, '📘'),
         h('b', {}, 'Nenhum cliente ainda'),
         h('p', {}, 'Cadastre o primeiro cliente para criar books técnicos mensais.'),
-        h('button', { class: 'btn btn-primary', onclick: newClient }, '＋ Novo cliente')
-      ]) : h('div', { class: 'nv-tools' }, [h('div', { class: 'nv-search' }, [search, count]), sortSel]),
+        h('button', { class: 'btn btn-primary', onclick: newClient }, '＋ Novo cliente'),
+        importBtn()
+      ]) : h('div', { class: 'nv-tools' }, [h('div', { class: 'nv-search' }, [search, count]), sortSel, importBtn()]),
       empty ? null : grid
     ]);
   }
@@ -217,6 +220,8 @@
         h('div', { style: { flex: 1, minWidth: '180px' } }, [h('h1', { class: 'st-title' }, client.nome), h('div', { class: 'st-sub' }, `${all.length} book${all.length === 1 ? '' : 's'} técnico${all.length === 1 ? '' : 's'}${client.areas && client.areas.length ? ' · ' + client.areas.join(', ') : ''}`), client.guid ? h('div', { class: 'nv-guid mono', title: 'Identificador único do cliente' }, 'GUID ' + client.guid) : null]),
         BT.api.mode === 'server' ? h('button', { class: 'btn btn-sec btn-sm', onclick: () => BT.importer.cloud.connections(client.slug, client.nome) }, '🔑 Conexões (clouds · Zabbix · GLPI)') : null,
         BT.api.mode === 'server' ? h('button', { class: 'btn btn-sec btn-sm', title: 'Gerar o book todo mês, salvar na pasta da rede e enviar por e-mail', onclick: () => BT.editor.automation.open(client) }, '🤖 Book automático') : null,
+        // ⇅ Transferir: exportar os books escolhidos para um arquivo e importar de outro Book Técnico (ex.: app no jump server → site)
+        BT.editor.transfer ? BT.editor.transfer.button(client, { onDone: async (t) => { clientsCache = await BT.api.listClients(); show({ cliente: t.slug, ano }); } }) : null,
         h('button', { class: 'btn btn-ghost btn-sm nv-danger', title: 'Excluir o cliente com todos os anos e books', onclick: () => deleteClient(Object.assign({}, client, { books: all.length, anos: [...new Set(all.map((b) => b.ano))] })) }, '🗑 Excluir cliente'),
         h('button', { class: 'btn btn-primary btn-sm', onclick: () => newBook({ cliente: client.nome, ano }, all) }, '＋ Novo book')
       ]),
