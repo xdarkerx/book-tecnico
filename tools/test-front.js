@@ -123,16 +123,19 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   const T = BT.blocks.get('topology');
   const d = { title: 'Topologia', provider: 'aws', model: { networks: [{ id: 'a', name: 'vpc-prd', cidr: '10.0.0.0/16', subnets: [{ name: 'pub', cidr: '10.0.1.0/24', public: true }], gateways: [{ type: 'Internet GW', name: '' }] }, { id: 'b', name: 'vpc-hml', cidr: '10.1.0.0/16', subnets: [], gateways: [] }],
     hubs: [{ id: 'tgw', type: 'Transit Gateway', name: 'tgw-core' }], links: [{ a: 'a', b: 'internet', type: 'internet' }, { a: 'b', b: 'tgw', type: 'attach' }, { a: 'tgw', b: 'onprem', type: 'vpn', label: 'VPN · matriz' }] } };
-  const c = T.svg(d); // compacto (padrão)
+  const tr = T.svg(d); // hierárquico (padrão): raiz, switch do hub e redes com ícones
+  assert.ok(/<path d="M/.test(tr) && /TRANSIT GATEWAY/.test(tr) && /vpc-prd/.test(tr) && /vpc-hml/.test(tr) && /on-premises: VPN/.test(tr) && />AWS</.test(tr)); ok('topologia hierárquica (padrão): raiz, switch do hub com o on-premises e as redes ligadas por linhas');
+  const c = T.svg(Object.assign({}, d, { style: 'compact', styleByUser: true })); // compacto, escolhido no editor
   assert.ok(/vpc-prd/.test(c) && /TRANSIT GATEWAY/.test(c) && /1 rede anexada · on-premises:/.test(c) && />VPN</.test(c) && !/ON-PREMISES/.test(c) && />TGW</.test(c) && />Internet</.test(c) && />NAT</.test(c) === false && !/10\.0\.1\.0\/24/.test(c) && /1 subnet \(1 púb\.\)/.test(c));
-  assert.ok(/10\.0\.1\.0\/24/.test(T.svg(Object.assign({}, d, { style: 'compact', showSubnets: true })))); ok('topologia compacta: cartões com etiquetas (Internet, TGW), hub com redes anexadas, subnets só se pedir');
-  d.style = 'detailed';
+  assert.ok(/10\.0\.1\.0\/24/.test(T.svg(Object.assign({}, d, { style: 'compact', styleByUser: true, showSubnets: true })))); ok('topologia compacta: cartões com etiquetas (Internet, TGW), hub com redes anexadas, subnets só se pedir');
+  d.style = 'tree'; d.styleByUser = true;
   const s = T.svg(d);
-  assert.ok(/vpc-prd/.test(s) && /vpc-hml/.test(s) && /TRANSIT GATEWAY/.test(s) && />Internet</.test(s) && /On-premises/.test(s) && /VPN · matriz/.test(s));
   assert.ok(T.isEmpty({ data: { model: { networks: [] } } }) && !T.isEmpty({ data: d }));
+  assert.strictEqual(T.svg(Object.assign({}, d, { style: 'detailed' })), s); ok('topologia: "detalhado" gravado por versões anteriores vira o detalhado de hoje (árvore)');
   const many = JSON.parse(JSON.stringify(d)); for (let i = 0; i < 9; i++) many.model.links.push({ a: 'tgw', b: 'onprem', type: 'vpn', label: 'IPSec · t' + i });
-  const sm = T.svg(many);
-  assert.ok(/VPN ×10/.test(sm) && !/IPSec · t3/.test(sm)); ok('topologia detalhada: vários túneis do mesmo hub viram uma linha "VPN ×10"');
+  assert.ok(/on-premises: VPN \(10\)/.test(T.svg(many))); ok('topologia detalhada: vários túneis do mesmo hub viram "VPN (10)" embaixo do hub');
+  const ic = T.svg({ provider: 'vmware', model: { networks: [{ id: 'x', name: 'DPG-SQL-PRD', cidr: 'VLAN 20', gateways: [{ type: '7 VMs' }] }], hubs: [], links: [] } });
+  assert.ok(/<ellipse/.test(ic) && /\+2/.test(ic)); ok('topologia: ícone de TI pelo nome da rede (banco) e computadores para as VMs');
   const s2 = T.svg(Object.assign({}, d, { hidden: ['b'] }));
   assert.ok(!/vpc-hml/.test(s2) && !/TRANSIT GATEWAY/.test(s2)); ok('topologia: desenha redes, hub, internet e on-prem; rede oculta (e o hub só dela) sai do desenho');
 }
@@ -145,11 +148,23 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   const st = { groups: [{ sections: [{ blocks: [{ type: 'compare', data: { hideUnchanged: false } }, { type: 'score', data: {} }, { type: 'score', data: { show: { alerts: true } } }, { type: 'topology', data: { style: 'detailed' } }] }] }] };
   D.applyToNewBook(st);
   const [cmp, sc, scKept, topo] = st.groups[0].sections[0].blocks.map((b) => b.data);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify([cmp.hideUnchanged, sc.show, scKept.show, topo.style])), [true, { recs: true, alerts: false, charts: true, compare: true, evolution: true }, { alerts: true }, 'compact']);
-  ok('book novo: comparativo oculta itens sem mudança, Cloud Security só com recomendações e gráficos (alertas desligados), topologia compacta');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify([cmp.hideUnchanged, sc.show, scKept.show, topo.style])), [true, { recs: true, alerts: false, charts: true, compare: true, evolution: true }, { alerts: true }, 'tree']);
+  ok('book novo: comparativo oculta itens sem mudança, Cloud Security só com recomendações e gráficos (alertas desligados), topologia hierárquica');
   D.load({ blockDefaults: { topologyStyle: 'detailed', scoreShow: { alerts: true } }, importDefaults: { backupMode: 'both' } });
   assert.deepStrictEqual([D.blocks().topologyStyle, D.blocks().scoreShow.alerts, D.blocks().scoreShow.recs, D.import().backupMode, D.import().zabbixSeverities.length], ['detailed', true, true, 'both', 2]); ok('padrão da equipe salvo nas configurações substitui o de fábrica (o resto continua)');
   D.load({});
+}
+// imagens e logo: um book importado não consegue injetar script pelo src (x" onerror="…)
+{
+  load('sanitize.js', 'core');
+  assert.deepStrictEqual(['data:image/png;base64,AA', 'https://x/a.png', 'assets/img/l.svg', 'x" onerror="alert(1)', 'javascript:alert(1)', 'data:text/html,<b>', 'data:image/png;base64,A"x'].map(BT.safeSrc),
+    ['data:image/png;base64,AA', 'https://x/a.png', 'assets/img/l.svg', '', '', '', 'data:image/png;base64,A%22x']); ok('imagens: src só aceita imagem (data:, http(s), assets) e não fecha o atributo');
+}
+// ciclo de vida do SO na planilha de servidores (EOL, EOS e situação do suporte)
+{
+  const lc = M.servers.lifecycle('Windows Server 2019 Standard');
+  assert.deepStrictEqual([lc.eol, lc.eos, M.servers.lifecycle('Oracle Linux 8.9').eos, M.servers.supportOf('01/2020'), M.servers.supportOf('01/2040')], ['01/2024', '01/2029', '05/2032', 'Sem suporte', 'OK']);
+  ok('servidores: EOL/EOS do sistema operacional e situação do suporte');
 }
 // comparativo: busca a pontuação nos books dos meses anteriores
 (async () => {

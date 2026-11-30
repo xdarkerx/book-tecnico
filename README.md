@@ -334,6 +334,42 @@ calculou a pontuação da tenancy). O resto entra normalmente.
 | Segurança | Cloud Guard (pontuação, recomendações, problemas) | Security Hub (pontuação, controles reprovados, findings) | Defender (Secure Score, recomendações, alertas) | Security Command Center (achados e ameaças; sem pontuação nativa) |
 | Vulnerabilidades (CVEs), opcional | Vulnerability Scanning (`read vss-family`) | Amazon Inspector (`inspector2:ListFindings`) | Defender for Cloud / Defender for Servers (Reader) | Security Command Center (`findingsViewer`) |
 
+#### VMware vCenter (menu On-Premises)
+Em **Conexões › 🖥️ VMware** informe a URL do vCenter, um usuário com a função **Somente leitura** e a senha (marque
+"Aceitar certificado autoassinado" se o vCenter usar o certificado padrão). Opcional: só alguns clusters. A sincronização
+preenche o menu **On-Premises** do book ("VMware / On-Prem"; se o book tiver um menu "On-Prem"/"On-Premise" feito à mão,
+usa esse):
+
+| Seção | O que vem do vCenter |
+|---|---|
+| Servidores | VMs com IP e SO (pelo VMware Tools; sem ele, o SO da configuração), estado, CPU, memória, datacenter, cluster e host |
+| Storage | Datastores com capacidade e uso |
+| Networking | Port groups (padrão, distribuído e NSX) |
+| Geral | vCenter, versão, datacenters, clusters, hosts ESXi e VMs |
+| Baseline | Contagem de datacenters, clusters, hosts e VMs |
+
+Funciona com a API nova (vSphere 7.0 U2 ou mais novo) e a antiga (6.5, 6.7 e 7.0 até o U1): o app testa o inventário e escolhe sozinho.
+**vCenter 5.5 e 6.0** (sem API REST) usam a API SOAP (`/sdk`), que existe em todas as versões. O endereço pode ser só o IP ou o nome
+(o https:// entra sozinho).
+
+Além do inventário, pela API SOAP:
+
+| Seção | O que vem |
+|---|---|
+| Networking › Topologia | Switches distribuídos (vDS) e vSwitches padrão como hubs; port groups com VLAN, quantas VMs e em quantos hosts |
+| Segurança (opção "Security Score" da sincronização) | Versão do vCenter e do ESXi com o fim do suporte da VMware, hosts desconectados ou em manutenção, lockdown mode, VMware Tools (sem Tools, desatualizado, parado), snapshots com mais de 7/30 dias, datastores com menos de 15% livre e os alarmes disparados no vCenter |
+| Backup | Agendamento (política) e execuções do backup do próprio vCenter (VCSA) no mês, e os snapshots de VM feitos no mês |
+
+Sem acesso à API SOAP, a sincronização segue com o inventário e avisa o que não veio. Backup, Security Score e CVEs não vêm
+do vCenter (ficam de fora sem erro).
+
+#### Oracle VM 3.x (OVM Manager) — também no menu On-Premises
+Em **Conexões › 🟥 Oracle VM** informe a URL do OVM Manager (a porta 7002 entra sozinha), usuário e senha. Opcional: só
+alguns server pools. Vai para o mesmo menu **On-Premises** do book (o do VMware, se existir; sem ele, cria
+"On-Premises (Oracle VM)"): **Servidores** (VMs com SO, estado, CPU, memória, server pool e servidor OVS; o IP só quando o
+guest reporta ao OVM), **Storage** (repositórios), **Networking**, **Geral** (versão, server pools, servidores e VMs) e
+**Baseline**. Com vCenter e Oracle VM no mesmo cliente, cada um vira uma tabela na mesma seção.
+
 #### Zabbix e GLPI (monitoramento e chamados)
 Configure-os nas mesmas **Conexões** do cliente. A sincronização usa o **período do book** (do primeiro ao
 último dia do mês), que pode ser ajustado.
@@ -376,11 +412,10 @@ desenhado a partir da API, no lugar da imagem vazia de topologia:
 | Azure | VNets e subnets, gateway de VPN/ExpressRoute, Azure Firewall, Bastion, NAT, peerings e conexões VPN/ExpressRoute |
 | GCP | Redes VPC e subnets por região, Cloud NAT, Cloud VPN, Interconnect, peerings e saída para a internet |
 
-Dois estilos: **Compacto** (padrão: um cartão pequeno por rede, com etiquetas de Internet, DRG/Transit Gateway, peering,
-VPN e gateways; os DRGs/Transit Gateways aparecem em cartões com as redes anexadas e as ligações com o on-premises,
-como "VPN ×6" e "FastConnect") e **Detalhado** (subnets e linhas até cada rede). No editor
-dá para trocar o estilo, esconder redes e ligar/desligar subnets e gateways. Essas escolhas continuam na próxima
-sincronização. O desenho sai igual no HTML e no PDF, e como imagem no Word.
+Três estilos: **Hierárquico** (padrão: árvore de cima para baixo — a cloud ou o vCenter no topo, os switches/hubs
+como vDS, vSwitch, DRG e Transit Gateway desenhados como equipamentos, e as redes embaixo, com linhas em ângulo reto),
+**Compacto** (cartões com etiquetas) e **Detalhado** (subnets e linhas até cada rede). No editor dá para trocar o
+estilo, esconder redes e ligar/desligar subnets e gateways; a escolha feita no editor continua na próxima sincronização.
 
 #### Vulnerabilidades (CVEs): clouds, Wazuh e Microsoft Defender
 A seção **Operações › Vulnerabilidades** recebe uma linha por **CVE**, com severidade, CVSS, servidores afetados,

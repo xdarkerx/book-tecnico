@@ -5,7 +5,7 @@
  * Os resultados têm colunas com os mesmos nomes dos exports das consoles,
  * então os mapeadores do front (js/import/mappers) funcionam igual a um CSV.
  */
-const connectors = { oci: require('./oci'), aws: require('./aws'), azure: require('./azure'), gcp: require('./gcp'), zabbix: require('./zabbix'), glpi: require('./glpi'), wazuh: require('./wazuh'), defender: require('./defender') };
+const connectors = { oci: require('./oci'), aws: require('./aws'), azure: require('./azure'), gcp: require('./gcp'), vmware: require('./vmware'), ovm: require('./ovm'), zabbix: require('./zabbix'), glpi: require('./glpi'), wazuh: require('./wazuh'), defender: require('./defender') };
 // monitoramento / chamados / vulnerabilidades: um único "tipo" de dado, com período
 const TOOLS = ['zabbix', 'glpi', 'wazuh', 'defender'];
 const ALL = ['servers', 'storage', 'network', 'baseline', 'backup', 'tenant', 'score', 'vulns'];
@@ -17,23 +17,24 @@ const EXTRA = { tenant: 'tenant', score: 'score', vulns: 'vulns' };
 module.exports = {
   list: () => Object.keys(connectors),
   async test(provider, cfg) {
-    const c = connectors[provider];
+    const c = Object.prototype.hasOwnProperty.call(connectors, provider) ? connectors[provider] : null; // "__proto__" etc. não são conectores
     if (!c) return { ok: false, message: 'Provedor desconhecido.' };
     if (!cfg || cfg.enabled === false) return { ok: false, message: 'Conexão não configurada para este cliente.' };
     try { return Object.assign({ ok: true }, await c.test(cfg)); }
     catch (e) { return { ok: false, message: e.message }; }
   },
   async pull(provider, cfg, kinds, opts = {}) {
-    const c = connectors[provider];
+    const c = Object.prototype.hasOwnProperty.call(connectors, provider) ? connectors[provider] : null;
     if (!c) throw Object.assign(new Error('Provedor desconhecido.'), { status: 400 });
     if (!cfg || cfg.enabled === false) throw Object.assign(new Error(`Conexão ${provider.toUpperCase()} não configurada para este cliente.`), { status: 400 });
     if (TOOLS.includes(provider)) {
       try { return { provider, pulledAt: Date.now(), results: await c.pull(cfg, provider, opts), errors: [] }; }
       catch (e) { console.error(`[${provider}]`, e.message); return { provider, pulledAt: Date.now(), results: [], errors: [{ kind: provider, message: e.message }] }; }
     }
-    const want = (kinds && kinds.length ? kinds : ALL).filter((k) => ALL.includes(k));
+    const want = (Array.isArray(kinds) && kinds.length ? kinds : ALL).filter((k) => ALL.includes(k));
     const results = []; const errors = [];
     for (const kind of want) {
+      if (c.KINDS && !c.KINDS.includes(kind)) continue; // ex.: o vCenter não tem backup, Security Score nem CVEs
       try {
         if (EXTRA[kind]) {
           if (!c[EXTRA[kind]]) throw new Error(kind === 'score' ? 'Este provedor não tem um Security Score nativo pela API: preencha no bloco ou importe pelo ZIP (arquivo com "score" no nome).' : 'Informações de tenant indisponíveis para este provedor.');
@@ -42,7 +43,10 @@ module.exports = {
           got.filter((r) => r && r.kind === 'warning').forEach((w) => errors.push({ kind, message: w.message }));
           results.push(...got.filter((r) => !(r && r.kind === 'warning')));
         } else {
-          const sheets = await c.pull(cfg, kind, opts);
+          const got = await c.pull(cfg, kind, opts);
+          // avisos parciais (ex.: a planilha de redes veio, a topologia não) vão para a lista de erros da tela
+          got.filter((r) => r && r.kind === 'warning').forEach((w) => errors.push({ kind, message: w.message }));
+          const sheets = got.filter((r) => !(r && r.kind === 'warning'));
           if (opts.newOnly && NEW_ONLY.includes(kind)) {
             // só os criados no período; quem não informa data de criação fica de fora (e a tela avisa)
             const from = opts.from || '0000', to = opts.to || '9999';
@@ -50,14 +54,27 @@ module.exports = {
               const before = sh.rows.length; let noDate = 0;
               sh.rows = sh.rows.filter((r) => { const d = String(r['Criado em'] || ''); if (!d) { noDate++; return false; } return d >= from && d <= to; });
               sh.name += ' — criados no período';
-              if (noDate) errors.push({ kind, message: `${noDate} de ${before} item(ns) sem data de criação na API ficaram de fora (ex.: redes da AWS).` });
+              const api = { vmware: 'do vCenter', ovm: 'do Oracle VM' }[provider] || 'da cloud';
+              if (noDate) errors.push({ kind, message: `${noDate} de ${before} item(ns) ficaram de fora: a API ${api} não informa a data de criação (use "Todos os recursos" para trazê-los).` });
             }
           }
           results.push(...sheets);
         }
       }
-      catch (e) { console.error(`[${provider}/${kind}]`, e.message); errors.push({ kind, message: e.message }); }
+      catch (e) {
+        console.error(`[${provider}/${kind}]`, e.message); errors.push({ kind, message: e.message });
+        // on-premises (vCenter/Oracle VM): falha de acesso (rede, login, sessão) faz os outros tipos falharem igual — para aqui.
+        // Nas clouds não: um serviço pode falhar (ex.: Security Hub desligado) e os outros funcionarem.
+        if (c.KINDS && (e.status === 401 || e.status === 403 || /^Falha de rede|\/session|recusou|inválido|Informe/i.test(e.message))) { // só vCenter/Oracle VM: tudo depende da mesma sessão
+          const rest = want.slice(want.indexOf(kind) + 1).filter((k) => !c.KINDS || c.KINDS.includes(k));
+          if (rest.length) errors[errors.length - 1].kind += ', ' + rest.join(', ');
+          break;
+        }
+      }
     }
-    return { provider, pulledAt: Date.now(), results, errors };
+    // a mesma mensagem em vários tipos vira uma linha só ("servers, storage: …")
+    const merged = [];
+    for (const er of errors) { const m = merged.find((x) => x.message === er.message); if (m) m.kind += ', ' + er.kind; else merged.push(Object.assign({}, er)); }
+    return { provider, pulledAt: Date.now(), results, errors: merged };
   }
 };

@@ -177,7 +177,7 @@
       }
 
       // ── Barra de ações ────────────────────────────────
-      const search = h('input', { class: 'inp inp-sm tb-search', placeholder: '🔍 Filtrar linhas', oninput: U.debounce((e) => { filter = e.target.value; draw(); }, 200) });
+      const search = h('input', { class: 'inp inp-xs tb-search', placeholder: '🔍 Filtrar linhas', oninput: U.debounce((e) => { filter = e.target.value; draw(); }, 200) });
       const compact = h('input', { type: 'checkbox', checked: !!d.compact, onchange: (e) => { d.compact = e.target.checked; save(); } });
       const more = (e) => BT.ui.contextMenu(e.clientX, e.clientY, [
         { label: '🧹 Remover linhas vazias', onClick: () => { d.rows = d.rows.filter(rowHasData); save(); draw(); } },
@@ -240,7 +240,7 @@
           const [cbg, cfg] = BT.data.badgeColors[BT.data.badgeClass(v)];
           content = `<span style="background:${cbg};color:${cfg};font-weight:bold;font-family:Consolas,monospace;font-size:7pt;text-transform:uppercase">&nbsp;${BT.esc(v)}&nbsp;</span>`;
         }
-        return `<td style="background:${bg};border-bottom:1px solid #eceef6;padding:4pt 6pt;font-family:Arial;font-size:${fs};color:#3d4466;vertical-align:top">${content}</td>`;
+        return `<td style="background:${bg};border-bottom:1px solid #d3d6e6;padding:4pt 6pt;font-family:Arial;font-size:${fs};color:#3d4466;vertical-align:top">${content}</td>`;
       }).join('')}</tr>`).join('');
       return BT.blocks.titleHtml(b, ctx) +
         `<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;width:100%;margin:4pt 0 2pt"><thead><tr>${th}</tr></thead><tbody>${body}</tbody></table>` +

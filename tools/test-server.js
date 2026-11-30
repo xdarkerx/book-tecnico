@@ -123,6 +123,13 @@ async function main() {
   };
   let me0 = (await call('GET', '/api/auth/me')).data;
   assert.deepStrictEqual([me0.enabled, me0.needsSetup, me0.user], [false, true, null]); ok('login desligado por padrão; pede configuração inicial');
+  // entradas inválidas: erro claro (400/404), nunca erro interno (500)
+  for (const [m, p, body] of [['PUT', '/api/connections?cliente=acme', 'null'], ['PUT', '/api/templates', 'null'], ['POST', '/api/auth/login', '[]'], ['PUT', '/api/session?sid=a', '7'],
+    ['PUT', '/api/connections?cliente=acme', { providers: { constructor: {}, oci: 'x', aws: null } }], ['POST', '/api/cloud/pull?cliente=acme', { provider: '__proto__', kinds: 'x' }], ['POST', '/api/cloud/test?cliente=acme', { provider: 'constructor' }]]) {
+    const st = (await call(m, p, body)).status;
+    assert.ok(st < 500, `${m} ${p} → ${st}`);
+  }
+  ok('entradas inválidas (corpo "null", provedor "__proto__"/"constructor", kinds em texto) dão erro claro, não 500');
   assert.strictEqual((await call('PUT', '/api/auth/config', { enabled: true })).status, 400); ok('não liga o login sem administrador');
   assert.strictEqual((await call('POST', '/api/auth/setup', { username: 'admin', name: 'Ana Admin', password: 'curta' })).status, 400); ok('senha curta recusada');
   const setup = await call('POST', '/api/auth/setup', { username: 'Admin', name: 'Ana Admin', password: 'senha-forte-1' });
@@ -734,6 +741,227 @@ async function main() {
   });
   const zt = (await cloudIdx.pull('azure', { tenantId: 't3', clientId: 'c', clientSecret: 's' }, ['network'])).results.find((s) => s.kind === 'topology').topology;
   assert.deepStrictEqual([zt.networks[0].gateways.map((g) => g.type).join(','), zt.networks[0].subnets.map((s) => s.name).join(','), zt.links.map((l) => l.type).sort().join(',')], ['VPN / ExpressRoute GW,NAT GW', 'snet-app', 'peering,vpn']); ok('Azure: topologia com GatewaySubnet como gateway, NAT, peering e VPN do gateway');
+
+  // ── VMware vCenter (menu On-Premises) ──
+  const vcHits = [];
+  const vcFetch = (style) => { global.fetch = async (url, o = {}) => {
+    const u = new URL(String(url)); const J = (b, st = 200) => new Response(JSON.stringify(b), { status: st });
+    const p = u.pathname; vcHits.push((o.method || 'GET') + ' ' + p + u.search);
+    if (style === 'rest' && p.startsWith('/api/')) return J({ error_type: 'NOT_FOUND' }, 404);
+    // vCenter 6.7: aceita /api/session, mas o inventário em /api dá 405
+    if (style === '67' && p === '/api/session' && o.method === 'POST') return J('TOKEN67');
+    if (style === '67' && p.startsWith('/api/')) return J({ servlet: 'servlet 3', message: 'HTTP method GET is not supported by this URL', url: p, status: '405' }, 405);
+    const old = style !== 'api'; // API antiga: { value: … } e filtros "filter.clusters"
+    const wrap = (b) => (old ? { value: b } : b);
+    if (p.endsWith('/session') && o.method === 'POST') {
+      assert.ok(/^Basic /.test(o.headers.authorization));
+      // como alguns vCenter 7.0: sem Content-Type, erro 500 com página HTML do Jetty
+      if (!o.headers['content-type']) return new Response('<html><head><title>Error 500 javax.servlet.ServletException: Missing Content-Type header</title></head><body><h2>HTTP ERROR 500</h2></body></html>', { status: 500 });
+      return J(old ? { value: 'T2' } : 'TOKEN');
+    }
+    if (o.method === 'DELETE') return J({});
+    assert.strictEqual(o.headers['vmware-api-session-id'], old ? 'T2' : 'TOKEN');
+    const raw = Object.fromEntries(u.searchParams);
+    const q = old ? Object.fromEntries(Object.entries(raw).filter(([k]) => k.startsWith('filter.')).map(([k, v]) => [k.slice(7), v])) : raw; // a antiga ignora filtro sem "filter."
+    const path = p.replace(/^\/(api|rest)/, '');
+    if (path === '/vcenter/datacenter') return J(wrap([{ datacenter: 'dc-1', name: 'DC-SP' }]));
+    if (path === '/vcenter/cluster') return J(wrap([{ cluster: 'domain-c1', name: 'Cluster-PRD' }, { cluster: 'domain-c2', name: 'Cluster-HML' }]));
+    if (path === '/vcenter/host') return J(wrap(q.clusters === 'domain-c1' ? [{ host: 'host-1', name: 'esx01' }] : q.clusters === 'domain-c2' ? [{ host: 'host-2', name: 'esx02' }]
+      : [{ host: 'host-1', name: 'esx01' }, { host: 'host-2', name: 'esx02' }, { host: 'host-3', name: 'esx03-standalone' }]));
+    if (path === '/vcenter/vm' && q.hosts) return J(wrap({ 'host-1': [{ vm: 'vm-1', name: 'SRV-SQL-01', power_state: 'POWERED_ON', cpu_count: 4, memory_size_MiB: 16384 }], 'host-2': [{ vm: 'vm-2', name: 'SRV-APP-HML', power_state: 'POWERED_OFF', cpu_count: 2, memory_size_MiB: 4096 }] }[q.hosts] || []));
+    if (path === '/vcenter/vm') return J(wrap([{ vm: 'vm-1' }, { vm: 'vm-2' }]));
+    if (path === '/vcenter/vm/vm-1/guest/identity') return J(wrap({ ip_address: '10.0.0.10', full_name: { default_message: 'Microsoft Windows Server 2019 (64-bit)' }, host_name: 'srv-sql-01.local' }));
+    if (path === '/vcenter/vm/vm-2/guest/identity') return J({ error_type: 'SERVICE_UNAVAILABLE' }, 503); // VM desligada / sem VMware Tools
+    if (path === '/vcenter/vm/vm-2') return J(wrap({ guest_OS: 'RHEL_8_64' }));
+    if (path === '/vcenter/datastore') return J(wrap([{ name: 'DS-01', type: 'VMFS', capacity: 1099511627776, free_space: 274877906944 }]));
+    if (path === '/vcenter/network') return J(wrap([{ name: 'VLAN10-PRD', type: 'DISTRIBUTED_PORTGROUP' }]));
+    if (path === '/appliance/system/version') return J(wrap({ version: '8.0.2', build: '22617221' }));
+    return J({ error_type: 'NOT_FOUND' }, 404);
+  }; };
+  const vcfg = { url: 'https://vcenter.local/', user: 'leitura@vsphere.local', password: 'x' };
+  vcFetch('api');
+  const vsrv = (await cloudIdx.pull('vmware', vcfg, ['servers'])).results[0].rows;
+  const sql = vsrv.find((r) => r.VM === 'SRV-SQL-01'), app = vsrv.find((r) => r.VM === 'SRV-APP-HML');
+  assert.deepStrictEqual([vsrv.length, sql['Primary IP Address'], sql['OS according to the VMware Tools'], sql.Powerstate, sql.Cluster, sql.Host, sql.Datacenter, sql.CPUs, sql.Memory],
+    [2, '10.0.0.10', 'Microsoft Windows Server 2019 (64-bit)', 'poweredOn', 'Cluster-PRD', 'esx01', 'DC-SP', '4', '16384']);
+  assert.deepStrictEqual([app.Powerstate, app['OS according to the VMware Tools'], app['Primary IP Address']], ['poweredOff', 'rhel 8 64', '']); ok('vCenter: VMs com IP e SO do VMware Tools, cluster, host e datacenter (sem Tools: SO da configuração)');
+  assert.ok(vcHits.some((h) => /^DELETE \/api\/session/.test(h))); ok('vCenter: encerra a sessão no fim');
+  const only = (await cloudIdx.pull('vmware', Object.assign({}, vcfg, { clusters: 'cluster-prd' }), ['servers'])).results[0].rows;
+  assert.deepStrictEqual(only.map((r) => r.VM), ['SRV-SQL-01']); ok('vCenter: filtro por cluster');
+  const vst = (await cloudIdx.pull('vmware', vcfg, ['storage'])).results[0].rows[0];
+  assert.deepStrictEqual([vst.Name, vst['Capacity MiB'], vst['In Use MiB'], vst.Type], ['DS-01', '1048576', '786432', 'Datastore VMFS']); ok('vCenter: datastores com capacidade e uso (formato RVTools)');
+  const vall = await cloudIdx.pull('vmware', vcfg, ['network', 'tenant', 'vulns']);
+  // sem a API SOAP (/sdk) liberada: a planilha de redes vem e a topologia vira um aviso
+  assert.deepStrictEqual([vall.results.map((r) => r.kind).join(','), vall.errors.length, /Topologia do vCenter não veio/.test(vall.errors[0].message), vall.results[0].rows[0]['Port Group']], ['network,tenant', 1, true, 'VLAN10-PRD']);
+  const vten = vall.results[1].rows[0];
+  assert.deepStrictEqual([vten.vCenter, vten['Versão'], vten.Clusters, vten['Hosts ESXi'], vten.VMs], ['vcenter.local', '8.0.2 build 22617221', 'Cluster-PRD, Cluster-HML', '3', '2 (1 ligadas)']);
+  ok('vCenter: redes, Geral (versão, clusters, hosts e VMs); sem a SOAP a topologia vira aviso; CVEs ficam de fora sem erro');
+  vcFetch('rest'); vcHits.length = 0;
+  const vold = (await cloudIdx.pull('vmware', vcfg, ['servers'])).results[0].rows;
+  assert.ok(vold.length === 2 && vcHits.some((h) => h.startsWith('POST /rest/com/vmware/cis/session'))); ok('vCenter 6.5–7.0: usa a API antiga (/rest) quando a nova não existe');
+  assert.ok(vcHits.some((h) => h.includes('filter.hosts=host-1')) && vold.find((r) => r.VM === 'SRV-SQL-01').Cluster === 'Cluster-PRD'); ok('vCenter API antiga: filtros no formato dela (filter.hosts, filter.clusters…)');
+  vcFetch('67'); vcHits.length = 0;
+  const v67 = (await cloudIdx.pull('vmware', vcfg, ['servers'])).results[0].rows;
+  assert.deepStrictEqual([v67.length, v67.find((r) => r.VM === 'SRV-SQL-01').Host], [2, 'esx01']);
+  assert.ok(vcHits.some((h) => h === 'POST /api/session') && vcHits.some((h) => h.startsWith('POST /rest/com/vmware/cis/session'))); ok('vCenter 6.7: /api/session responde mas o inventário dá 405 — passa para a API antiga sozinho');
+  const tst = await cloudIdx.test('vmware', vcfg);
+  assert.ok(tst.ok && /API antiga/.test(tst.message) && /3 host/.test(tst.message), tst.message); ok('vCenter: testar conexão mostra a versão da API, hosts e VMs');
+  vcFetch('api');
+  assert.strictEqual((await cloudIdx.pull('vmware', Object.assign({}, vcfg, { url: '172.16.35.100' }), ['servers'])).results[0].rows.length, 2); ok('vCenter: endereço sem https:// (só IP ou nome) funciona; a sessão vai com Content-Type');
+  // falha de acesso: uma linha só, sem página HTML, sem tentar os outros tipos
+  let vcalls = 0;
+  global.fetch = async () => { vcalls++; return new Response('<html><head><title>Error 500 javax.servlet.ServletException: Missing Content-Type header</title></head><body>…</body></html>', { status: 500 }); };
+  const vfail = await cloudIdx.pull('vmware', vcfg, ['servers', 'storage', 'network', 'baseline', 'tenant']);
+  assert.strictEqual(vfail.errors.length, 1);
+  assert.ok(vcalls <= 3, `tentou ${vcalls} vezes`); // só as novas tentativas do primeiro tipo; os outros nem são chamados
+  assert.ok(/^servers, storage, network, baseline, tenant$/.test(vfail.errors[0].kind) && /Missing Content-Type header/.test(vfail.errors[0].message) && !/<html|<title/.test(vfail.errors[0].message), JSON.stringify(vfail.errors));
+  ok('vCenter: erro de acesso vira uma linha só (todos os tipos), com o título do erro em vez da página HTML');
+  assert.ok(/Endereço do vCenter inválido/.test((await cloudIdx.test('vmware', Object.assign({}, vcfg, { url: 'http://[bad' }))).message)); ok('vCenter: endereço inválido explica o formato esperado');
+
+  // ── Oracle VM 3.x (OVM Manager) → menu On-Premises ──
+  const ovmHits = [];
+  global.fetch = async (url, o = {}) => {
+    const u = new URL(String(url)); const J = (b, st = 200) => new Response(JSON.stringify(b), { status: st });
+    ovmHits.push(u.host + u.pathname);
+    assert.ok(/^Basic /.test(o.headers.authorization) && o.headers.accept === 'application/json');
+    const ref = (value, name) => ({ value, name, type: 'x', uri: 'u' });
+    switch (u.pathname.replace('/ovm/core/wsapi/rest', '')) {
+      case '/Vm': return J([
+        { id: ref('0004fb00006000001', 'SRV-ORA-DB01'), name: 'SRV-ORA-DB01', vmRunState: 'RUNNING', cpuCount: 8, currentCpuCount: 8, memory: 32768, currentMemory: 32768, osType: 'Oracle Linux 7', serverPoolId: ref('p1', 'Pool-PRD'), serverId: ref('s1', 'ovs01') },
+        { id: ref('0004fb00006000002', 'SRV-APP-HML'), name: 'SRV-APP-HML', vmRunState: 'STOPPED', cpuCount: 2, memory: 4096, osType: 'Microsoft Windows Server 2016', serverPoolId: ref('p2', 'Pool-HML'), serverId: ref('s2', 'ovs02') }]);
+      case '/Server': return J([{ id: ref('s1', 'ovs01'), name: 'ovs01', serverPoolId: ref('p1', 'Pool-PRD') }, { id: ref('s2', 'ovs02'), name: 'ovs02', serverPoolId: ref('p2', 'Pool-HML') }]);
+      case '/ServerPool': return J([{ id: ref('p1', 'Pool-PRD'), name: 'Pool-PRD' }, { id: ref('p2', 'Pool-HML'), name: 'Pool-HML' }]);
+      case '/VirtualNic': return J([{ id: ref('n1', 'nic'), vmId: ref('0004fb00006000001', 'SRV-ORA-DB01'), ipAddresses: [{ address: '10.1.0.20' }, { address: 'fe80::1' }] }]);
+      case '/FileSystem': return J([{ id: ref('fs1', 'fs'), size: 2199023255552, freeSize: 549755813888 }]);
+      case '/Repository': return J([{ id: ref('r1', 'REPO-01'), name: 'REPO-01', fileSystemId: ref('fs1', 'fs') }]);
+      case '/Network': return J([{ id: ref('net1', 'VM-PRD'), name: 'VM-PRD', roles: ['VIRTUAL_MACHINE'] }]);
+      case '/Manager': return J([{ managerVersion: '3.4.6.2105' }]);
+    }
+    return J({ error: 'x' }, 404);
+  };
+  const ocfgVm = { url: 'ovmm.local', user: 'admin', password: 'x' };
+  const osrv = (await cloudIdx.pull('ovm', ocfgVm, ['servers'])).results[0].rows;
+  const db1 = osrv.find((r) => r.Name === 'SRV-ORA-DB01');
+  assert.deepStrictEqual([osrv.length, db1['IP Address'], db1['Operating System'], db1.Status, db1.Cluster, db1.Host, db1.CPUs, db1['Memory (MB)']], [2, '10.1.0.20', 'Oracle Linux 7', 'running', 'Pool-PRD', 'ovs01', '8', '32768']);
+  assert.ok(ovmHits.every((h) => h.startsWith('ovmm.local:7002/ovm/core/wsapi/rest/'))); ok('Oracle VM: VMs com IP (sem o fe80), SO, estado, server pool e servidor OVS; porta 7002 e caminho da API completados');
+  assert.deepStrictEqual((await cloudIdx.pull('ovm', Object.assign({}, ocfgVm, { pools: 'pool-hml' }), ['servers'])).results[0].rows.map((r) => r.Name), ['SRV-APP-HML']); ok('Oracle VM: filtro por server pool');
+  const ost = (await cloudIdx.pull('ovm', ocfgVm, ['storage'])).results[0].rows[0];
+  assert.deepStrictEqual([ost.Name, ost.Capacity, ost.Used], ['REPO-01', '2048 GB', '1536 GB']); ok('Oracle VM: repositórios com capacidade e uso');
+  const oall = await cloudIdx.pull('ovm', ocfgVm, ['network', 'tenant', 'backup', 'score']);
+  const oten = oall.results[1].rows[0];
+  assert.deepStrictEqual([oall.errors.length, oall.results[0].rows[0]['Network Name'], oten['OVM Manager'], oten['Versão'], oten['Server Pools'], oten.VMs], [0, 'VM-PRD', 'ovmm.local:7002', '3.4.6.2105', 'Pool-PRD, Pool-HML', '2 (1 ligadas)']);
+  ok('Oracle VM: redes e Geral (versão, server pools, VMs); backup e Security Score ficam de fora sem erro');
+  const otst = await cloudIdx.test('ovm', ocfgVm);
+  assert.ok(otst.ok && /3\.4\.6/.test(otst.message) && /2 VM/.test(otst.message), otst.message); ok('Oracle VM: testar conexão mostra versão, pools, servidores e VMs');
+
+  // ── vCenter pela API SOAP (/sdk): vCenter antigo sem REST, topologia, segurança e snapshots ──
+  require('../server/cloud/vsphere-soap')._cache.clear();
+  const DAY = 86400000; const nowIso = (d) => new Date(Date.now() - d * DAY).toISOString();
+  const X = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const val = (v) => {
+    if (v && v._mor) return `<val type="${v._mor[0]}" xsi:type="ManagedObjectReference">${v._mor[1]}</val>`;
+    if (v && v._array) return `<val xsi:type="ArrayOf${v._array}">${v.items.map((i) => `<${v._array}>${body(i)}</${v._array}>`).join('')}</val>`;
+    if (v && typeof v === 'object') return `<val xsi:type="x">${body(v)}</val>`;
+    return `<val xsi:type="xsd:string">${X(v)}</val>`;
+  };
+  const body = (o) => Object.entries(o).map(([k, v]) => [].concat(v).map((x) => (x && x._mor ? `<${k} type="${x._mor[0]}">${x._mor[1]}</${k}>` : x && typeof x === 'object' ? `<${k}>${body(x)}</${k}>` : `<${k}>${X(x)}</${k}>`)).join('')).join('');
+  const OBJ = {
+    Datacenter: [{ id: 'datacenter-1', name: 'DC-SP', parent: { _mor: ['Folder', 'group-d1'] } }],
+    Folder: [{ id: 'group-h4', name: 'host', parent: { _mor: ['Datacenter', 'datacenter-1'] } }, { id: 'group-n5', name: 'network', parent: { _mor: ['Datacenter', 'datacenter-1'] } }, { id: 'group-s6', name: 'datastore', parent: { _mor: ['Datacenter', 'datacenter-1'] } }],
+    ClusterComputeResource: [{ id: 'domain-c1', name: 'Cluster-PRD', parent: { _mor: ['Folder', 'group-h4'] } }],
+    ComputeResource: [],
+    HostSystem: [
+      { id: 'host-1', name: 'esx01', parent: { _mor: ['ClusterComputeResource', 'domain-c1'] }, 'summary.config.product.fullName': 'VMware ESXi 6.7.0', 'summary.config.product.version': '6.7.0', 'summary.config.product.build': '15160138', 'runtime.connectionState': 'connected', 'runtime.inMaintenanceMode': 'false',
+        'config.network.portgroup': { _array: 'HostPortGroup', items: [{ key: 'k1', spec: { name: 'VM Network', vlanId: '0', vswitchName: 'vSwitch0' } }, { key: 'k2', spec: { name: 'VLAN20-APP', vlanId: '20', vswitchName: 'vSwitch1' } }, { key: 'k3', spec: { name: 'TRUNK-ALL', vlanId: '4095', vswitchName: 'vSwitch1' } }] },
+        'config.network.vswitch': { _array: 'HostVirtualSwitch', items: [{ name: 'vSwitch0' }] }, 'config.lockdownMode': 'lockdownDisabled' },
+      { id: 'host-2', name: 'esx02', parent: { _mor: ['ClusterComputeResource', 'domain-c1'] }, 'summary.config.product.fullName': 'VMware ESXi 8.0.2', 'summary.config.product.version': '8.0.2', 'summary.config.product.build': '22380479', 'runtime.connectionState': 'disconnected', 'runtime.inMaintenanceMode': 'false',
+        'config.network.portgroup': { _array: 'HostPortGroup', items: [{ key: 'k1', spec: { name: 'VM Network', vlanId: '0', vswitchName: 'vSwitch0' } }] }, 'config.lockdownMode': 'lockdownNormal' }],
+    VirtualMachine: [
+      { id: 'vm-1', name: 'SRV-SQL-01', 'runtime.powerState': 'poweredOn', 'runtime.host': { _mor: ['HostSystem', 'host-1'] }, 'guest.ipAddress': '10.0.0.10', 'guest.hostName': 'srv-sql-01', 'config.guestFullName': 'Microsoft Windows Server 2019 (64-bit)', 'summary.config.numCpu': '4', 'summary.config.memorySizeMB': '16384', 'config.template': 'false',
+        'guest.toolsRunningStatus': 'guestToolsRunning', 'guest.toolsVersionStatus2': 'guestToolsNeedUpgrade',
+        snapshot: { rootSnapshotList: { name: 'antes do patch', createTime: nowIso(40), childSnapshotList: { name: 'pos patch', createTime: nowIso(2) } } } },
+      { id: 'vm-2', name: 'SRV-WEB-01', 'runtime.powerState': 'poweredOn', 'runtime.host': { _mor: ['HostSystem', 'host-2'] }, 'guest.ipAddress': '10.0.0.11', 'config.guestFullName': 'Ubuntu Linux (64-bit)', 'summary.config.numCpu': '2', 'summary.config.memorySizeMB': '4096', 'config.template': 'false', 'guest.toolsRunningStatus': 'guestToolsRunning', 'guest.toolsVersionStatus2': 'guestToolsCurrent' },
+      { id: 'vm-3', name: 'TPL-WIN', 'runtime.powerState': 'poweredOff', 'config.template': 'true' }],
+    Datastore: [{ id: 'datastore-1', name: 'DS-01', parent: { _mor: ['Folder', 'group-s6'] }, 'summary.capacity': '1073741824000', 'summary.freeSpace': '32212254720', 'summary.type': 'VMFS', 'summary.accessible': 'true' }],
+    Network: [{ id: 'network-1', type: 'Network', name: 'VM Network', parent: { _mor: ['Folder', 'group-n5'] }, vm: { _array: 'ManagedObjectReference', items: [] } }],
+    DistributedVirtualPortgroup: [
+      { id: 'dvportgroup-1', type: 'DistributedVirtualPortgroup', name: 'DPG-VLAN10-PRD', parent: { _mor: ['Folder', 'group-n5'] }, vm: { _mor: ['VirtualMachine', 'vm-1'] }, 'config.distributedVirtualSwitch': { _mor: ['VmwareDistributedVirtualSwitch', 'dvs-1'] }, 'config.defaultPortConfig': { vlan: { vlanId: '10' } } },
+      { id: 'dvportgroup-2', type: 'DistributedVirtualPortgroup', name: 'DSwitch-PRD-DVUplinks-1', parent: { _mor: ['Folder', 'group-n5'] }, 'config.distributedVirtualSwitch': { _mor: ['VmwareDistributedVirtualSwitch', 'dvs-1'] } }],
+    DistributedVirtualSwitch: [{ id: 'dvs-1', type: 'VmwareDistributedVirtualSwitch', name: 'DSwitch-PRD', parent: { _mor: ['Folder', 'group-n5'] } }]
+  };
+  const views = {}; let soapRest = 'none'; const soapHits = [];
+  const soapFetch = async (url, o = {}) => {
+    const u = new URL(String(url)); const b = String(o.body || '');
+    const J = (x, st = 200) => new Response(JSON.stringify(x), { status: st });
+    if (u.pathname !== '/sdk') {
+      if (soapRest === 'none') return J({ error: 'not found' }, 404);
+      // vCenter 7 com REST: só o suficiente para a API nova
+      if (u.pathname === '/api/session' && o.method === 'POST') return J('TOKEN');
+      if (u.pathname === '/api/vcenter/datacenter') return J([{ datacenter: 'datacenter-1', name: 'DC-SP' }]);
+      if (u.pathname === '/api/vcenter/network') return J([{ name: 'DPG-VLAN10-PRD', type: 'DISTRIBUTED_PORTGROUP' }]);
+      if (u.pathname === '/api/appliance/recovery/backup/schedules') return J({ default: { enable: true, recurrence_info: { days: ['MONDAY', 'THURSDAY'], hour: 23, minute: 0 }, retention_info: { max_count: 7 } } });
+      if (u.pathname === '/api/appliance/recovery/backup/job/details') return J({ '20261110-230000-x': { type: 'BACKUP', status: 'SUCCEEDED', start_time: nowIso(3) }, '20200101-x': { type: 'BACKUP', status: 'FAILED', start_time: '2020-01-01T00:00:00Z' } });
+      if (o.method === 'DELETE') return J({});
+      return J([]);
+    }
+    const act = (b.match(/<soapenv:Body><(\w+)/) || [])[1]; soapHits.push(act);
+    assert.ok(/text\/xml/.test(o.headers['content-type']) && /urn:vim25/.test(o.headers.soapaction));
+    if (act !== 'RetrieveServiceContent' && act !== 'Login') assert.ok(/vmware_soap_session/.test(o.headers.cookie || ''), 'sem cookie da sessão em ' + act);
+    const env = (x) => `<?xml version="1.0"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><soapenv:Body>${x}</soapenv:Body></soapenv:Envelope>`;
+    const R = (x, h = {}) => new Response(env(x), { status: 200, headers: Object.assign({ 'content-type': 'text/xml' }, h) });
+    if (act === 'RetrieveServiceContent') return R(`<RetrieveServiceContentResponse xmlns="urn:vim25"><returnval><rootFolder type="Folder">group-d1</rootFolder><propertyCollector type="PropertyCollector">propertyCollector</propertyCollector><viewManager type="ViewManager">ViewManager</viewManager><sessionManager type="SessionManager">SessionManager</sessionManager><about><fullName>VMware vCenter Server 6.0.0 build-3634793</fullName><version>6.0.0</version><build>3634793</build><apiVersion>6.0</apiVersion></about></returnval></RetrieveServiceContentResponse>`);
+    if (act === 'Login') {
+      if (!/<password>x<\/password>/.test(b)) return new Response(env('<soapenv:Fault><faultcode>ServerFaultCode</faultcode><faultstring>Cannot complete login due to an incorrect user name or password.</faultstring></soapenv:Fault>'), { status: 500 });
+      return R('<LoginResponse xmlns="urn:vim25"><returnval><key>k</key></returnval></LoginResponse>', { 'set-cookie': 'vmware_soap_session="abc123"; Path=/; HttpOnly' });
+    }
+    if (act === 'CreateContainerView') { const id = 'session[v' + Object.keys(views).length + ']'; views[id] = [...b.matchAll(/<type>(\w+)<\/type>/g)].map((m) => m[1]); return R(`<CreateContainerViewResponse xmlns="urn:vim25"><returnval type="ContainerView">${id}</returnval></CreateContainerViewResponse>`); }
+    if (act === 'RetrievePropertiesEx') {
+      const paths = {}; for (const m of b.matchAll(/<propSet><type>(\w+)<\/type>((?:<pathSet>[^<]+<\/pathSet>)*)<\/propSet>/g)) paths[m[1]] = [...m[2].matchAll(/<pathSet>([^<]+)<\/pathSet>/g)].map((x) => x[1]);
+      const objs = []; const view = (b.match(/<obj type="ContainerView">([^<]+)<\/obj>/) || [])[1];
+      if (view) for (const t of views[view]) for (const ob of OBJ[t] || []) objs.push([ob.type || t, ob, paths[t]]);
+      else if (/<obj type="Folder">group-d1<\/obj>/.test(b)) objs.push(['Folder', { id: 'group-d1', triggeredAlarmState: { _array: 'AlarmState', items: [{ key: 'alarm-1.host-2', entity: { _mor: ['HostSystem', 'host-2'] }, alarm: { _mor: ['Alarm', 'alarm-1'] }, overallStatus: 'red', time: nowIso(1), acknowledged: 'false' }] } }, ['triggeredAlarmState']]);
+      else if (/<obj type="Alarm">alarm-1<\/obj>/.test(b)) objs.push(['Alarm', { id: 'alarm-1', 'info.name': 'Host connection and power state' }, ['info.name']]);
+      const xml = objs.map(([t, ob, ps]) => `<objects><obj type="${t}">${ob.id}</obj>${(ps || []).filter((p) => ob[p] !== undefined).map((p) => `<propSet><name>${p}</name>${val(ob[p])}</propSet>`).join('')}</objects>`).join('');
+      return R(`<RetrievePropertiesExResponse xmlns="urn:vim25">${objs.length ? `<returnval>${xml}</returnval>` : ''}</RetrievePropertiesExResponse>`);
+    }
+    return R(`<${act}Response xmlns="urn:vim25"/>`);
+  };
+  global.fetch = soapFetch;
+  const scfg = { url: 'vcenter60.local', user: 'leitura@vsphere.local', password: 'x' };
+  // 1) vCenter 6.0 (sem REST): tudo pela SOAP
+  const s60 = (await cloudIdx.pull('vmware', scfg, ['servers'])).results[0].rows;
+  assert.deepStrictEqual(s60.map((r) => [r.VM, r['Primary IP Address'], r.Cluster, r.Host, r.Datacenter, r.Powerstate]), [['SRV-SQL-01', '10.0.0.10', 'Cluster-PRD', 'esx01', 'DC-SP', 'poweredOn'], ['SRV-WEB-01', '10.0.0.11', 'Cluster-PRD', 'esx02', 'DC-SP', 'poweredOn']]);
+  ok('vCenter antigo (6.0, sem REST): VMs pela API SOAP com IP, cluster, host e datacenter (templates de fora)');
+  assert.ok(/API SOAP/.test((await cloudIdx.test('vmware', scfg)).message)); ok('vCenter antigo: testar conexão avisa que usa a API SOAP');
+  const st60 = (await cloudIdx.pull('vmware', scfg, ['storage'])).results[0].rows[0];
+  assert.deepStrictEqual([st60.Name, st60['Capacity MiB'], st60.Datacenter], ['DS-01', '1024000', 'DC-SP']); ok('vCenter antigo: datastores pela SOAP');
+  // 2) topologia
+  const net60 = await cloudIdx.pull('vmware', scfg, ['network']);
+  const vtp = net60.results.find((r) => r.kind === 'topology').topology;
+  assert.deepStrictEqual([vtp.hubs.map((h) => h.type + ':' + h.name).sort(), vtp.networks.map((n) => `${n.name} ${n.cidr}`).sort()],
+    [['vDS:DSwitch-PRD', 'vSwitch:vSwitch0 (padrão)', 'vSwitch:vSwitch1 (padrão)'], ['DPG-VLAN10-PRD VLAN 10', 'TRUNK-ALL Trunk', 'VLAN20-APP VLAN 20', 'VM Network sem VLAN']]);
+  assert.ok(vtp.links.some((l) => l.a === 'dvportgroup-1' && l.b === 'dvs:dvs-1') && vtp.networks.find((n) => n.name === 'VM Network').gateways.some((g) => g.type === '2 hosts')); ok('vCenter: topologia com vDS e vSwitch, port groups com VLAN (4095 = Trunk), VMs e hosts (uplinks de fora)');
+  // 3) segurança
+  const vsec = (await cloudIdx.pull('vmware', scfg, ['score'])).results[0];
+  const VS = Object.fromEntries(vsec.rows.map((r) => [r.Controle, r]));
+  assert.strictEqual(vsec.kind, 'security');
+  assert.deepStrictEqual([VS['Versão do vCenter'].Status, VS['Hosts desconectados'].Status, VS['Lockdown mode'].Status, VS['VMware Tools'].Status, VS['Snapshots antigos'].Status, VS['Espaço nos datastores'].Status, VS['Alarme: Host connection and power state'].Status],
+    ['Crítico', 'Crítico', 'Atenção', 'Atenção', 'Crítico', 'Crítico', 'Crítico']);
+  assert.ok(vsec.rows.filter((r) => r.Controle === 'Versão do ESXi').map((r) => r.Status).sort().join() === 'Crítico,OK' && /esx02/.test(VS['Alarme: Host connection and power state']['Descrição']));
+  ok('vCenter: segurança (versões e suporte, hosts desconectados, lockdown, Tools, snapshots antigos, datastore cheio, alarmes)');
+  // 4) backup: vCenter 7 com REST (agendamento e execuções do VCSA) + snapshots do período pela SOAP
+  require('../server/cloud/vsphere-soap')._cache.clear(); soapRest = 'api';
+  const vbk = (await cloudIdx.pull('vmware', Object.assign({}, scfg, { url: 'vcenter70.local' }), ['backup'], { from: new Date(Date.now() - 10 * DAY).toISOString().slice(0, 10), to: new Date().toISOString().slice(0, 10) })).results[0].rows;
+  assert.deepStrictEqual(vbk.map((r) => `${r.Item} | ${r['Situação']} | ${r['Frequência']}`), [
+    'vCenter Server (VCSA) — agendamento default | Política ativa | seg, qui às 23:00', 'vCenter Server (VCSA) — backup | OK | Agendado', 'SRV-SQL-01 — snapshot "pos patch" | Snapshot (não é backup) | Manual']);
+  ok('vCenter: backup com o agendamento e as execuções do VCSA no período e os snapshots feitos no mês');
+  const net70 = await cloudIdx.pull('vmware', Object.assign({}, scfg, { url: 'vcenter70.local' }), ['network']);
+  assert.deepStrictEqual(net70.results.map((r) => r.kind), ['network', 'topology']); ok('vCenter 7 (REST): planilha de redes pela REST e topologia pela SOAP');
+  soapRest = 'none'; require('../server/cloud/vsphere-soap')._cache.clear();
+  const logins0 = soapHits.filter((x) => x === 'Login').length;
+  assert.ok(/usuário ou a senha/.test((await cloudIdx.test('vmware', Object.assign({}, scfg, { password: 'errada' }))).message));
+  assert.strictEqual(soapHits.filter((x) => x === 'Login').length - logins0, 1, 'a SOAP não pode repetir o Login (a falha vem com HTTP 500)');
+  ok('vCenter (SOAP): senha errada dá mensagem clara e tenta o login uma vez só (não bloqueia o usuário)');
   global.fetch = realFetch;
   console.log(`\n${passed} testes ok`);
 }
