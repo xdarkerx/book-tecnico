@@ -335,7 +335,8 @@
       let tpl = 'infracloud';
       try { tpl = (await BT.api.getSettings()).defaults.template || tpl; } catch (e) {}
       const now = new Date();
-      ctx = { meta: { cliente: conv.meta.cliente, ano: conv.meta.ano || String(now.getFullYear()), mes: conv.meta.mes || String(now.getMonth() + 1).padStart(2, '0'), area: 'InfraCloud' }, base: await BT.data.templates.build(tpl), template: tpl };
+      // o.cliente: importado na tela de um cliente (o book entra nele, mesmo que o arquivo diga outro nome)
+      ctx = { meta: { cliente: o.cliente || conv.meta.cliente, ano: conv.meta.ano || String(now.getFullYear()), mes: conv.meta.mes || String(now.getMonth() + 1).padStart(2, '0'), area: 'InfraCloud' }, base: await BT.data.templates.build(tpl), template: tpl };
     }
     // no book já aberto, cliente/mês/ano continuam os dele (o arquivo só completa responsável, time e governança)
     if (!ctx) { const mi = conv.items.find((i) => i.kind === 'manifest'); if (mi) ['cliente', 'mes', 'ano'].forEach((k) => delete mi.manifest[k]); }

@@ -147,7 +147,7 @@
     document.body.appendChild(inp); inp.click();
   });
   function validate(f) {
-    if (!f || f.format !== FORMAT) throw new Error('Este arquivo não é uma transferência de books do Book Técnico ("⇅ Transferir › Exportar books").');
+    if (!f || f.format !== FORMAT) throw new Error('Este arquivo não é uma transferência de books do Book Técnico ("⇅ Transferir › Exportar books") nem uma sessão do book original (sessao-<cliente>.json).');
     if (Number(f.version) > 1) throw new Error('Arquivo de uma versão mais nova do Book Técnico: atualize este antes de importar.');
     f.books = (Array.isArray(f.books) ? f.books : []).filter((b) => b && b.state && typeof b.state === 'object' && /^\d{4}$/.test(String(b.ano)) && /^\d{1,2}$/.test(String(b.mes)) && String(b.area || '').trim());
     f.cliente = f.cliente && f.cliente.nome ? f.cliente : { nome: 'Cliente importado', slug: 'cliente-importado' };
@@ -158,7 +158,12 @@
   async function importDialog(client, opts = {}) {
     const file = await pickFile(); if (!file) return;
     let f;
-    try { f = validate(JSON.parse(await file.text())); } catch (e) { return BT.ui.toast(e instanceof SyntaxError ? 'Arquivo inválido (não é JSON).' : e.message, { type: 'err', ms: 9000 }); }
+    try {
+      const raw = JSON.parse(await file.text());
+      // sessão do book original (sessao-<cliente>.json): vira um book novo deste cliente, com a revisão do que entra e do que falta
+      if (BT.importer.legacy && BT.importer.legacy.isSession(raw)) return BT.importer.legacy.open(file, null, raw, { newBook: true, cliente: client ? client.nome : '' });
+      f = validate(raw);
+    } catch (e) { return BT.ui.toast(e instanceof SyntaxError ? 'Arquivo inválido (não é JSON).' : e.message, { type: 'err', ms: 9000 }); }
     const c = f.connections && Array.isArray(f.connections.list) ? f.connections : null;
     if (!f.books.length && !c) return BT.ui.toast('O arquivo não tem books nem conexões.', { type: 'err' });
 
