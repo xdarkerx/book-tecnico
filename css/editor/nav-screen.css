@@ -84,6 +84,7 @@ body.start-open{overflow:hidden}
 .nv-tags{display:flex;gap:4px;flex-wrap:wrap;margin-top:auto}
 .nv-client-h{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:8px}
 .nv-client-h .st-title{margin-top:0}
+.nv-client-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .nv-years{display:flex;gap:6px;margin:22px 0 14px;flex-wrap:wrap}
 .nv-years button{padding:7px 16px;border-radius:20px;border:1px solid var(--bd);font-family:var(--mono);font-size:12px;color:var(--tx2)}
 .nv-years button.on{border-color:var(--p);background:rgba(94,63,225,.2);color:var(--tx-strong)}
@@ -144,7 +145,9 @@ body.start-open{overflow:hidden}
   .nv-top{gap:8px}
   .mode-badge{order:5;flex-basis:100%;text-align:left}
   .nv-client-h{gap:10px}
-  .nv-client-h .btn{flex:1 1 auto}
+  .nv-client-actions{flex:1 1 100%}
+  .nv-client-actions > .btn,.nv-client-actions > .dropdown{flex:1 1 auto}
+  .nv-client-actions > .dropdown > .btn{width:100%}
   .nv-stat{flex:1;min-width:0;padding:8px 12px}
   .nv-stat b{font-size:17px}
   .nv-search,.nv-sort{max-width:none;flex:1 1 100%}
