@@ -5,9 +5,10 @@
  * Os resultados têm colunas com os mesmos nomes dos exports das consoles,
  * então os mapeadores do front (js/import/mappers) funcionam igual a um CSV.
  */
-const connectors = { oci: require('./oci'), aws: require('./aws'), azure: require('./azure'), gcp: require('./gcp'), vmware: require('./vmware'), ovm: require('./ovm'), zabbix: require('./zabbix'), glpi: require('./glpi'), wazuh: require('./wazuh'), defender: require('./defender') };
+const connectors = { oci: require('./oci'), aws: require('./aws'), azure: require('./azure'), gcp: require('./gcp'), vmware: require('./vmware'), ovm: require('./ovm'), zabbix: require('./zabbix'), glpi: require('./glpi'), wazuh: require('./wazuh'), defender: require('./defender'), snmp: require('./snmp') };
 // monitoramento / chamados / vulnerabilidades: um único "tipo" de dado, com período
-const TOOLS = ['zabbix', 'glpi', 'wazuh', 'defender'];
+// snmp = storages físicos (Dell, Seagate, Synology, QNAP, TrueNAS) via SNMP
+const TOOLS = ['zabbix', 'glpi', 'wazuh', 'defender', 'snmp'];
 const ALL = ['servers', 'storage', 'network', 'baseline', 'backup', 'tenant', 'score', 'vulns'];
 const NEW_ONLY = ['servers', 'storage', 'network']; // dá para trazer só o que foi criado no mês
 // tenant = dados da conta/tenancy/assinatura; score = Cloud Security Score (Cloud Guard, Security Hub, Defender)
@@ -28,7 +29,11 @@ module.exports = {
     if (!c) throw Object.assign(new Error('Provedor desconhecido.'), { status: 400 });
     if (!cfg || cfg.enabled === false) throw Object.assign(new Error(`Conexão ${provider.toUpperCase()} não configurada para este cliente.`), { status: 400 });
     if (TOOLS.includes(provider)) {
-      try { return { provider, pulledAt: Date.now(), results: await c.pull(cfg, provider, opts), errors: [] }; }
+      try {
+        const got = await c.pull(cfg, provider, opts);
+        // avisos parciais (ex.: um storage não respondeu ao SNMP) vão para a lista de erros da tela
+        return { provider, pulledAt: Date.now(), results: got.filter((r) => !(r && r.kind === 'warning')), errors: got.filter((r) => r && r.kind === 'warning').map((w) => ({ kind: provider, message: w.message })) };
+      }
       catch (e) { console.error(`[${provider}]`, e.message); return { provider, pulledAt: Date.now(), results: [], errors: [{ kind: provider, message: e.message }] }; }
     }
     const want = (Array.isArray(kinds) && kinds.length ? kinds : ALL).filter((k) => ALL.includes(k));

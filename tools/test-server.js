@@ -965,6 +965,66 @@ async function main() {
   assert.ok(/usuário ou a senha/.test((await cloudIdx.test('vmware', Object.assign({}, scfg, { password: 'errada' }))).message));
   assert.strictEqual(soapHits.filter((x) => x === 'Login').length - logins0, 1, 'a SOAP não pode repetir o Login (a falha vem com HTTP 500)');
   ok('vCenter (SOAP): senha errada dá mensagem clara e tenta o login uma vez só (não bloqueia o usuário)');
+
+  // ── Storages físicos via SNMP (agente SNMP falso: uma MIB por comunidade) ──
+  {
+    const dgram = require('dgram'); const S = require('../server/cloud/snmp-client');
+    const cmp = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) { if (x[i] === undefined) return -1; if (y[i] === undefined) return 1; if (x[i] !== y[i]) return x[i] - y[i]; } return 0; };
+    const sys = (descr, oid, name, loc) => ({ '1.3.6.1.2.1.1.1.0': descr, '1.3.6.1.2.1.1.2.0': { type: 'oid', value: oid }, '1.3.6.1.2.1.1.5.0': name, '1.3.6.1.2.1.1.6.0': loc });
+    const SY = '1.3.6.1.4.1.6574', QN = '1.3.6.1.4.1.24681.1.2', HRS = '1.3.6.1.2.1.25.2.3.1', FC = '1.3.6.1.3.94.1';
+    const MIBS = {
+      // Synology: disco 2 com falha, RAID degradado, 80% de uso, atualização de DSM disponível
+      syn: Object.assign(sys('Linux DiskStation 5.10', SY + '.1', 'NAS-SYN', 'Matriz'), { [SY + '.1.1.0']: 1, [SY + '.1.3.0']: 1, [SY + '.1.5.1.0']: 'DS1821+', [SY + '.1.5.3.0']: 'DSM 7.2', [SY + '.1.5.4.0']: 1,
+        [SY + '.2.1.1.2.0']: 'Disk 1', [SY + '.2.1.1.5.0']: 1, [SY + '.2.1.1.2.1']: 'Disk 2', [SY + '.2.1.1.5.1']: 5,
+        [SY + '.3.1.1.2.0']: 'Volume 1', [SY + '.3.1.1.3.0']: 11, [SY + '.3.1.1.4.0']: { type: 'c64', value: 2e12 }, [SY + '.3.1.1.5.0']: { type: 'c64', value: 10e12 } }),
+      // QNAP: volume 95% cheio, discos bons
+      qnp: Object.assign(sys('QNAP TS-873A', '1.3.6.1.4.1.24681', 'NAS-QNP', ''), { [QN + '.12.0']: 'TS-873A', [QN + '.17.1.2.1']: 'DataVol1', [QN + '.17.1.4.1']: '10.00 TB', [QN + '.17.1.5.1']: '0.50 TB', [QN + '.17.1.6.1']: 'Ready',
+        [QN + '.11.1.2.1']: 'HDD1', [QN + '.11.1.4.1']: 0, [QN + '.11.1.7.1']: 'GOOD' }),
+      // TrueNAS (TRUENAS-MIB nova: saúde na coluna 3, tamanho pela hrStorage em /mnt/<pool>); a RAM não conta
+      tnas: Object.assign(sys('TrueNAS-13.0-U6', '1.3.6.1.4.1.8072.3.2.8', 'NAS-TN', 'Filial'), { '1.3.6.1.4.1.50536.1.1.1.1.2.1': 'tank', '1.3.6.1.4.1.50536.1.1.1.1.3.1': 0,
+        [HRS + '.2.1']: { type: 'oid', value: '1.3.6.1.2.1.25.2.1.2' }, [HRS + '.3.1']: 'Physical memory', [HRS + '.4.1']: 1024, [HRS + '.5.1']: 999999, [HRS + '.6.1']: 999,
+        [HRS + '.2.2']: { type: 'oid', value: '1.3.6.1.2.1.25.2.1.4' }, [HRS + '.3.2']: '/mnt/tank', [HRS + '.4.2']: 4096, [HRS + '.5.2']: 1000000, [HRS + '.6.2']: 500000 }),
+      // Dell PowerVault ME (FCMGMT): bateria com alerta, sem capacidade por SNMP
+      dell: Object.assign(sys('Dell EMC PowerVault ME4024', '1.3.6.1.4.1.674.10893', 'SAN-ME4', 'Filial'), { [FC + '.6.1.6.1']: 3, [FC + '.6.1.7.1']: 'ME4024', [FC + '.7.1.3.1']: 'GT280R010',
+        [FC + '.8.1.3.1']: 'Bateria controladora A', [FC + '.8.1.4.1']: 4, [FC + '.8.1.3.2']: 'Fonte 1', [FC + '.8.1.4.2']: 3 })
+    };
+    const KEYS = Object.fromEntries(Object.entries(MIBS).map(([k, m]) => [k, Object.keys(m).sort(cmp)]));
+    const agent = dgram.createSocket('udp4');
+    agent.on('message', (buf, rinfo) => {
+      const m = S.decode(buf); const mib = MIBS[m.community]; if (!mib) return; // comunidade errada: sem resposta (igual a um storage de verdade)
+      const keys = KEYS[m.community]; const vars = [];
+      if (m.type === 'get') m.vars.forEach(([o]) => vars.push([o, o in mib ? mib[o] : { type: 'nsi' }]));
+      else { let cur = m.vars[0][0]; for (let i = 0; i < (m.type === 'bulk' ? m.b : 1); i++) { const nk = keys.find((k) => cmp(k, cur) > 0); if (!nk) { vars.push([cur, { type: 'eom' }]); break; } vars.push([nk, mib[nk]]); cur = nk; } }
+      agent.send(S.encode(m.version, m.community, { type: 'response', id: m.id, vars }), rinfo.port, rinfo.address);
+    });
+    await new Promise((r) => agent.bind(0, '127.0.0.1', r));
+    const port = agent.address().port;
+    const snmpMod = require('../server/cloud/snmp');
+    // codificação: inteiros negativos, Counter64 e OIDs longos voltam iguais
+    const rt = S.decode(S.encode(1, 'x', { type: 'response', id: 7, vars: [['1.3.6.1.4.1.24681.1.2.11.1.4.9', -9], ['1.3.6.1.4.1.6574.3.1.1.5.0', { type: 'c64', value: 12e12 }], ['1.3.6.1.2.1.1.2.0', { type: 'oid', value: '1.3.6.1.4.1.50536.3' }]] }));
+    assert.deepStrictEqual(rt.vars.map((v) => v[1]), [-9, 12e12, '1.3.6.1.4.1.50536.3']); ok('SNMP: codificação BER (inteiro negativo, Counter64, OID)');
+    assert.deepStrictEqual(snmpMod.parseDevices('# comentário\n10.0.0.5 ; NAS-01 ; Matriz ; Synology\n10.0.0.6|SAN||freenas|xyz').map((d) => [d.host, d.name, d.local, d.vendor, d.community]), [['10.0.0.5', 'NAS-01', 'Matriz', 'synology', ''], ['10.0.0.6', 'SAN', '', 'truenas', 'xyz']]);
+    ok('SNMP: lista de storages (endereço ; nome ; localidade ; fabricante ; comunidade)');
+    const cfg = { port, version: '2c', timeout: 300, community: 'syn',
+      devices: ['127.0.0.1 ; ; ; ; syn', '127.0.0.1 ; ; Filial ; ; qnp', '127.0.0.1 ; ; ; ; tnas', '127.0.0.1 ; ; ; ; dell', '127.0.0.1 ; STORAGE-OFF ; Matriz ; qnap ; errada'].join('\n') };
+    const t = await cloudIdx.test('snmp', cfg);
+    assert.ok(t.ok && /^4 de 5 storage/.test(t.message) && /Synology/.test(t.message) && /QNAP/.test(t.message) && /TrueNAS/.test(t.message) && /Dell/.test(t.message), t.message); ok('SNMP: testar conexão detecta o fabricante e aponta quem não respondeu');
+    const r = await cloudIdx.pull('snmp', cfg, [], {});
+    const dev = Object.fromEntries(r.results[0].summary.devices.map((d) => [d.name, d]));
+    assert.deepStrictEqual(Object.keys(dev).sort(), ['NAS-QNP', 'NAS-SYN', 'NAS-TN', 'SAN-ME4']);
+    assert.deepStrictEqual([dev['NAS-SYN'].vendor, dev['NAS-SYN'].model, dev['NAS-SYN'].pct, dev['NAS-SYN'].firmwareUpdate, dev['NAS-SYN'].cls, dev['NAS-SYN'].local], ['Synology', 'DS1821+', 80, true, 'crit', 'Matriz']);
+    assert.deepStrictEqual(dev['NAS-SYN'].issues.map((x) => x.text), ['Disk 2 com falha', 'Volume 1 degradado']);
+    ok('SNMP Synology: modelo, uso pelo RAID, disco com falha, RAID degradado e atualização do DSM');
+    assert.deepStrictEqual([dev['NAS-QNP'].vendor, dev['NAS-QNP'].pct, dev['NAS-QNP'].cls, dev['NAS-QNP'].local], ['QNAP', 95, 'crit', 'Filial']); ok('SNMP QNAP: volume pelo tamanho em texto ("10.00 TB") e 95% vira crítico');
+    assert.deepStrictEqual([dev['NAS-TN'].vendor, dev['NAS-TN'].pct, dev['NAS-TN'].cls, dev['NAS-TN'].capacity], ['TrueNAS', 50, 'ok', 4096e6]); ok('SNMP TrueNAS: pool online e capacidade pela hrStorage (/mnt/tank, sem a RAM)');
+    assert.deepStrictEqual([dev['SAN-ME4'].vendor, dev['SAN-ME4'].model, dev['SAN-ME4'].firmware, dev['SAN-ME4'].cls, dev['SAN-ME4'].capacity], ['Dell', 'ME4024', 'GT280R010', 'hw', null]);
+    assert.deepStrictEqual(dev['SAN-ME4'].issues.map((x) => x.text), ['Bateria controladora A com alerta']); ok('SNMP Dell PowerVault (FCMGMT): sensor da bateria com alerta e firmware');
+    assert.ok(r.errors.length === 1 && /STORAGE-OFF: Sem resposta SNMP/.test(r.errors[0].message)); ok('SNMP: storage sem resposta vira aviso (os outros entram no book)');
+    const sh = r.results[0].sheets.storage;
+    assert.deepStrictEqual(sh.rows.find((x) => x.Storage === 'NAS-SYN')['Situação'], 'Crítico'); assert.ok(sh.rows.find((x) => x.Storage === 'NAS-SYN')['Pontos de atenção'].includes('atualização de firmware disponível'));
+    ok('SNMP: planilha "Storage físico (SNMP)" com situação e pontos de atenção');
+    agent.close();
+  }
   global.fetch = realFetch;
   console.log(`\n${passed} testes ok`);
 }
