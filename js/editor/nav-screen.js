@@ -56,7 +56,7 @@
 
   // ── Nível 0: clientes ───────────────────────────────────
   // tela de clientes: importar um arquivo de books (o cliente vem do arquivo — ex.: cliente que só existe no app do jump server)
-  const importBtn = () => (BT.editor.transfer ? h('button', { class: 'btn btn-sec btn-sm', title: 'Importar um arquivo gerado em "⇅ Transferir › Exportar books"', onclick: () => BT.editor.transfer.importDialog(null, { onDone: async (t) => { clientsCache = await BT.api.listClients(); show({ cliente: t.slug }); } }) }, '⬆ Importar books') : null);
+  const importBtn = () => (BT.editor.transfer ? h('button', { class: 'btn btn-sec btn-sm', title: 'Importar um arquivo gerado em "⇅ Transferir › Exportar books" ou a sessão do book original (sessao-<cliente>.json)', onclick: () => BT.editor.transfer.importDialog(null, { onDone: async (t) => { clientsCache = await BT.api.listClients(); show({ cliente: t.slug }); } }) }, '⬆ Importar books') : null);
   async function clientsView() {
     clientsCache = await BT.api.listClients();
     const ptr = SS().pointer.get();
@@ -184,6 +184,7 @@
       T ? h('div', { class: 'dd-label' }, '⇅ Transferir books') : null,
       T ? h('button', { title: 'Gera um arquivo com os books escolhidos (ex.: do app no jump server para o site)', onclick: () => T.exportDialog(client) }, '⬇ Exportar books (escolher quais)…') : null,
       T ? h('button', { onclick: () => T.importDialog(client, { onDone: done }) }, '⬆ Importar arquivo de books…') : null,
+      T ? h('button', { title: 'Cria um book deste cliente a partir do .json salvo pelo book original (GERAR-BOOK)', onclick: () => T.importDialog(client, { onDone: done }) }, '📄 Importar sessão do book original (.json)…') : null,
       server && !BT.api.local ? h('hr') : null,
       server && !BT.api.local ? h('button', { title: 'Gerar o book todo mês, salvar na pasta da rede e enviar por e-mail', onclick: () => BT.editor.automation.open(client) }, '🤖 Book automático') : null
     ].filter(Boolean);
