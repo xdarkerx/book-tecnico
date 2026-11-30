@@ -157,7 +157,9 @@
       it.newTitle = hit ? '' : (it.newTitleHint || it.destTitle);
       if (it.kind === 'data') {
         it.mapper = it.forceMapper || 'raw';
-        it.how = hit && hit.section.blocks.some((b) => b.type === 'table') ? 'replace' : 'new';
+        // tableTitle (ex.: "Pools" no SAN / NAS): só substitui a planilha com esse título; sem ela, cria uma nova
+        const tables = hit ? hit.section.blocks.filter((b) => b.type === 'table') : [];
+        it.how = (it.tableTitle ? tables.some((b) => norm(b.data.title) === norm(it.tableTitle)) : tables.length) ? 'replace' : 'new';
         remap(it);
       }
       return;
@@ -202,7 +204,8 @@
     let si = m.pickSheet ? m.pickSheet(sheets) : -1;
     if (si < 0) si = 0;
     it.sheetIdx = si;
-    it.items = sheets.length ? m.map(sheets[si], it.provider || 'generic', it.parsed) : [];
+    // preItems: linhas já normalizadas (ex.: sessão do book original) — o mapeador só dá as colunas, KPIs e gráficos
+    it.items = it.preItems && it.mapper === it.forceMapper ? it.preItems.map((x) => Object.assign({}, x)) : sheets.length ? m.map(sheets[si], it.provider || 'generic', it.parsed) : [];
     it.columns = (m.dynamicColumns ? m.dynamicColumns(sheets[si]) : m.columns).map((c) => Object.assign({ badge: false }, c, m.dynamicColumns ? { on: true } : {}));
     it.selected = new Set(it.items.map((x, i) => (m.defaultSelected && !m.defaultSelected(x) ? -1 : i)).filter((i) => i >= 0));
     if (!it.items.length) { it.include = false; it.note = 'sem linhas reconhecidas'; } else if (it.note === 'sem linhas reconhecidas') { it.include = true; it.note = ''; }
@@ -212,6 +215,12 @@
 
   // ── Tela de revisão ───────────────────────────────────────
   async function open(file, ctx = null) {
+    // .json salvo pelo book original (sessão) também entra por aqui
+    if (/\.json$/i.test(file.name)) {
+      const S = await BT.importer.legacy.sniff(file);
+      if (S) return BT.importer.legacy.open(file, ctx, S);
+      return BT.ui.toast('Este .json não é uma sessão do book original. Para abrir um projeto do Book Técnico use Arquivo › Abrir projeto.', { type: 'err', ms: 7000 });
+    }
     let entries;
     try { entries = await BT.core.zip.read(file); }
     catch (e) { return BT.ui.toast(e.message, { type: 'err', ms: 7000 }); }
@@ -237,7 +246,7 @@
     items.forEach((it) => plan(it, T));
     const seenDest = new Set();
     items.filter((it) => it.kind === 'data' && it.include).forEach((it) => {
-      const k = it.dest + '|' + it.mapper;
+      const k = it.dest + '|' + it.mapper + '|' + norm(it.tableTitle || '');
       if (seenDest.has(k) && it.how === 'replace') it.how = 'append';
       seenDest.add(k);
     });
@@ -336,9 +345,13 @@
                 continue;
               }
             }
-            if (it.how !== 'new') table = sec.blocks.find((b) => b.type === 'table' && !filledTables.has(b.id));
+            if (it.how !== 'new') {
+              const free = (b) => b.type === 'table' && !filledTables.has(b.id);
+              // planilha pelo título (ex.: "Pools"); 'append' também aceita a que já foi preenchida nesta importação
+              table = it.tableTitle ? sec.blocks.find((b) => b.type === 'table' && norm(b.data.title) === norm(it.tableTitle) && (it.how === 'append' || !filledTables.has(b.id))) || null : sec.blocks.find(free);
+            }
             if (table) BT.importer._applyToTable(table, it.how, columns, rows, note);
-            else { table = BT.importer._tableBlock('', columns, rows, note); sec.blocks.push(table); }
+            else { table = BT.importer._tableBlock(it.tableTitle || '', columns, rows, note); sec.blocks.push(table); }
             filledTables.add(table.id);
             if (it.mapper === 'baseline') { baselineTables.set(sec.id, table); baselineLists.set(sec.id, list.slice()); }
             if (opts.charts && it.how !== 'append') BT.importer.insertCharts(sec, table, BT.importer.distCharts(it.mapper, table.id, cols));
@@ -375,18 +388,21 @@
           }
           if (it.kind === 'image') {
             const sec = sectionFor(it); touched.add(sec.id);
-            const src = await U.compressImage(await U.readAsDataURL(await it.entry.file()));
+            const src = await U.compressImage(it.src || await U.readAsDataURL(await it.entry.file()));
             let blk = zipImageBlock.get(sec.id) || sec.blocks.find((b) => b.type === 'image' && BT.blocks.isEmpty(b));
             if (!blk) { blk = { id: BT.uid('blk'), type: 'image', include: true, data: { title: '', images: [], layout: 'grid2' } }; sec.blocks.push(blk); }
             zipImageBlock.set(sec.id, blk);
-            blk.data.images.push({ src, caption: prettify(it.entry.name), name: it.entry.name });
+            blk.data.images.push({ src, caption: it.caption || prettify(it.entry.name), name: it.entry.name });
             blk.data.layout = blk.data.images.length === 1 ? 'full' : blk.data.layout || 'grid2';
           }
           if (it.kind === 'text') {
             const sec = sectionFor(it); touched.add(sec.id);
-            const raw = new TextDecoder().decode(await it.entry.read()).replace(/^﻿/, '');
-            const html = /\.html?$/i.test(it.entry.name) ? BT.core.sanitizeHtml(raw) : /\.md$/i.test(it.entry.name) ? mdToHtml(raw) : BT.core.textToHtml(raw);
-            fillText(sec, html);
+            let html = it.html;
+            if (html == null) {
+              const raw = new TextDecoder().decode(await it.entry.read()).replace(/^﻿/, '');
+              html = /\.html?$/i.test(it.entry.name) ? BT.core.sanitizeHtml(raw) : /\.md$/i.test(it.entry.name) ? mdToHtml(raw) : BT.core.textToHtml(raw);
+            }
+            fillText(sec, html, it.textFirst);
           }
         }
     return touched;
@@ -418,6 +434,8 @@
     const scoreBlocks = () => items.filter((i) => i.kind === 'blocks' && i.include).flatMap((i) => i.blocks.filter((b) => b.type === 'score'));
     const riskTotals = () => { const t = {}; scoreBlocks().forEach((b) => Object.entries(BT.blocks.riskCounts(b.data)).forEach(([k, n]) => (t[k] = (t[k] || 0) + n))); return t; };
 
+    const legacy = items.some((i) => i.legacy); // sessão do book original (não é ZIP)
+    const introEl = hooks.intro ? hooks.intro() : null; // ex.: relatório da sessão do book original (fica igual a cada redesenho)
     const m = BT.ui.modal.open({ title, size: 'lg', body: h('div'), footer: [] });
     const body = m.body;
     const footer = m.el.querySelector('.modal-ft') || m.el.appendChild(h('div', { class: 'modal-ft' }));
@@ -436,16 +454,17 @@
         const f = (label, key, el) => h('div', { class: 'fd' }, [h('label', {}, label), el || h('input', { class: 'inp inp-sm', value: meta[key] || '', oninput: (e) => (meta[key] = e.target.value) })]);
         const mes = h('select', { class: 'inp inp-sm', onchange: (e) => (meta.mes = e.target.value) }, BT.session.MONTHS.map((n, i) => h('option', { value: String(i + 1).padStart(2, '0'), selected: Number(meta.mes) === i + 1 }, n)));
         body.appendChild(h('div', { class: 'wz-box', style: { marginBottom: '12px' } }, [
-          h('h4', {}, ['Novo book', manifest ? h('span', { class: 'pill' }, 'preenchido pelo manifest.json') : null]),
+          h('h4', {}, ['Novo book', manifest ? h('span', { class: 'pill' }, legacy ? 'preenchido pelo arquivo' : 'preenchido pelo manifest.json') : null]),
           h('div', { class: 'fg fg4' }, [f('Cliente', 'cliente'), f('Mês', 'mes', mes), f('Ano', 'ano'), f('Área técnica', 'area')])
         ]));
       } else {
         body.appendChild(h('div', { class: 'wz-box', style: { marginBottom: '12px', display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' } }, [
           h('span', {}, ['Aplicando em ', h('b', {}, BT.session.label(Object.assign({}, T.meta)))]),
-          manifest ? h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: opts.applyManifest, onchange: (e) => (opts.applyManifest = e.target.checked) }), 'Atualizar dados da capa com o manifest.json']) : null
+          manifest ? h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: opts.applyManifest, onchange: (e) => (opts.applyManifest = e.target.checked) }), legacy ? 'Atualizar responsável, time e governança com o arquivo' : 'Atualizar dados da capa com o manifest.json']) : null
         ]));
       }
 
+      if (introEl) body.appendChild(introEl);
       const usable = items.filter((i) => i.kind !== 'error' && !(i.kind === 'data' && !i.items.length));
       const allOn = usable.length && usable.every((i) => i.include);
       body.appendChild(h('div', { class: 'wz-toolbar', style: { marginBottom: '8px' } }, [
@@ -509,12 +528,19 @@
     }
     const countEl = h('span', { class: 'wz-count' });
     const applyBtn = h('button', { class: 'btn btn-primary btn-sm', onclick: () => apply() }, 'Aplicar');
-    function updCount() { const n = items.filter((i) => i.include).length; countEl.textContent = `${n} de ${items.length} arquivo(s) selecionado(s)`; applyBtn.textContent = ctx ? `✓ Criar book com ${n} arquivo(s)` : `✓ Aplicar ${n} arquivo(s)`; applyBtn.disabled = !n && !ctx; }
+    const unit = legacy ? 'item(ns)' : 'arquivo(s)';
+    function updCount() { const n = items.filter((i) => i.include).length; countEl.textContent = `${n} de ${items.length} ${unit} selecionado(s)`; applyBtn.textContent = ctx ? `✓ Criar book com ${n} ${unit}` : `✓ Aplicar ${n} ${unit}`; applyBtn.disabled = !n && !ctx; }
     footer.append(h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Cancelar'), h('span', { class: 'spacer' }), applyBtn);
     draw();
 
     // ── Aplicar ─────────────────────────────────────────────
     async function apply() {
+      // book novo: cliente/mês/ano podem ter mudado na tela (ou vieram do arquivo) — não sobrescreve outro book sem perguntar
+      if (ctx) {
+        const k = Object.assign({}, T.meta, meta);
+        if (!String(k.cliente || '').trim() || !String(k.area || '').trim()) return BT.ui.toast('Informe cliente e área técnica.', { type: 'err' });
+        try { if (await BT.api.getBook(k) && !(await BT.ui.modal.confirm(`Já existe o book ${BT.session.label(k)}. Substituir pelo conteúdo importado?`, { danger: true, okText: 'Substituir' }))) return; } catch (e) {}
+      }
       applyBtn.disabled = true; applyBtn.textContent = 'Aplicando…';
       let touched;
       try { touched = await applyItems(T, items, { opts, risks: [...riskSel], manifest, meta, ctx }); }
@@ -535,15 +561,15 @@
         if (firstSec) BT.editor.router.go(firstSec);
       }
       if (hooks.onApplied) { try { hooks.onApplied({ risks: [...riskSel] }); } catch (e) { console.warn(e); } }
-      BT.ui.toast(`✓ ${items.some((i) => i.api) ? 'Dados da cloud aplicados' : 'ZIP aplicado'}: ${items.filter((i) => i.include).length} item(ns) em ${touched.size} seção(ões)`, { type: 'ok', ms: 6000 });
+      BT.ui.toast(`✓ ${items.some((i) => i.api) ? 'Dados da cloud aplicados' : legacy ? 'Sessão do book original aplicada' : 'ZIP aplicado'}: ${items.filter((i) => i.include).length} item(ns) em ${touched.size} seção(ões)`, { type: 'ok', ms: 6000 });
     }
   }
 
   /** Texto do ZIP substitui o primeiro bloco de texto da seção (ou cria um). */
-  function fillText(sec, html) {
+  function fillText(sec, html, first = false) {
     const blk = sec.blocks.find((b) => b.type === 'text');
     if (blk) blk.data.html = html;
-    else sec.blocks.push({ id: BT.uid('blk'), type: 'text', include: true, data: { title: '', html } });
+    else sec.blocks[first ? 'unshift' : 'push']({ id: BT.uid('blk'), type: 'text', include: true, data: { title: '', html } });
   }
 
   function mdToHtml(md) {

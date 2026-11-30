@@ -186,5 +186,40 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   assert.throws(() => T._validate({ format: 'book-tecnico-transfer', version: 9 }), /versão mais nova/);
   const vf = T._validate({ format: 'book-tecnico-transfer', version: 1, cliente: { nome: 'Acme' }, books: [{ ano: '2026', mes: '11', area: 'InfraCloud', state: { meta: {} } }, { ano: 'x', mes: '11', area: 'a', state: {} }, { ano: '2026', mes: '10', area: 'Infra' }] });
   assert.strictEqual(vf.books.length, 1); ok('transferir books: arquivo de outro tipo ou versão é recusado; books inválidos ficam de fora');
+
+  // 📄 sessão do book original (GERAR-BOOK "sessao-<cliente>.json") → itens da revisão + relatório
+  BT.uid = ((n) => (p) => p + (++n))(0); BT.session = { MONTHS: ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'] };
+  for (const f of ['core/sanitize.js', 'import/mappers/storage.js', 'import/mappers/baseline.js', 'import/legacy-session.js']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), { window: { BT } });
+  const L = BT.importer.legacy;
+  const sess = {
+    v: 5, savedAt: '2026-10-06T00:00:00Z',
+    fields: { 'h-nome': 'Acme', 'h-mes-m': '09', 'h-mes-y': '2026', 'h-resp': 'Fulano', 'h-team': 'infraCloud', 'h-obj': 'Objetivo do book', 'c-oci': true, 'c-vmware': false,
+      'gov-codigo': 'X-1', 'gov-paginas': '', 'obs-sec-oci': 'O ambiente manteve o Security Score 87 no mês.', 'bk-n-vmware': 'texto de outro ambiente', 'zbx-token': 'tok-secreto', 'zbx-url': 'https://zbx.exemplo', 'obs-xyz': 'campo estranho', 'tt-ferramentas': 'Nome' },
+    tables: { 'r-eq': { rows: [{ cols: '', vals: ['Ana', 'Infra', 'Analista'] }], headers: ['Nome', 'Torre', 'Função'] }, 'r-inc': { rows: [], headers: [] }, 'r-zz': { rows: [{ vals: ['a'] }] } },
+    images: { 'ig-topo-oci': [{ src: 'data:image/png;base64,iVBORw0KGgo=', name: 'topo.png', cap: 'Diagrama' }], 'ig-sec-oci': [{ src: 'blob:xx', name: 'x.png', cap: 'Score' }] },
+    sources: [{ id: 's1', label: 'OCI - Setembro 2026', provider: { key: 'oci' }, loaded: true, rows: [{ hostname: 'SRV-DB-01', ip: '10.0.0.1', os: 'Windows Server 2019', location: 'OCI – sa-saopaulo-1', role: 'Banco de Dados', status: 'Ativo' }] },
+      { id: 's2', label: 'OCI - Agosto 2026', provider: { key: 'oci' }, loaded: true, rows: [{ hostname: 'SRV-DB-01' }] }],
+    storSources: [], storageData: [], baselineData: [{ provider: 'oci', label: 'all', total: 5, rows: [{ categoria: 'Block Volumes', qtd: 5 }] }], vcnData: { oci: [{ name: 'vcn-a', cidr: '10.0.0.0/16', compartment_path: '/ root', igw: 'Internet Gateway', nat: '' }] },
+    zbx: { group: 'G', periodLabel: '01/09/2026 – 30/09/2026', totalHosts: 3, totalAlerts: 900, totalAlertsRelevant: 12, bySeverityRelevant: { 4: 10, 5: 2 }, currentCpuItems: [{ host: 'h1', val: 91 }], currentMemItems: [], currentDiskItems: [{ host: 'h2', fs: 'C:', val: 95, triggerId: '7' }],
+      diskCritical: [{ name: 'h2', trigger: 'C:: Disk space is critically low', resolved: false, trigId: '7' }, { name: 'h3', trigger: '/var: Disk space is low', resolved: false, trigId: '8' }], topCpu: [{ host: 'h1', avg: 85.2, count: 4, curVal: 91 }], topMem: [], top5MemOverview: [], timeBuckets: [{ label: '1/9', cpu: 1, mem: 0, disk: 2 }], problems: [] }
+  };
+  assert.ok(L.isSession(sess) && !L.isSession({ groups: [], meta: {} })); ok('sessão do original: reconhece o .json do book original (e não confunde com projeto do Book Técnico)');
+  const cv = L.convert(sess);
+  const by = (k, t) => cv.items.filter((i) => i.kind === k && (!t || i.destTitle === t));
+  const mfi = by('manifest')[0].manifest;
+  assert.deepStrictEqual([mfi.cliente, mfi.mes, mfi.ano, mfi.responsavel, mfi.ambientes, JSON.stringify(mfi.governanca)], ['Acme', '09', '2026', 'Fulano', 'OCI', '{"codigo":"X-1"}']); ok('sessão do original: capa (cliente, mês, responsável, ambientes) e só a governança preenchida');
+  const srv = by('data', 'Servidores');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(srv.map((i) => [i.include, i.forceMapper, i.preItems[0].role]))), [[true, 'servers', 'Banco de Dados'], [false, 'servers', '']]); ok('sessão do original: inventário do mês do book entra (com a função do original); o de outro mês fica desmarcado');
+  assert.deepStrictEqual([by('data', 'Baseline Geral')[0].preItems[0].qtd, by('data', 'Networking')[0].preItems[0].gateways, by('data', 'Equipe')[0].parsed.sheets[0].rows[0].Torre], ['5', 'Internet GW', 'Infra']); ok('sessão do original: baseline, redes (gateways) e planilhas com os cabeçalhos do arquivo');
+  const imgs = by('image'); assert.deepStrictEqual([imgs.length, imgs[0].caption, imgs[0].destTitle, by('error').length], [1, 'Diagrama', 'Networking', 1]); ok('sessão do original: imagem com a legenda do original; imagem sem conteúdo vira erro');
+  const sc = cv.items.find((i) => i.origin === 'score-legacy-oci'); assert.strictEqual(sc.blocks[0].data.items[0].value, '87'); ok('sessão do original: nota do Cloud Security Score lida do texto ("Security Score 87")');
+  const vmTxt = by('text', 'Backup').find((i) => i.provider === 'vmware'); assert.strictEqual(vmTxt.include, false); ok('sessão do original: texto de cloud desmarcada no original entra desmarcado');
+  const z = cv.items.find((i) => i.origin === 'zabbix-capacity').blocks[0].data.z;
+  assert.deepStrictEqual(JSON.parse(JSON.stringify([z.totalAlerts, z.cpuHigh, z.diskIssues.map((d) => d.host + ' ' + d.fs + ' ' + d.val)])), [12, 1, ['h2 C: 95', 'h3 /var null']]); ok('Zabbix do original: alertas relevantes, CPU ≥ 80% e discos (medidos + alertas ativos sem repetir)');
+  const all = JSON.stringify(cv.items.map((i) => Object.assign({}, i, { parsed: undefined })));
+  assert.ok(!all.includes('tok-secreto') && !all.includes('zbx.exemplo')); ok('sessão do original: token e URL do Zabbix nunca entram no book');
+  const rp = cv.report;
+  assert.ok(rp.missing.some((x) => /Incidentes/.test(x)) && rp.missing.some((x) => /nº de páginas/.test(x)) && rp.errors.some((x) => /r-zz/.test(x)) && rp.errors.some((x) => /obs-xyz/.test(x)) && !rp.errors.some((x) => /tt-ferramentas/.test(x)));
+  ok('sessão do original: relatório lista o que falta (incidentes, governança) e o que não foi importado (planilha/campo desconhecidos)');
   console.log(`\n${passed} testes do front ok`);
 })().catch((e) => { console.error(e); process.exit(1); });

@@ -346,7 +346,7 @@
       footer: [
         h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Cancelar'),
         h('span', { class: 'spacer' }),
-        h('button', { class: 'btn btn-sec btn-sm', onclick: () => create(true) }, '📦 Criar a partir de ZIP'),
+        h('button', { class: 'btn btn-sec btn-sm', onclick: () => create(true) }, '📦 Criar a partir de ZIP ou sessão (.json)'),
         h('button', { class: 'btn btn-primary btn-sm', onclick: () => create(false) }, 'Criar e editar →')
       ]
     });

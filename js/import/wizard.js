@@ -52,6 +52,8 @@
 
     async function load(file) {
       if (/\.zip$/i.test(file.name) && !W.targetBlockId) { modal.close(); BT.importer.zip.open(file); return; }
+      // sessão salva pelo book original (sessao-<cliente>.json): revisão completa, como o ZIP
+      if (/\.json$/i.test(file.name) && !W.targetBlockId) { const S = await BT.importer.legacy.sniff(file); if (S) { modal.close(); BT.importer.legacy.open(file, null, S); return; } }
       body.querySelector('.wz-drop').innerHTML = '<div class="di">⏳</div><div>Lendo arquivo…</div>';
       try {
         W.file = await BT.importer.readFile(file);

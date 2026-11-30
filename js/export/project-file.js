@@ -15,7 +15,9 @@
     async load(file) {
       try {
         const data = JSON.parse(await U.readAsText(file));
-        if (!data.groups || !data.meta) throw new Error('Arquivo não é um projeto do Book Técnico.');
+        // sessão do book original: vira um book novo (com a revisão do que entra e do que falta)
+        if (BT.importer.legacy && BT.importer.legacy.isSession(data)) return BT.importer.legacy.open(file, null, data, { newBook: true });
+        if (!data.groups || !data.meta) throw new Error('Arquivo não é um projeto do Book Técnico nem uma sessão do book original.');
         const st = BT.store.migrate(data);
         const now = new Date();
         const meta = { cliente: st.meta.cliente || file.name.replace(/\..*$/, ''), ano: st.meta.ano || String(now.getFullYear()), mes: st.meta.mes || String(now.getMonth() + 1).padStart(2, '0'), area: st.meta.area || 'InfraCloud' };

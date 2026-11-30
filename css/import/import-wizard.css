@@ -68,3 +68,12 @@
 .tr-tag{margin-left:6px;font-size:10px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--sf3);color:var(--tx2)}
 .tr-tag.ok{background:rgba(0,163,131,.14);color:#00a383}
 .tr-tag.warn{background:rgba(229,160,0,.16);color:#c98a00}
+
+/* Relatório da sessão do book original (no topo da revisão da importação) */
+.lg-reps{margin-bottom:12px}
+.lg-rep{border:1px solid var(--bd);border-radius:var(--r);background:var(--sf2);padding:6px 12px;margin-bottom:6px}
+.lg-rep summary{cursor:pointer;font-weight:600;font-size:13px}
+.lg-rep ul{margin:6px 0 2px;padding-left:18px;font-size:12.5px;line-height:1.55;max-height:180px;overflow:auto}
+.lg-rep.missing{border-left:3px solid #e0a020}
+.lg-rep.errors{border-left:3px solid #d0405a}
+.lg-rep.notes{border-left:3px solid var(--p)}
