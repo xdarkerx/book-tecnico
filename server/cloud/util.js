@@ -23,7 +23,7 @@ function requestInsecure(url, opts = {}) {
       res.on('end', () => {
         const body = Buffer.concat(chunks).toString('utf8');
         const r = { ok: res.statusCode < 400, status: res.statusCode, headers: { get: (k) => res.headers[k.toLowerCase()] }, text: async () => body, json: async () => JSON.parse(body) };
-        if (!r.ok) { const e = new Error(`${res.statusCode} em ${u.host}${u.pathname}: ${errText(body)}`); e.status = res.statusCode; return reject(e); }
+        if (!r.ok && !opts.anyStatus) { const e = new Error(`${res.statusCode} em ${u.host}${u.pathname}: ${errText(body)}`); e.status = res.statusCode; return reject(e); }
         resolve(r);
       });
     });
@@ -44,6 +44,8 @@ async function request(url, opts = {}, tries = 3) {
     try { res = await fetch(url, Object.assign({}, opts, { signal: ctrl.signal })); }
     catch (e) { clearTimeout(t); if (i + 1 < tries) { await sleep(500 * (i + 1)); continue; } throw new Error(`Falha de rede em ${new URL(url).host}: ${e.cause?.code || e.message}`); }
     clearTimeout(t);
+    // anyStatus: quem chama lê o erro no corpo (ex.: SOAP manda a falha com 500) — sem repetir, sem lançar
+    if (opts.anyStatus) return res;
     if ((res.status === 429 || res.status >= 500) && i + 1 < tries) { await sleep(800 * (i + 1)); continue; }
     if (!res.ok) {
       const body = errText(await res.text());

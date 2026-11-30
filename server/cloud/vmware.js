@@ -230,7 +230,7 @@ function topology(inv) {
     const hub = 'vss:' + e.vswitch;
     m.hub(hub, 'vSwitch', `${e.vswitch} (padrão)`, e.dc);
     const vms = arr((stdNet[e.name] || {}).vm).length;
-    m.networks.push({ id: 'pg:' + e.name, name: e.name, cidr: Number(e.vlan) ? `VLAN ${e.vlan}` : Number(e.vlan) === 4095 ? 'Trunk' : 'sem VLAN', group: e.vswitch, region: e.dc, subnets: [],
+    m.networks.push({ id: 'pg:' + e.name, name: e.name, cidr: Number(e.vlan) === 4095 ? 'Trunk' : Number(e.vlan) ? `VLAN ${e.vlan}` : 'sem VLAN', group: e.vswitch, region: e.dc, subnets: [],
       gateways: [{ type: `${vms} VM${vms !== 1 ? 's' : ''}`, name: '' }, { type: `${e.hosts.size} host${e.hosts.size !== 1 ? 's' : ''}`, name: '' }] });
     m.link('pg:' + e.name, hub, 'attach');
   }

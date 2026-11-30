@@ -872,7 +872,7 @@ async function main() {
     ComputeResource: [],
     HostSystem: [
       { id: 'host-1', name: 'esx01', parent: { _mor: ['ClusterComputeResource', 'domain-c1'] }, 'summary.config.product.fullName': 'VMware ESXi 6.7.0', 'summary.config.product.version': '6.7.0', 'summary.config.product.build': '15160138', 'runtime.connectionState': 'connected', 'runtime.inMaintenanceMode': 'false',
-        'config.network.portgroup': { _array: 'HostPortGroup', items: [{ key: 'k1', spec: { name: 'VM Network', vlanId: '0', vswitchName: 'vSwitch0' } }, { key: 'k2', spec: { name: 'VLAN20-APP', vlanId: '20', vswitchName: 'vSwitch1' } }] },
+        'config.network.portgroup': { _array: 'HostPortGroup', items: [{ key: 'k1', spec: { name: 'VM Network', vlanId: '0', vswitchName: 'vSwitch0' } }, { key: 'k2', spec: { name: 'VLAN20-APP', vlanId: '20', vswitchName: 'vSwitch1' } }, { key: 'k3', spec: { name: 'TRUNK-ALL', vlanId: '4095', vswitchName: 'vSwitch1' } }] },
         'config.network.vswitch': { _array: 'HostVirtualSwitch', items: [{ name: 'vSwitch0' }] }, 'config.lockdownMode': 'lockdownDisabled' },
       { id: 'host-2', name: 'esx02', parent: { _mor: ['ClusterComputeResource', 'domain-c1'] }, 'summary.config.product.fullName': 'VMware ESXi 8.0.2', 'summary.config.product.version': '8.0.2', 'summary.config.product.build': '22380479', 'runtime.connectionState': 'disconnected', 'runtime.inMaintenanceMode': 'false',
         'config.network.portgroup': { _array: 'HostPortGroup', items: [{ key: 'k1', spec: { name: 'VM Network', vlanId: '0', vswitchName: 'vSwitch0' } }] }, 'config.lockdownMode': 'lockdownNormal' }],
@@ -939,8 +939,8 @@ async function main() {
   const net60 = await cloudIdx.pull('vmware', scfg, ['network']);
   const vtp = net60.results.find((r) => r.kind === 'topology').topology;
   assert.deepStrictEqual([vtp.hubs.map((h) => h.type + ':' + h.name).sort(), vtp.networks.map((n) => `${n.name} ${n.cidr}`).sort()],
-    [['vDS:DSwitch-PRD', 'vSwitch:vSwitch0 (padrão)', 'vSwitch:vSwitch1 (padrão)'], ['DPG-VLAN10-PRD VLAN 10', 'VLAN20-APP VLAN 20', 'VM Network sem VLAN']]);
-  assert.ok(vtp.links.some((l) => l.a === 'dvportgroup-1' && l.b === 'dvs:dvs-1') && vtp.networks.find((n) => n.name === 'VM Network').gateways.some((g) => g.type === '2 hosts')); ok('vCenter: topologia com vDS e vSwitch, port groups com VLAN, VMs e hosts (uplinks de fora)');
+    [['vDS:DSwitch-PRD', 'vSwitch:vSwitch0 (padrão)', 'vSwitch:vSwitch1 (padrão)'], ['DPG-VLAN10-PRD VLAN 10', 'TRUNK-ALL Trunk', 'VLAN20-APP VLAN 20', 'VM Network sem VLAN']]);
+  assert.ok(vtp.links.some((l) => l.a === 'dvportgroup-1' && l.b === 'dvs:dvs-1') && vtp.networks.find((n) => n.name === 'VM Network').gateways.some((g) => g.type === '2 hosts')); ok('vCenter: topologia com vDS e vSwitch, port groups com VLAN (4095 = Trunk), VMs e hosts (uplinks de fora)');
   // 3) segurança
   const vsec = (await cloudIdx.pull('vmware', scfg, ['score'])).results[0];
   const VS = Object.fromEntries(vsec.rows.map((r) => [r.Controle, r]));
@@ -958,7 +958,10 @@ async function main() {
   const net70 = await cloudIdx.pull('vmware', Object.assign({}, scfg, { url: 'vcenter70.local' }), ['network']);
   assert.deepStrictEqual(net70.results.map((r) => r.kind), ['network', 'topology']); ok('vCenter 7 (REST): planilha de redes pela REST e topologia pela SOAP');
   soapRest = 'none'; require('../server/cloud/vsphere-soap')._cache.clear();
-  assert.ok(/usuário ou a senha/.test((await cloudIdx.test('vmware', Object.assign({}, scfg, { password: 'errada' }))).message)); ok('vCenter (SOAP): senha errada dá mensagem clara');
+  const logins0 = soapHits.filter((x) => x === 'Login').length;
+  assert.ok(/usuário ou a senha/.test((await cloudIdx.test('vmware', Object.assign({}, scfg, { password: 'errada' }))).message));
+  assert.strictEqual(soapHits.filter((x) => x === 'Login').length - logins0, 1, 'a SOAP não pode repetir o Login (a falha vem com HTTP 500)');
+  ok('vCenter (SOAP): senha errada dá mensagem clara e tenta o login uma vez só (não bloqueia o usuário)');
   global.fetch = realFetch;
   console.log(`\n${passed} testes ok`);
 }

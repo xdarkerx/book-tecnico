@@ -46,12 +46,16 @@ async function call(s, body) {
   const xml = `<?xml version="1.0" encoding="UTF-8"?><soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns="urn:vim25"><soapenv:Body>${body}</soapenv:Body></soapenv:Envelope>`;
   const headers = { 'content-type': 'text/xml; charset=utf-8', soapaction: `"urn:vim25/${s.api || '5.5'}"` };
   if (s.cookie) headers.cookie = s.cookie;
-  const res = await U.request(s.url, { method: 'POST', headers, body: xml, insecure: s.insecure, timeout: 180000 });
+  // a SOAP devolve as falhas (ex.: senha errada) com HTTP 500: sem repetir a chamada — repetir o Login
+  // contaria 3 tentativas erradas por sincronização e pode bloquear o usuário no vCenter
+  const res = await U.request(s.url, { method: 'POST', headers, body: xml, insecure: s.insecure, timeout: 180000, anyStatus: true });
   const set = res.headers.get('set-cookie');
-  if (set) { const c = String(Array.isArray(set) ? set[0] : set).split(';')[0]; if (/vmware_soap_session/i.test(c)) s.cookie = c; }
-  const doc = parse(await res.text());
+  if (set) { const c = (Array.isArray(set) ? set : String(set).split(/,(?=\s*[\w-]+=)/)).map((x) => String(x).split(';')[0].trim()).find((x) => /vmware_soap_session/i.test(x)); if (c) s.cookie = c; }
+  const text = await res.text();
+  const doc = parse(text);
   const fault = find(doc, 'Fault');
-  if (fault) throw new Error('vCenter (SOAP): ' + (txt(find(fault, 'faultstring')) || 'erro'));
+  if (fault) throw Object.assign(new Error('vCenter (SOAP): ' + (txt(find(fault, 'faultstring')) || 'erro')), { status: res.status });
+  if (!res.ok) throw Object.assign(new Error(`${res.status} em ${new URL(s.url).host}/sdk: ${U.errText(text)}`.trim()), { status: res.status });
   const b = find(doc, 'Body');
   return b && b.children[0];
 }

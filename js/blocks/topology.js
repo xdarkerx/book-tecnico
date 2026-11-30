@@ -315,11 +315,13 @@
       const nets = (d.model && d.model.networks) || [];
       d.hidden = d.hidden || [];
       nets.forEach((n) => list.appendChild(h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: !d.hidden.includes(n.id), onchange: (e) => { d.hidden = e.target.checked ? d.hidden.filter((x) => x !== n.id) : [...d.hidden, n.id]; save(); } }), `${n.name}${n.cidr ? ' (' + n.cidr + ')' : ''}`])));
-      // compacto (padrão): cartões com etiquetas, subnets só se pedir · detalhado: subnets e linhas até cada rede
+      // detalhado (padrão): árvore com ícones · compacto: cartões com etiquetas, subnets só se pedir
       const subOn = () => d.showSubnets === true && !!d.styleByUser;
       const subChk = h('input', { type: 'checkbox', checked: subOn(), onchange: (e) => { d.style = styleOf(d); d.styleByUser = true; d.showSubnets = e.target.checked; save(); } });
+      // a lista de subnets só existe no compacto: no detalhado a opção some (não faria nada)
+      const subLbl = h('label', { class: 'switch' }, [subChk, 'Mostrar subnets']);
       const styleRow = h('div', { class: 'tone-row', style: { marginTop: '8px' } });
-      const drawStyle = () => { styleRow.innerHTML = ''; [['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']].forEach(([k, l]) => styleRow.appendChild(h('button', { class: styleOf(d) === k ? 'on' : '', onclick: () => { d.style = k; d.styleByUser = true; subChk.checked = subOn(); drawStyle(); save(); } }, l))); };
+      const drawStyle = () => { subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; styleRow.innerHTML = ''; [['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']].forEach(([k, l]) => styleRow.appendChild(h('button', { class: styleOf(d) === k ? 'on' : '', onclick: () => { d.style = k; d.styleByUser = true; subChk.checked = subOn(); drawStyle(); save(); } }, l))); };
       drawStyle();
       redraw();
       return h('div', {}, [
@@ -327,7 +329,7 @@
         nets.length ? null : h('div', { class: 'muted', style: { margin: '6px 0' } }, 'Preenchido ao sincronizar "🌐 Redes" desta cloud (Sincronizar dados).'),
         styleRow,
         h('div', { class: 'img-opts', style: { marginTop: '8px' } }, [
-          h('label', { class: 'switch' }, [subChk, 'Mostrar subnets']),
+          subLbl,
           h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: d.showGateways !== false, onchange: (e) => { d.showGateways = e.target.checked; save(); } }), 'Mostrar gateways'])
         ]),
         nets.length ? h('div', { class: 'lbl', style: { margin: '10px 0 6px' } }, 'Redes no desenho') : null, nets.length ? list : null,

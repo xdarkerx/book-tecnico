@@ -253,6 +253,7 @@
       const touched = new Set();
       const filledTables = new Set();
       const baselineTables = new Map(); // seção → tabela do baseline já preenchida nesta importação (as outras fontes somam nela)
+      const baselineLists = new Map();  // seção → itens de todas as fontes (os indicadores somam as contas)
       const newSections = {};
       const zipImageBlock = new Map(); // seção → bloco de imagem usado nesta importação
       const today = U.today();
@@ -324,6 +325,14 @@
               if (prevTable) { // 2ª fonte em diante: soma na mesma tabela e junta a fonte na nota
                 BT.importer._applyToTable(prevTable, 'append', columns, rows, '');
                 if (note) prevTable.data.note = [prevTable.data.note, note.replace(/^Fonte: /, '')].filter(Boolean).join(' · ');
+                // indicadores acima da tabela: o total de todas as contas (mesma categoria soma)
+                const all = (baselineLists.get(sec.id) || []).concat(list); baselineLists.set(sec.id, all);
+                const kpi = sec.blocks[sec.blocks.indexOf(prevTable) - 1];
+                if (opts.kpi && kpi && kpi.type === 'kpi') {
+                  const byCat = new Map();
+                  all.forEach((x) => { const c = byCat.get(x.categoria) || { categoria: x.categoria, qtd: 0 }; c.qtd += parseInt(x.qtd) || 0; byCat.set(x.categoria, c); });
+                  kpi.data = { title: kpi.data.title || '', items: BT.importer.mappers.baseline.summary([...byCat.values()].sort((x, y) => y.qtd - x.qtd).map((c) => ({ categoria: c.categoria, qtd: String(c.qtd) }))) };
+                }
                 continue;
               }
             }
@@ -331,7 +340,7 @@
             if (table) BT.importer._applyToTable(table, it.how, columns, rows, note);
             else { table = BT.importer._tableBlock('', columns, rows, note); sec.blocks.push(table); }
             filledTables.add(table.id);
-            if (it.mapper === 'baseline') baselineTables.set(sec.id, table);
+            if (it.mapper === 'baseline') { baselineTables.set(sec.id, table); baselineLists.set(sec.id, list.slice()); }
             if (opts.charts && it.how !== 'append') BT.importer.insertCharts(sec, table, BT.importer.distCharts(it.mapper, table.id, cols));
             if (opts.kpi && it.mapper !== 'raw' && it.how !== 'append') {
               const m2 = BT.importer.mappers[it.mapper];
