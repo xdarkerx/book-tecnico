@@ -55,3 +55,10 @@
 .zip-table .zf-name{font-family:var(--mono);font-size:10.5px;color:var(--tx);word-break:break-all}
 .zip-table select{min-width:110px}
 .zip-table td:nth-child(5) select{min-width:170px}
+
+/* Sincronizar: barra de progresso da importação (o texto embaixo diz o que está importando) */
+.sync-status{flex:1;min-width:0;margin:0 12px;align-self:center}
+.sync-status .cx-help{margin:0;font-size:11.5px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sync-bar{height:7px;border-radius:999px;background:rgba(127,127,160,.18);overflow:hidden;margin-bottom:5px}
+.sync-bar[hidden]{display:none}
+.sync-bar-fill{height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,#5E3FE1,#86D2EF);transition:width .35s ease}
