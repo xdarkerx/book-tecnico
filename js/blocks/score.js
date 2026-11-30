@@ -117,7 +117,7 @@
   /** Quantos itens há nas recomendações, nos problemas e por risco (o que aparece no book). */
   function riskSummary(d, sh) {
     const by = {}; const out = { recs: sh.recs ? rowsOf(d.recs).length : 0, alerts: sh.alerts ? rowsOf(d.alerts).length : 0, by };
-    ['recs', 'alerts'].forEach((k) => { if (!sh[k] || !d[k]) return; const si = d[k].columns.findIndex(isSevCol); if (si >= 0) rowsOf(d[k]).forEach((r) => { const l = levelOf(r[si]); if (l) by[l] = (by[l] || 0) + 1; }); });
+    ['recs', 'alerts'].forEach((k) => { if (!sh[k] || !d[k]) return; const si = (d[k].columns || []).findIndex(isSevCol); if (si >= 0) rowsOf(d[k]).forEach((r) => { const l = levelOf(r[si]); if (l) by[l] = (by[l] || 0) + 1; }); });
     return out;
   }
 

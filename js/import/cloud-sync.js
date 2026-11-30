@@ -292,7 +292,7 @@
       const onprem = { groupHint: 'storage fisico', groupNew: { title: 'Storage Físico', icon: '🗄️' }, sourceLabel: 'SNMP dos storages' };
       const n = res.summary.devices.length;
       // painel de indicadores do Storage On-Premises (capacidade, saúde, localidades, pontos de atenção) na seção SAN / NAS
-      items.push(Object.assign({}, base, onprem, { include: true, id: BT.uid('zi'), kind: 'blocks', path: `Storage (SNMP) · Storage On-Premises — indicadores: capacidade, saúde e pontos de atenção (${n} equipamento${n !== 1 ? 's' : ''})`, destTitle: 'SAN / NAS', newTitleHint: 'SAN / NAS / On-Premises', origin: 'snmp-storage', entry: { name: 'Storage' },
+      items.push(Object.assign({}, base, onprem, { include: true, id: BT.uid('zi'), kind: 'blocks', path: `Storage (SNMP) · NAS — Resumo: capacidade, saúde e pontos de atenção (${n} equipamento${n !== 1 ? 's' : ''})`, destTitle: 'SAN / NAS', newTitleHint: 'SAN / NAS / On-Premises', origin: 'snmp-storage', entry: { name: 'Storage' },
         blocks: [{ type: 'storage-health', data: BT.blocks.infra.storageHealth(res.summary, opts.book) }] }));
       items.push(Object.assign(dataItem(res.sheets.storage, 'SAN / NAS', 'SAN / NAS / On-Premises', `Storages físicos (${n})`), onprem, { tableTitle: 'Storage físico (SNMP)' }));
     }
@@ -409,10 +409,10 @@
               return;
             }
             if (sh.kind === 'servers') {
-              // painel "Servidores / VMs — visão geral" (ligadas, CPU/memória, SO, ambientes, compartimentos) acima da planilha
+              // painel "Servidores / VMs por compartimento" (ligadas, CPU/memória, SO, ambientes, compartimentos) acima da planilha
               let vm = null; try { vm = BT.blocks.infra.vms(BT.importer.mappers.servers.map(sh, p), p, key); } catch (e) { /* sem painel */ }
               if (vm) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: false, // painel em imagem: desmarcado por padrão (dá para marcar na revisão)
-                provider: p, account, primary, path: `${label} · Servidores / VMs — visão geral (${vm.vms.length} VM${vm.vms.length !== 1 ? 's' : ''})`,
+                provider: p, account, primary, path: `${label} · Servidores / VMs por compartimento (${vm.vms.length} VM${vm.vms.length !== 1 ? 's' : ''})`,
                 destTitle: 'Servidores', newTitleHint: 'Servidores', origin: 'vm-panel-' + k, entry: { name: 'Servidores' }, ...(p === 'ovm' ? { provider: 'vmware' } : {}),
                 blocks: [{ type: 'vm-panel', data: vm }], dest: '', newTitle: '', how: 'new', note: '' });
             }

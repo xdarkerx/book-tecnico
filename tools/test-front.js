@@ -50,6 +50,14 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   ok('painéis: Backup por compartimento (políticas, incrementais, full e resumo)');
   const bkJobs = I.backup([{ Item: 'j1', 'Situação': 'OK', Compartimento: 'PRD' }, { Item: 'j2', 'Situação': 'Falha', Compartimento: 'PRD' }], 'aws', {});
   assert.ok(/<b>2 backups<\/b> no período em <b>1 conta<\/b>: <b>1<\/b> concluído e <b>1<\/b> com falha/.test(defs['backup-panel'].render({ data: bkJobs }, {}))); ok('painéis: sem políticas, o painel de backup mostra os backups do período (concluídos e falhas)');
+  // tamanhos em pt-BR e em inglês (antes "1,234.5 GB" virava 1,2 GB)
+  assert.deepStrictEqual(['1,234.5 GB', '1.234,5 GB', '2.048.000 MB', '24,2 TB', '12.5 GB', '1,5 TB', '900 GiB'].map((s) => Math.round(I.toGB(s) * 10) / 10), [1234.5, 1234.5, 2048, 24200, 12.5, 1500, 900]);
+  const vmFT = B.infra.fromTable.FROM['vm-panel'].build([{ name: 'a', cpu: '1,234.5', ram: '1.024,0 GB', status: 'running' }], 'aws', {});
+  assert.strictEqual(vmFT.vms[0].cpu, 1234.5); assert.strictEqual(vmFT.vms[0].ram, 1024); ok('painéis: números com "." e "," nos dois formatos (pt-BR e inglês)');
+  assert.strictEqual(defs['storage-health'].label, 'NAS — Resumo'); assert.ok(defs['storage-health'].order > 90); // depois da quebra de página (90)
+  assert.strictEqual(defs['vm-panel'].label, 'Servidores / VMs por compartimento');
+  assert.ok(/Servidores \/ VMs por Compartimento/.test(defs['vm-panel'].render({ data: I.vms([{ hostname: 'x', group: 'PRD' }], 'oci', {}) }, {})) && /Servidores \/ VMs por Cluster/.test(defs['vm-panel'].render({ data: I.vms([{ hostname: 'x', group: 'c1' }], 'vmware', {}) }, {})));
+  ok('painéis: "NAS — Resumo" no fim da paleta e "Servidores / VMs por compartimento" (cluster, VPC… conforme a cloud)');
   // vCenter sem nada no período: só "Sem agendamento" e snapshot → sem painel de backup
   assert.strictEqual(I.backup([{ Item: 'vCenter Server (VCSA)', 'Situação': 'Sem agendamento', 'Frequência': '—' }, { Item: 'vm1 — snapshot "x"', 'Situação': 'Snapshot (não é backup)' }, { Item: 'vCenter — agendamento 1', 'Situação': 'Desativado' }], 'vmware', {}), null);
   assert.ok(I.backup([{ Item: 'vCenter Server (VCSA)', 'Situação': 'Sem agendamento' }, { Item: 'vCenter — backup', 'Situação': 'OK' }], 'vmware', {})); ok('painéis: sem política nem backup no período não cria o painel de backup');
@@ -60,7 +68,7 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
     { name: 'SAN-1', local: 'NORTE', pct: 40, issues: [{ sev: 'warn', text: 'bateria com alerta' }] },
     { name: 'SAN-<2>', local: 'NORTE', pct: 92, issues: [{ sev: 'crit', text: 'disco 13 com defeito' }], firmwareUpdate: true }] }, { mes: '10', ano: '2026' });
   const shHtml = defs['storage-health'].render({ data: sh }, { target: 'preview' });
-  assert.ok(/Storage On-Premises — Saúde Operacional e Pontos de Atenção/.test(shHtml) && /Outubro 2026/.test(shHtml));
+  assert.ok(/NAS — Resumo/.test(shHtml) && /Outubro 2026/.test(shHtml));
   assert.ok(/Equipamentos<\/div><div class="ipn-v">4</.test(shHtml) && /Sem alerta<\/div><div class="ipn-v">1</.test(shHtml) && /Com ponto de atenção<\/div><div class="ipn-v">3</.test(shHtml) && /Críticos<\/div><div class="ipn-v">1</.test(shHtml), 'kpis');
   assert.ok(/1 OK – 1 capacidade/.test(shHtml) && /1 hardware – 1 crítico/.test(shHtml), 'localidades');
   assert.ok(/SAN-&lt;2&gt; \(NORTE\)<\/b> — 92% de utilização e disco 13 com defeito\./.test(shHtml) && !shHtml.includes('SAN-<2>'), 'pontos críticos escapados');
@@ -74,7 +82,7 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
     { hostname: 'db-<1>', os: 'Windows Server 2012 R2', status: 'Ativo', env: 'Produção', group: 'prd', suporte: 'Sem suporte', eos: '10/2023', specs: '4 OCPU · 64 GB RAM' },
     { hostname: 'hml-1', os: 'Ubuntu 22.04', status: 'Parado', env: 'Homologação', group: 'hml', suporte: 'OK', specs: '1,5 OCPU · 8 GB RAM' }], 'oci', '2026-11');
   const vh = defs['vm-panel'].render({ data: vd }, { target: 'preview' });
-  assert.ok(/Servidores \/ VMs — Visão Geral/.test(vh) && !/Ligadas<\/div>/.test(vh) && !/Desligadas<\/div>/.test(vh) && /Compartimentos<\/div><div class="ipn-v">2</.test(vh) && /SO sem suporte<\/div><div class="ipn-v">1</.test(vh), 'kpis vm');
+  assert.ok(/Servidores \/ VMs por Compartimento/.test(vh) && !/Ligadas<\/div>/.test(vh) && !/Desligadas<\/div>/.test(vh) && /Compartimentos<\/div><div class="ipn-v">2</.test(vh) && /SO sem suporte<\/div><div class="ipn-v">1</.test(vh), 'kpis vm');
   assert.ok(/<b>3 VMs<\/b>, <b>2<\/b> ligadas e <b>1<\/b> desligada/.test(vh), 'resumo vm');
   assert.ok(/OCPUs<\/div><div class="ipn-v">7,5</.test(vh) && /VMs por compartimento/.test(vh) && /db-&lt;1&gt;/.test(vh) && !vh.includes('db-<1>'), 'cpu/compartimento/escape');
   assert.ok(/>1<\/b> sem suporte/.test(vh)); ok('painéis: Servidores / VMs (indicadores sem VMs/ligadas/desligadas, que ficam no resumo; OCPUs somadas de "specs", compartimentos, SO sem suporte, texto escapado)');
