@@ -217,3 +217,27 @@
   .ipn-head{flex-direction:column}
 }
 @media print{.ipn{break-inside:avoid;box-shadow:none}.ipn-card{break-inside:avoid}}
+.ipn-chipsrow{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+.ipn-chipsrow span{background:#f3f1fc;border:1px solid #e6e2fa;border-radius:12px;padding:2px 9px;font-size:9.5px;color:#3d4466}.ipn-chipsrow b{color:#5E3FE1}
+/* Cloud Security Score: um cartão largo por pontuação (anel, escala e resumo de riscos) */
+.bsh-list{display:flex;flex-direction:column;gap:12px;margin:12px 0}
+.bsh{display:grid;grid-template-columns:auto 1fr auto;gap:22px;align-items:center;background:linear-gradient(135deg,#fff 0%,#faf9ff 100%);border:1px solid #e8e6f8;border-radius:14px;padding:16px 22px;position:relative;overflow:hidden;box-shadow:0 2px 12px rgba(94,63,225,.06);break-inside:avoid}
+.bsh::before{content:'';position:absolute;top:0;left:0;bottom:0;width:4px;background:var(--lv)}
+.bsh-ring{display:flex;flex-direction:column;align-items:center;gap:4px}
+.bsh-lv{color:#fff;font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.8px;border-radius:10px;padding:2px 10px;margin-top:-6px}
+.bsh-info{min-width:0}
+.bsh-kick{font-family:var(--book-mono);font-size:9px;font-weight:700;color:#5E3FE1;text-transform:uppercase;letter-spacing:1.4px}
+.bsh-name{font-size:17px;font-weight:800;color:#171C37;line-height:1.2;margin-top:2px}
+.bsh-src{font-size:10.5px;color:#5f6788;margin-top:2px}
+.bsh-scale{margin-top:12px;max-width:640px}
+.bsh-track{position:relative;display:flex;height:8px;border-radius:4px;overflow:visible}
+.bsh-track span{display:block;height:100%}.bsh-track .z1{width:60%;background:#f6d4d4;border-radius:4px 0 0 4px}.bsh-track .z2{width:20%;background:#f8e6b8}.bsh-track .z3{width:20%;background:#c9eedf;border-radius:0 4px 4px 0}
+.bsh-track i{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:var(--lv);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transform:translate(-50%,-50%)}
+.bsh-marks{position:relative;height:13px;font-size:8.5px;color:#8890b0;font-family:var(--book-mono)}
+.bsh-marks span{position:absolute;top:2px;transform:translateX(-50%)}.bsh-marks span:first-child{left:0;transform:none}.bsh-marks span:last-child{transform:translateX(-100%)}
+.bsh-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:9px;color:#5f6788;margin-top:4px}.bsh-legend b{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px;vertical-align:middle}
+.bsh-cmp{display:inline-block;margin-top:9px;font-size:10.5px;font-weight:700;font-family:var(--book-mono);border:1px solid;border-radius:8px;padding:3px 9px}
+.bsh-risk{display:grid;grid-template-columns:repeat(3,minmax(92px,1fr));gap:8px}
+.bsh-risk div{border:1px solid #eceaf8;border-top:3px solid var(--c);border-radius:9px;padding:7px 10px;background:#fff;text-align:center}
+.bsh-risk b{display:block;font-size:20px;font-weight:800;color:var(--c);line-height:1.1}.bsh-risk span{font-size:8.5px;color:#5f6788;text-transform:uppercase;letter-spacing:.5px}
+@media (max-width:700px){.bsh{grid-template-columns:1fr;justify-items:start}.bsh-ring{flex-direction:row;gap:12px}.bsh-risk{grid-template-columns:repeat(2,1fr);width:100%}}

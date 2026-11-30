@@ -102,6 +102,32 @@
     return out;
   }
 
+  /** Cartão largo de uma pontuação: medidor em anel, nível, escala 0–100 e o resumo de riscos (recomendações / problemas). */
+  function hero(d, i, risk, sh) {
+    const n = num(i.value); const lv = level(n);
+    const r = 46; const L = 2 * Math.PI * r; const len = ((n || 0) / 100) * L;
+    const ring = `<svg width="132" height="132" viewBox="0 0 120 120" role="img" aria-label="${BT.esc(fmt(n))}"><circle cx="60" cy="60" r="${r}" fill="none" stroke="#eeedf7" stroke-width="11"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="${lv.c}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${len} ${L - len}" transform="rotate(-90 60 60)"/><text x="60" y="64" text-anchor="middle" font-size="24" font-weight="800" fill="${lv.c}" font-family="Poppins,Segoe UI,Arial">${BT.esc(fmt(n))}</text><text x="60" y="80" text-anchor="middle" font-size="8" fill="#5f6788" font-family="Poppins,Segoe UI,Arial">de 100</text></svg>`;
+    const c = compare(d, i);
+    const tiles = [];
+    if (sh.recs && risk.recs) tiles.push(['Recomendações', risk.recs, '#5E3FE1']);
+    if (sh.alerts && risk.alerts) tiles.push(['Problemas abertos', risk.alerts, '#DC5282']);
+    [['critica', 'Críticos', '#b5192a'], ['alta', 'Altos', '#e05020'], ['media', 'Médios', '#d99a00'], ['baixa', 'Baixos', '#3c9cc4']].forEach(([k, l, col]) => { if (risk.by[k]) tiles.push([l, risk.by[k], col]); });
+    return `<div class="bsh" style="--lv:${lv.c}">
+      <div class="bsh-ring">${ring}<span class="bsh-lv" style="background:${lv.c}">${BT.esc(lv.t)}</span></div>
+      <div class="bsh-info"><div class="bsh-kick">Cloud Security Score</div><div class="bsh-name">${BT.esc(i.label || 'Score')}</div>
+        ${i.source || i.detail ? `<div class="bsh-src">${BT.esc([i.source, i.detail].filter(Boolean).join(' · '))}</div>` : ''}
+        <div class="bsh-scale"><div class="bsh-track"><span class="z1"></span><span class="z2"></span><span class="z3"></span><i style="left:${Math.max(0, Math.min(100, n || 0))}%"></i></div><div class="bsh-marks"><span>0</span><span style="left:60%">60</span><span style="left:80%">80</span><span style="left:100%">100</span></div><div class="bsh-legend"><span><b style="background:#d64545"></b>Crítico &lt; 60</span><span><b style="background:#d99a00"></b>Atenção 60–79</span><span><b style="background:#00a37a"></b>Bom ≥ 80</span></div></div>
+        ${c ? `<div class="bsh-cmp" style="color:${c.color};border-color:${c.color}33;background:${c.color}0f">${BT.esc(c.text)}</div>` : ''}</div>
+      ${tiles.length ? `<div class="bsh-risk">${tiles.map(([l, v, col]) => `<div style="--c:${col}"><b>${v}</b><span>${BT.esc(l)}</span></div>`).join('')}</div>` : ''}
+    </div>`;
+  }
+  /** Quantos itens há nas recomendações, nos problemas e por risco (o que aparece no book). */
+  function riskSummary(d, sh) {
+    const by = {}; const out = { recs: sh.recs ? rowsOf(d.recs).length : 0, alerts: sh.alerts ? rowsOf(d.alerts).length : 0, by };
+    ['recs', 'alerts'].forEach((k) => { if (!sh[k] || !d[k]) return; const si = d[k].columns.findIndex(isSevCol); if (si >= 0) rowsOf(d[k]).forEach((r) => { const l = levelOf(r[si]); if (l) by[l] = (by[l] || 0) + 1; }); });
+    return out;
+  }
+
   /** Editor simples de planilha (colunas fixas pelo formato, linhas livres). */
   function gridEditor(t, ctx, title) {
     const wrap = h('details', { class: 'score-grid', open: rowsOf(t).length > 0 });
@@ -201,15 +227,10 @@
     },
     render(b, ctx) {
       const d = b.data; const f = fmtOf(d.provider); const sh = show(d);
-      const cards = filled(b).map((i) => {
-        const n = num(i.value); const lv = level(n);
-        return `<div class="bsc_ bscore"><div class="bsv" style="color:${lv.c}">${fmt(n)}</div>
-          <div class="bscore-bar"><span style="width:${n}%;background:${lv.c}"></span></div>
-          <div class="bsl">${BT.esc(i.label || 'Score')}</div>
-          ${i.source || i.detail ? `<div class="bscore-src">${BT.esc([i.source, i.detail].filter(Boolean).join(' · '))}</div>` : ''}
-          ${cmp(d, i)}</div>`;
-      }).join('');
-      return BT.blocks.titleHtml(b, ctx) + (cards ? `<div class="bsg">${cards}</div>` : '') + extras(b, ctx)
+      const risk = riskSummary(d, sh);
+      // um cartão largo por pontuação (ocupa a largura toda); o resumo de riscos vai só no primeiro
+      const cards = filled(b).map((i, k) => hero(d, i, k ? { recs: 0, alerts: 0, by: {} } : risk, sh)).join('');
+      return BT.blocks.titleHtml(b, ctx) + (cards ? `<div class="bsh-list">${cards}</div>` : '') + extras(b, ctx)
         + (sh.recs ? tableHtml(d.recs, f.recsTitle, ctx) : '') + (sh.alerts ? tableHtml(d.alerts, f.alertsTitle, ctx) : '')
         + (d.note ? `<p class="bscore-note">${BT.esc(d.note)}</p>` : '');
     },

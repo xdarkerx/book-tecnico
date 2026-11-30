@@ -2,7 +2,8 @@
  * data = { title, columns:[{name, badge}], rows:[[...]], compact, note }
  * - Cabeçalhos editáveis, menu por coluna (badge, ordenar, mover, inserir, remover)
  * - Células editáveis; Enter desce; colar bloco do Excel espalha nas células
- * - Linhas reordenáveis por arrastar (coluna #)
+ * - Clicar e arrastar seleciona células (ou linhas, pelo nº): Delete apaga, Ctrl+C copia, botão direito tem o menu
+ * - Linhas selecionadas podem ser arrastadas pelo nº para reordenar
  */
 (function (BT) {
   const h = BT.h;
@@ -22,13 +23,14 @@
       while (r.length < n) r.push('');
       for (let i = 0; i < n; i++) if (r[i] === null || r[i] === undefined) r[i] = ''; else if (typeof r[i] !== 'string') r[i] = String(r[i]);
     });
+    d.compact = d.compactOff !== true; // compacta é o padrão; só sai quando a pessoa desliga
     return d;
   }
   const rowHasData = (r) => r.some((c) => String(c ?? '').trim() !== '');
 
   BT.blocks.register('table', {
     label: 'Planilha', icon: '▦', desc: 'Tabela editável — cole do Excel ou importe CSV/XLSX', order: 30,
-    create: () => ({ title: '', columns: [{ name: 'Coluna 1', badge: false }, { name: 'Coluna 2', badge: false }, { name: 'Coluna 3', badge: false }], rows: [['', '', '']], compact: false, note: '' }),
+    create: () => ({ title: '', columns: [{ name: 'Coluna 1', badge: false }, { name: 'Coluna 2', badge: false }, { name: 'Coluna 3', badge: false }], rows: [['', '', '']], compact: true, note: '' }),
     isEmpty: (b) => !normalize(b.data).rows.some(rowHasData),
     normalize,
 
@@ -40,7 +42,138 @@
       const info = h('span', { class: 'tb-info' });
 
       const save = () => { ctx.save(); updateInfo(); };
-      const updateInfo = () => { info.textContent = `${d.rows.length} linha(s) · ${d.columns.length} coluna(s)`; };
+      const updateInfo = () => {
+        const r = selRect();
+        info.textContent = `${d.rows.length} linha(s) · ${d.columns.length} coluna(s)` + (r ? ` · selecionado: ${r.v1 - r.v0 + 1} × ${r.c1 - r.c0 + 1}` : '');
+      };
+
+      // ── Seleção (clicar e arrastar, igual ao Excel) ──
+      // posições em "linhas visíveis" (vis[i] = índice real), para respeitar o filtro
+      let vis = [];
+      let sel = null;   // { a:{v,c}, b:{v,c}, rows } — rows: seleção começou pelo nº da linha
+      let dragSel = null;
+      wrap.tabIndex = -1;
+      function selRect() {
+        if (!sel) return null;
+        const last = vis.length - 1; if (last < 0) return null;
+        const cl = (v) => Math.max(0, Math.min(last, v));
+        return { v0: cl(Math.min(sel.a.v, sel.b.v)), v1: cl(Math.max(sel.a.v, sel.b.v)), c0: sel.rows ? 0 : Math.min(sel.a.c, sel.b.c), c1: sel.rows ? d.columns.length - 1 : Math.max(sel.a.c, sel.b.c), rows: sel.rows };
+      }
+      const selRows = () => { const r = selRect(); return r ? vis.slice(r.v0, r.v1 + 1) : []; };
+      const multi = () => { const r = selRect(); return !!r && (r.rows || r.v0 !== r.v1 || r.c0 !== r.c1); };
+      function paint() {
+        const r = selRect();
+        wrap.querySelectorAll('tbody tr[data-v]').forEach((tr) => {
+          const v = +tr.dataset.v; const inV = !!r && v >= r.v0 && v <= r.v1;
+          tr.classList.toggle('rsel', inV && r.rows);
+          tr.querySelectorAll('td[data-c]').forEach((td) => { const c = +td.dataset.c; td.classList.toggle('csel', inV && multi() && c >= r.c0 && c <= r.c1); });
+          const hd = tr.querySelector('td.rowh'); if (hd) { hd.classList.toggle('csel', inV); hd.draggable = inV && r.rows; }
+        });
+        wrap.classList.toggle('has-sel', multi());
+        updateInfo();
+      }
+      function setSel(s2) { sel = s2; paint(); }
+      function focusWrap() { const ae = document.activeElement; if (ae && wrap.contains(ae) && ae !== wrap) ae.blur(); wrap.focus({ preventScroll: true }); }
+      function startBlockSel() {
+        const ae = document.activeElement; if (ae && wrap.contains(ae) && ae !== wrap) ae.blur();
+        const ws = window.getSelection(); if (ws) ws.removeAllRanges();
+        wrap.classList.add('selecting'); wrap.focus({ preventScroll: true });
+      }
+      const posOf = (el) => {
+        const td = el && el.closest && el.closest('td'); const tr = td && td.closest('tr[data-v]');
+        if (!tr || !wrap.contains(tr)) return null;
+        return { v: +tr.dataset.v, c: td.classList.contains('rowh') ? -1 : (td.dataset.c !== undefined ? +td.dataset.c : null) };
+      };
+      wrap.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        const p = posOf(e.target); if (!p || p.c === null) { return; }
+        if (p.c === -1) { // nº da linha: seleciona linhas inteiras (arrastar uma linha já selecionada move as linhas)
+          const r = selRect();
+          if (r && r.rows && p.v >= r.v0 && p.v <= r.v1 && !e.shiftKey) return; // deixa o arrastar nativo mover
+          e.preventDefault();
+          const a = e.shiftKey && sel ? sel.a : p;
+          setSel({ a: { v: a.v, c: 0 }, b: { v: p.v, c: 0 }, rows: true });
+          dragSel = { rows: true }; startBlockSel(); return;
+        }
+        if (e.shiftKey && sel) { e.preventDefault(); setSel({ a: sel.a, b: p, rows: false }); startBlockSel(); return; }
+        sel = { a: p, b: p, rows: false }; paint();
+        dragSel = { rows: false, started: false, a: p };
+      });
+      wrap.addEventListener('mouseover', (e) => {
+        if (!dragSel) return;
+        const p = posOf(e.target); if (!p || p.c === null) return;
+        if (dragSel.rows) { setSel({ a: sel.a, b: { v: p.v, c: 0 }, rows: true }); return; }
+        if (p.c === -1) return;
+        if (!dragSel.started && (p.v !== dragSel.a.v || p.c !== dragSel.a.c)) { dragSel.started = true; startBlockSel(); }
+        if (dragSel.started) { const ws = window.getSelection(); if (ws) ws.removeAllRanges(); setSel({ a: dragSel.a, b: p, rows: false }); }
+      });
+      const endDrag = () => { if (!dragSel) return; dragSel = null; wrap.classList.remove('selecting'); if (!wrap.isConnected) document.removeEventListener('mouseup', endDrag); };
+      document.addEventListener('mouseup', endDrag);
+      const outside = (e) => {
+        if (!wrap.isConnected) { document.removeEventListener('mousedown', outside, true); return; }
+        if (sel && !wrap.contains(e.target) && !(e.target.closest && e.target.closest('.col-menu, .ctx-menu, .dropdown, .toast'))) setSel(null);
+      };
+      document.addEventListener('mousedown', outside, true);
+
+      function selTsv() {
+        const r = selRect(); if (!r) return '';
+        return selRows().map((ri) => d.rows[ri].slice(r.c0, r.c1 + 1).map((v) => (/[\t\n"]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v)).join('\t')).join('\n');
+      }
+      async function copySel() {
+        const t = selTsv(); if (!t) return;
+        try { await navigator.clipboard.writeText(t); }
+        catch (err) { const ta = h('textarea', { style: { position: 'fixed', opacity: '0' } }); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); wrap.focus({ preventScroll: true }); }
+        BT.ui.toast(`Copiado: ${selRows().length} linha(s) — cole no Excel`);
+      }
+      function clearSel() {
+        const r = selRect(); if (!r) return;
+        const ids = selRows(); const snap = ids.map((ri) => d.rows[ri].slice());
+        ids.forEach((ri) => { for (let c = r.c0; c <= r.c1; c++) d.rows[ri][c] = ''; });
+        save(); draw();
+        BT.ui.toast('Conteúdo apagado', { action: () => { ids.forEach((ri, k) => d.rows[ri].splice(0, d.rows[ri].length, ...snap[k])); save(); draw(); } });
+      }
+      function removeSelRows() {
+        const ids = selRows(); if (!ids.length) return;
+        const snap = d.rows.slice();
+        ids.slice().sort((a, b) => b - a).forEach((ri) => d.rows.splice(ri, 1));
+        if (!d.rows.length) d.rows.push(d.columns.map(() => ''));
+        sel = null; save(); draw();
+        BT.ui.toast(`${ids.length} linha(s) removida(s)`, { action: () => { d.rows.splice(0, d.rows.length, ...snap); save(); draw(); } });
+      }
+      function insertRowsAt(at, n) { for (let i = 0; i < n; i++) d.rows.splice(at, 0, d.columns.map(() => '')); sel = null; save(); draw(); }
+      wrap.addEventListener('keydown', (e) => {
+        if (!multi() || (e.target !== wrap)) return;
+        if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); if (selRect().rows) removeSelRows(); else clearSel(); }
+        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'c') { e.preventDefault(); copySel(); }
+        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'x') { e.preventDefault(); copySel().then(clearSel); }
+        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel({ a: { v: 0, c: 0 }, b: { v: vis.length - 1, c: 0 }, rows: true }); }
+        else if (e.key === 'Escape') setSel(null);
+      });
+      wrap.addEventListener('paste', (e) => {
+        if (e.target !== wrap || !sel) return;
+        const r = selRect(); const txt = e.clipboardData.getData('text/plain'); if (!r || !txt) return;
+        e.preventDefault(); pasteGrid(vis[r.v0], r.c0, U.parseDelimited(txt));
+      });
+      wrap.addEventListener('contextmenu', (e) => {
+        const p = posOf(e.target); if (!p || p.c === null) return;
+        const r = selRect();
+        if (!r || p.v < r.v0 || p.v > r.v1 || (!r.rows && p.c !== -1 && (p.c < r.c0 || p.c > r.c1))) {
+          if (p.c === -1) setSel({ a: { v: p.v, c: 0 }, b: { v: p.v, c: 0 }, rows: true });
+          else setSel({ a: p, b: p, rows: false });
+        }
+        const R = selRect(); const n = R.v1 - R.v0 + 1;
+        if (multi()) focusWrap();
+        e.preventDefault();
+        BT.ui.contextMenu(e.clientX, e.clientY, [
+          { label: '📄 Copiar (cola no Excel)', onClick: copySel },
+          { label: '🧹 Apagar conteúdo', onClick: clearSel },
+          'hr',
+          { label: `＋ Inserir ${n} linha(s) acima`, onClick: () => insertRowsAt(vis[R.v0], n) },
+          { label: `＋ Inserir ${n} linha(s) abaixo`, onClick: () => insertRowsAt(vis[R.v1] + 1, n) },
+          'hr',
+          { label: `🗑 Remover ${n} linha(s)`, onClick: removeSelRows }
+        ]);
+      });
 
       // ── Ações por coluna ─────────────────────────────
       function colMenu(ci, ev) {
@@ -111,7 +244,8 @@
       function draw() {
         wrap.innerHTML = '';
         const tbl = h('table', { class: 'etbl' });
-        const htr = h('tr', {}, [h('th', { class: 'rowh', title: 'Arraste o nº para reordenar linhas' }, '#')]);
+        vis = [];
+        const htr = h('tr', {}, [h('th', { class: 'rowh', title: 'Selecionar todas as linhas', onclick: () => { focusWrap(); setSel({ a: { v: 0, c: 0 }, b: { v: vis.length - 1, c: 0 }, rows: true }); } }, '#')]);
         d.columns.forEach((col, ci) => {
           htr.appendChild(h('th', {}, h('div', { class: 'th-wrap' }, [
             h('input', { class: 'th-in', value: col.name, title: 'Nome da coluna (editável)', oninput: (e) => { col.name = e.target.value; save(); } }),
@@ -129,9 +263,15 @@
           if (q && !row.join(' ').toLowerCase().includes(q)) return;
           if (!showAll && !q && shown >= MAX_VIEW) { hidden++; return; }
           shown++;
-          const tr = h('tr', { 'data-r': ri });
-          const handle = h('td', { class: 'rowh', draggable: 'true', title: 'Arraste para mover' }, String(ri + 1));
-          handle.addEventListener('dragstart', (e) => { BT.ui.dnd.start(e, { kind: 'row', block: block.id, index: ri }, tr); tr.classList.add('dragging'); });
+          const tr = h('tr', { 'data-r': ri, 'data-v': vis.length });
+          vis.push(ri);
+          const handle = h('td', { class: 'rowh', title: 'Clique e arraste para selecionar linhas · arraste linhas já selecionadas para movê-las' }, String(ri + 1));
+          handle.addEventListener('dragstart', (e) => {
+            const idx = selRect() && selRect().rows ? selRows() : [ri];
+            BT.ui.dnd.start(e, { kind: 'row', block: block.id, index: ri, indexes: idx }, tr);
+            wrap.querySelectorAll('tr.rsel').forEach((x) => x.classList.add('dragging')); tr.classList.add('dragging');
+          });
+          handle.addEventListener('dragend', () => wrap.querySelectorAll('tr.dragging').forEach((x) => x.classList.remove('dragging')));
           tr.addEventListener('dragover', (e) => {
             const p = BT.ui.dnd.payload; if (!p || p.kind !== 'row' || p.block !== block.id) return;
             e.preventDefault(); tr.classList.add('row-sel');
@@ -140,8 +280,13 @@
           tr.addEventListener('drop', (e) => {
             const p = BT.ui.dnd.payload; if (!p || p.kind !== 'row' || p.block !== block.id) return;
             e.preventDefault(); e.stopPropagation();
-            const [moved] = d.rows.splice(p.index, 1); d.rows.splice(ri, 0, moved);
-            save(); draw();
+            const idx = (p.indexes || [p.index]).slice().sort((a, b) => a - b);
+            if (idx.includes(ri)) { tr.classList.remove('row-sel'); return; }
+            const moved = idx.map((i) => d.rows[i]);
+            idx.slice().reverse().forEach((i) => d.rows.splice(i, 1));
+            const at = ri - idx.filter((i) => i < ri).length;
+            d.rows.splice(at, 0, ...moved);
+            sel = null; save(); draw();
           });
           tr.appendChild(handle);
           d.columns.forEach((_, ci) => {
@@ -160,7 +305,7 @@
               if (/[\t\n]/.test(txt.replace(/\n$/, ''))) pasteGrid(ri, ci, U.parseDelimited(txt));
               else document.execCommand('insertText', false, txt);
             });
-            tr.appendChild(h('td', {}, cell));
+            tr.appendChild(h('td', { 'data-c': ci }, cell));
           });
           tr.appendChild(h('td', { class: 'act' }, h('button', {
             class: 'row-del', title: 'Remover linha', onclick: () => {
@@ -173,13 +318,16 @@
         tbl.appendChild(tbody);
         wrap.appendChild(tbl);
         if (hidden) wrap.appendChild(h('div', { style: { padding: '8px' } }, h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { showAll = true; draw(); } }, `Mostrar mais ${hidden} linha(s)`)));
-        updateInfo();
+        if (sel && !selRect()) sel = null;
+        paint();
       }
 
       // ── Barra de ações ────────────────────────────────
       const search = h('input', { class: 'inp inp-xs tb-search', placeholder: '🔍 Filtrar linhas', oninput: U.debounce((e) => { filter = e.target.value; draw(); }, 200) });
-      const compact = h('input', { type: 'checkbox', checked: !!d.compact, onchange: (e) => { d.compact = e.target.checked; save(); } });
+      const compact = h('input', { type: 'checkbox', checked: !!d.compact, onchange: (e) => { d.compact = e.target.checked; if (d.compact) delete d.compactOff; else d.compactOff = true; save(); } });
       const more = (e) => BT.ui.contextMenu(e.clientX, e.clientY, [
+        { label: '📋 Colar do Excel / Google Sheets', onClick: () => pasteDialog(d, () => { save(); draw(); }) },
+        'hr',
         { label: '🧹 Remover linhas vazias', onClick: () => { d.rows = d.rows.filter(rowHasData); save(); draw(); } },
         { label: '🧬 Remover linhas duplicadas', onClick: () => { const seen = new Set(); d.rows = d.rows.filter((r) => { const k = r.join('\u0001'); if (seen.has(k)) return false; seen.add(k); return true; }); save(); draw(); } },
         { label: '⬇ Baixar como CSV', onClick: () => downloadCsv(d, block.data.title) },
@@ -195,7 +343,6 @@
       const actions = h('div', { class: 'tb-actions-row' }, [
         h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { const r = addRow(); setTimeout(() => focusCell(r, 0), 0); } }, '＋ Linha'),
         h('button', { class: 'btn btn-ghost btn-xs', onclick: () => insertCol(d.columns.length) }, '＋ Coluna'),
-        h('button', { class: 'btn btn-ghost btn-xs', title: 'Colar dados copiados do Excel / Google Sheets', onclick: () => pasteDialog(d, () => { save(); draw(); }) }, '📋 Colar do Excel'),
         h('button', { class: 'btn btn-ghost btn-xs', title: 'Importar CSV/XLSX (com seleção de linhas e colunas)', onclick: () => BT.importer.wizard.open({ targetBlockId: block.id }) }, '⬆ Importar arquivo'),
         search,
         h('label', { class: 'switch' }, [compact, 'Compacta']),

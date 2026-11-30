@@ -196,6 +196,53 @@
     return wKpis(k) + wTable([d.provider === 'oci' ? 'Compartimento' : 'Grupo', M.mode === 'pol' ? 'Políticas' : 'Backups'], M.byGroup.map(([g, n]) => [g, String(n)]));
   }
 
+  // ── Servidores / VMs: visão geral ──
+  const OSC = { Windows: C.blue, Linux: C.p, Outros: '#b7bcd1' };
+  const osFam = (s) => (/windows/i.test(s) ? 'Windows' : /linux|oracle|red ?hat|rhel|ubuntu|debian|cent ?os|suse|alma|rocky|amazon/i.test(s) ? 'Linux' : 'Outros');
+  function vmModel(d) {
+    const v = d.vms || [];
+    const on = v.filter((x) => x.status === 'Ativo').length;
+    const cpu = v.reduce((n, x) => n + (x.cpu || 0), 0); const ram = v.reduce((n, x) => n + (x.ram || 0), 0);
+    const cnt = (f) => { const o = {}; v.forEach((x) => { const k = f(x) || '—'; o[k] = (o[k] || 0) + 1; }); return Object.entries(o).sort((a, b) => b[1] - a[1]); };
+    const os = cnt((x) => osFam(x.os || '')); const groups = cnt((x) => x.group); const envs = cnt((x) => x.env);
+    const topOs = cnt((x) => x.os).filter(([k]) => k !== '—').slice(0, 6);
+    const sup = { semSuporte: v.filter((x) => x.suporte === 'Sem suporte'), atencao: v.filter((x) => x.suporte === 'Atenção') };
+    return { v, on, off: v.length - on, cpu, ram, os, groups, envs, topOs, sup };
+  }
+  function vmHtml(d) {
+    const show = Object.assign({ kpis: true, grupos: true, so: true, ambientes: true, suporte: true }, d.show);
+    const M = vmModel(d); const P = d.providerLabel || ''; const n = M.v.length;
+    const cpuL = d.provider === 'oci' ? 'OCPUs' : 'vCPUs';
+    let out = head('device', [P, d.period].filter(Boolean).join(' • '), 'Servidores / VMs — Visão Geral', 'Inventário de máquinas virtuais: estado, capacidade alocada, sistemas operacionais e distribuição');
+    if (show.kpis) out += `<div class="ipn-kpis k5">${kpi('device', C.p, n, 'VMs', 'inventariadas')}${kpi('check', C.green, M.on, 'Ligadas', n ? Math.round((M.on / n) * 100) + '% do parque' : '')}${kpi('crit', M.off ? C.orange : C.green, M.off, 'Desligadas', 'paradas ou inativas')}${kpi('stack', C.blue, M.cpu ? nf(M.cpu, M.cpu % 1 ? 1 : 0) : '—', cpuL, 'alocadas')}${kpi('db', C.sky, M.ram ? sizeTxt(M.ram) : '—', 'Memória', 'alocada')}</div>`;
+    const cards = [];
+    if (show.grupos && M.groups.length && !(M.groups.length === 1 && M.groups[0][0] === '—')) cards.push(`<div class="ipn-card"><div class="ipn-h">VMs por ${d.provider === 'oci' ? 'compartimento' : 'grupo'}</div><div class="ipn-hs">Quantidade e participação no total</div>${bars(M.groups.slice(0, 10).map(([g, x]) => ({ label: g, value: x, pct: (x / n) * 100 })), M.groups[0][1])}</div>`);
+    if (show.so && n) {
+      const parts = M.os.map(([k, x]) => ({ label: k, value: x, color: OSC[k] || OSC.Outros }));
+      cards.push(`<div class="ipn-card"><div class="ipn-h">Sistemas operacionais</div><div class="ipn-hs">${esc(M.os[0][0])} é a maioria do parque</div><div class="ipn-donut">${donut(parts, String(n), 'VMs', 140)}<div class="ipn-vleg">${parts.map((p) => `<div style="border-color:${p.color}"><b>${esc(p.label)}</b><span>${p.value} VM${p.value !== 1 ? 's' : ''}</span><em style="color:${p.color}">${pctTxt(Math.round((p.value / n) * 1000) / 10)}</em></div>`).join('')}</div></div>${M.topOs.length ? `<div class="ipn-chipsrow">${M.topOs.map(([k, x]) => `<span>${esc(k)} <b>${x}</b></span>`).join('')}</div>` : ''}</div>`);
+    }
+    if (cards.length) out += `<div class="ipn-grid${cards.length === 1 ? ' one' : ''}">${cards.join('')}</div>`;
+    const row2 = [];
+    if (show.ambientes && M.envs.length) {
+      const EC = { 'Produção': C.p, 'Homologação': C.blue, 'Desenvolvimento': C.sky, DR: C.orange };
+      row2.push(`<div class="ipn-card"><div class="ipn-h">Ambientes</div><div class="ipn-hs">Classificação pelo nome e pelo compartimento</div>${bars(M.envs.map(([k, x]) => ({ label: k, value: x, pct: (x / n) * 100, color: EC[k] || C.mt })), M.envs[0][1])}</div>`);
+    }
+    if (show.suporte && (M.sup.semSuporte.length || M.sup.atencao.length)) {
+      const list = (arr, color) => arr.slice(0, 6).map((x) => `<div class="ipn-pt"><span class="ipn-dot big" style="background:${color}"></span><div><b>${esc(x.name)}</b> — ${esc(x.os || 'SO desconhecido')}${x.eos ? ` (suporte até ${esc(x.eos)})` : ''}</div></div>`).join('') + (arr.length > 6 ? `<div class="ipn-hs">+ ${arr.length - 6} VM(s)</div>` : '');
+      row2.push(`<div class="ipn-card"><div class="ipn-h">Ciclo de vida do SO</div><div class="ipn-hs"><b style="color:${C.red}">${M.sup.semSuporte.length}</b> sem suporte · <b style="color:${C.orange}">${M.sup.atencao.length}</b> com fim de suporte em até 12 meses</div>${list(M.sup.semSuporte, C.red)}${list(M.sup.atencao, C.orange)}</div>`);
+    }
+    if (row2.length) out += `<div class="ipn-grid ipn-mt${row2.length === 1 ? ' one' : ''}">${row2.join('')}</div>`;
+    if (n) out += note(`<b>${n} VM${n !== 1 ? 's' : ''}</b>, <b>${M.on}</b> ligada${M.on !== 1 ? 's' : ''}${M.off ? ` e <b>${M.off}</b> desligada${M.off !== 1 ? 's' : ''}` : ''}${M.cpu ? `, com <b>${nf(M.cpu, M.cpu % 1 ? 1 : 0)} ${cpuL}</b>` : ''}${M.ram ? ` e <b>${sizeTxt(M.ram)}</b> de memória alocados` : ''}.${M.sup.semSuporte.length ? ` <b>${M.sup.semSuporte.length}</b> com SO sem suporte do fabricante.` : ''}`);
+    out += src(`Fonte: Inventário ${P}${d.fetchedAt ? ' · coletado em ' + d.fetchedAt : ''}`);
+    return `<div class="ipn">${out}</div>`;
+  }
+  function vmWord(d) {
+    const M = vmModel(d);
+    return wKpis([['VMs', M.v.length], ['Ligadas', M.on], ['Desligadas', M.off], [d.provider === 'oci' ? 'OCPUs' : 'vCPUs', nf(M.cpu, M.cpu % 1 ? 1 : 0)], ['Memória', M.ram ? sizeTxt(M.ram) : '—']])
+      + wTable([d.provider === 'oci' ? 'Compartimento' : 'Grupo', 'VMs'], M.groups.map(([g, x]) => [g, String(x)]))
+      + wTable(['Sistema operacional', 'VMs'], M.os.map(([g, x]) => [g, String(x)]));
+  }
+
   // ── Word: cards e barras viram tabelas ──
   const wTitle = (t) => `<p style="font-family:Consolas,monospace;font-size:9pt;font-weight:bold;color:#5E3FE1;text-transform:uppercase;margin:12pt 0 5pt">${esc(t)}</p>`;
   const wKpis = (k) => `<table width="100%" cellspacing="6"><tr>${k.map(([l, v]) => `<td style="border:1px solid #e0dcf8;background:#f7f6ff;padding:8pt;text-align:center"><p style="margin:0;font-size:16pt;font-weight:bold;color:#5E3FE1;font-family:Arial">${esc(v)}</p><p style="margin:2pt 0 0;font-size:7.5pt;color:#3a3a5c;text-transform:uppercase">${esc(l)}</p></td>`).join('')}</tr></table>`;
@@ -226,6 +273,15 @@
       if (!buckets.length) return null;
       const P = BT.data.providers[provider];
       return { title: '', period: periodOf(key), provider, providerLabel: P ? P.label : '', buckets, fetchedAt: today(), show: {} };
+    },
+    /** linhas mapeadas de servidores (mapeador servers) → dados do bloco vm-panel (null sem VMs) */
+    vms(items, provider, key) {
+      if (!items.length) return null;
+      const num = (re, s) => { const m = String(s || '').match(re); return m ? parseFloat(m[1].replace(',', '.')) : 0; };
+      const P = BT.data.providers[provider];
+      return { title: '', period: periodOf(key), provider, providerLabel: P ? P.label : '', fetchedAt: today(), show: {},
+        vms: items.map((x) => ({ name: x.hostname, os: x.os, status: x.status, env: x.env, group: x.group, suporte: x.suporte, eos: x.eos,
+          cpu: num(/([\d.,]+)\s*(?:OCPU|vCPU)/i, x.specs), ram: num(/([\d.,]+)\s*GB RAM/i, x.specs) })) };
     },
     /** linhas da planilha de backup de uma cloud → dados do bloco backup-panel (null sem linhas) */
     backup(rows, provider, key) {
@@ -270,6 +326,13 @@
     show: [['kpis', 'Indicadores'], ['local', 'Condição por localidade'], ['saude', 'Saúde do parque'], ['origem', 'Origem dos pontos de atenção'], ['capacidade', 'Capacidade crítica'], ['pontos', 'Pontos críticos']],
     extra: (d, changed) => [h('div', { class: 'fd' }, [h('label', {}, 'Aviso de firmware (opcional — aparece no canto do painel)'), h('input', { class: 'inp', value: d.firmwareNote || '', placeholder: 'ex.: Todas as storages inventariadas requerem atualização de firmware.', oninput: (e) => { d.firmwareNote = e.target.value; changed(); } })])],
     sync: () => ({ providers: ['snmp'] }), html: healthHtml, word: healthWord
+  });
+  panel('vm-panel', {
+    label: 'Servidores / VMs — visão geral', icon: '🖥️', desc: 'VMs ligadas/desligadas, CPU e memória, SO, ambientes, compartimentos e ciclo de vida do SO', order: 61,
+    empty: () => ({ origin: '', provider: '', providerLabel: '', period: '', vms: [] }), isEmpty: (d) => !(d.vms || []).length,
+    emptyText: 'Sem dados ainda. Use 🔄 Sincronizar com "🖥️ Servidores" marcado.',
+    show: [['kpis', 'Indicadores'], ['grupos', 'VMs por compartimento'], ['so', 'Sistemas operacionais'], ['ambientes', 'Ambientes'], ['suporte', 'Ciclo de vida do SO']],
+    sync: (d) => ({ providers: d.provider ? [d.provider] : [], kinds: ['servers'] }), html: vmHtml, word: vmWord
   });
   panel('object-storage', {
     label: 'Object Storage por compartimento', icon: '🪣', desc: 'Buckets e volume armazenado por compartimento/grupo', order: 63,

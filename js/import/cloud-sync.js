@@ -395,6 +395,13 @@
                 parsed: { name: sh.name, sheets: [{ name: sh.name, fields: sh.fields, rows: sh.rows, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
               return;
             }
+            if (sh.kind === 'servers') {
+              // painel "Servidores / VMs — visão geral" (ligadas, CPU/memória, SO, ambientes, compartimentos) acima da planilha
+              let vm = null; try { vm = BT.blocks.infra.vms(BT.importer.mappers.servers.map(sh, p), p, key); } catch (e) { /* sem painel */ }
+              if (vm) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: true, provider: p, account, primary, path: `${label} · Servidores / VMs — visão geral (${vm.vms.length} VM${vm.vms.length !== 1 ? 's' : ''})`,
+                destTitle: 'Servidores', newTitleHint: 'Servidores', origin: 'vm-panel-' + k, entry: { name: 'Servidores' }, ...(p === 'ovm' ? { provider: 'vmware' } : {}),
+                blocks: [{ type: 'vm-panel', data: vm }], dest: '', newTitle: '', how: 'new', note: '' });
+            }
             if (sh.kind === 'storage') {
               // painel "Object Storage — distribuição por compartimento" (só quando há buckets) acima da planilha
               const os = BT.blocks.infra.objectStorage(sh.rows, p, key);
