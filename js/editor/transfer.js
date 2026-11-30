@@ -154,7 +154,25 @@
     return f;
   }
 
-  /** client: cliente da tela (os books entram nele) ou null (tela de clientes: entram no cliente do arquivo). */
+  /** "⬆ Importar arquivo de books": escolhe o tipo de arquivo e segue para a importação daquele tipo. */
+  function importChooser(client, opts = {}) {
+    const go = (kind) => { m.close(); importDialog(client, Object.assign({}, opts, { kind })); };
+    const card = (kind, icon, title, desc) => h('button', { type: 'button', class: 'tpl', onclick: () => go(kind) }, [h('span', { class: 'tpl-ic' }, icon), h('b', {}, title), h('small', {}, desc)]);
+    const m = BT.ui.modal.open({
+      title: '⬆ Importar arquivo de books' + (client ? ' — ' + client.nome : ''), size: 'md',
+      body: [
+        h('div', { class: 'cx-help', style: { marginBottom: '12px' } }, 'De onde vem o arquivo?'),
+        h('div', { class: 'tpl-grid' }, [
+          card('transfer', '⇅', 'Book Técnico (este app)', 'Arquivo gerado em "⇅ Transferir › Exportar books" — escolha quais books e conexões entram'),
+          card('legacy', '📄', 'Book original (GERAR-BOOK)', 'Sessão salva pelo book original (sessao-<cliente>.json) — cria o book com revisão do que entra e do que falta')
+        ])
+      ],
+      footer: [h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Cancelar')]
+    });
+  }
+
+  /** client: cliente da tela (os books entram nele) ou null (tela de clientes: entram no cliente do arquivo).
+   *  opts.kind: 'transfer' | 'legacy' (escolhido na janela) — o conteúdo do arquivo decide; o tipo só ajusta a mensagem de erro. */
   async function importDialog(client, opts = {}) {
     const file = await pickFile(); if (!file) return;
     let f;
@@ -162,6 +180,7 @@
       const raw = JSON.parse(await file.text());
       // sessão do book original (sessao-<cliente>.json): vira um book novo deste cliente, com a revisão do que entra e do que falta
       if (BT.importer.legacy && BT.importer.legacy.isSession(raw)) return BT.importer.legacy.open(file, null, raw, { newBook: true, cliente: client ? client.nome : '' });
+      if (opts.kind === 'legacy' && !(raw && raw.format === FORMAT)) throw new Error('Este arquivo não é uma sessão do book original (o .json salvo pelo GERAR-BOOK, ex.: sessao-cliente.json).');
       f = validate(raw);
     } catch (e) { return BT.ui.toast(e instanceof SyntaxError ? 'Arquivo inválido (não é JSON).' : e.message, { type: 'err', ms: 9000 }); }
     const c = f.connections && Array.isArray(f.connections.list) ? f.connections : null;
@@ -283,10 +302,10 @@
       h('button', { class: 'btn btn-sec btn-sm', 'data-dd-toggle': '', title: 'Levar books de um Book Técnico para outro (ex.: do app no jump server para o site)' }, '⇅ Transferir ▾'),
       h('div', { class: 'dropdown-menu' }, [
         client ? h('button', { onclick: () => exportDialog(client) }, '⬇ Exportar books (escolher quais)…') : null,
-        h('button', { onclick: () => importDialog(client, opts) }, '⬆ Importar arquivo de books…')
+        h('button', { onclick: () => importChooser(client, opts) }, '⬆ Importar arquivo de books…')
       ])
     ]);
   }
 
-  BT.editor.transfer = { button, exportDialog, importDialog, _seal: seal, _unseal: unseal, _validate: validate };
+  BT.editor.transfer = { button, exportDialog, importDialog, importChooser, _seal: seal, _unseal: unseal, _validate: validate };
 })(window.BT);
