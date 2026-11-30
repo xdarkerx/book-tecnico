@@ -11,7 +11,11 @@ Esta branch roda o Book Técnico **só nesta máquina**, sem servidor nem contai
 3. Dê **duplo clique em `Book-Tecnico.cmd`**. O app abre numa janela própria (Edge em modo app). Uma janela de
    console fica minimizada: feche-a para encerrar o app.
 
-**Executável (sem instalar o Node.js):** `npm run build:exe` gera `dist/BookTecnico-app-local.zip` com o
+**⬇️ Executável pronto (sem instalar o Node.js):** baixe
+[`BookTecnico-app-local.zip`](https://github.com/xdarkerx/book-tecnico/releases/latest/download/BookTecnico-app-local.zip)
+(todas as versões em [Releases](https://github.com/xdarkerx/book-tecnico/releases)), extraia e abra o `BookTecnico.exe`.
+
+Para gerar o executável você mesmo: `npm run build:exe` cria `dist/BookTecnico-app-local.zip` com o
 `BookTecnico.exe`, o Node.js embutido (`runtime/`) e o app (`app/`). Extraia a pasta e abra o `BookTecnico.exe`: o app
 abre numa janela e fica um ícone perto do relógio (**Abrir** / **Sair**). Log: `%APPDATA%\BookTecnicopp.log`.
 
