@@ -365,6 +365,12 @@ já trazem esses dados): marque-os na revisão ou adicione o bloco depois pela l
 | **Backup — visão consolidada** | **🗄️ Backup** da cloud: políticas por compartimento, agendamentos incrementais e Full (ou, sem políticas, os backups do mês com concluídos e falhas) | Backup da cloud |
 | **Storage On-Premises — saúde operacional e pontos de atenção** | Conexão **🗄️ Storage (SNMP)**: equipamentos, localidades, saúde do parque, origem dos pontos de atenção, capacidade crítica (uso ≥ 80%), pontos críticos e aviso de firmware | Storage Físico › SAN / NAS / On-Premises |
 
+**Preencher pela planilha:** no editor de cada painel (Servidores / VMs, Object Storage, Backup e Storage On-Premises),
+**📋 Preencher pela planilha** escolhe uma planilha do book (as da própria seção aparecem primeiro, com ★; quando o painel
+está numa seção que tem planilha, aparece o botão **Usar esta planilha**). As colunas são reconhecidas pelo nome e podem
+ser trocadas (ex.: **Agrupar por** Ferramenta), e **Valores usados** mostra as linhas que entram. O painel acompanha a
+planilha: ao editar as linhas, os indicadores do book são recalculados.
+
 #### Storages físicos via SNMP (Dell, Seagate, Synology, QNAP, TrueNAS)
 Em **🔑 Conexões › 🗄️ Storage (SNMP)**, cadastre um storage por linha: `endereço ; nome ; localidade ; fabricante ; comunidade`
 (só o endereço é obrigatório; nome e localidade vêm do SNMP quando ficam em branco). Habilite o **SNMP v2c** (somente
@@ -413,7 +419,7 @@ com o `crypto` do Node e foram testadas com respostas simuladas, incluindo o vet
 testadas contra contas reais.
 
 ### Preencher tudo de uma vez com um ZIP 📦
-Use **Criar a partir de ZIP** em "Novo book" (cria um book novo) ou **☁️ Dados de cloud › Importar ZIP**
+Use **⬆ Importar arquivo… › 📦 ZIP baseline** em "Novo book" ou em **🧰 Mais › Importar arquivo de books** do cliente (cria um book novo) ou **☁️ Dados de cloud › Importar ZIP**
 (aplica no book aberto). Em **Baixar modelo de ZIP** você recebe a estrutura pronta com `LEIA-ME.txt`.
 
 | No ZIP | Vai para |
@@ -492,7 +498,7 @@ máquina, ou o caminho em `BOOK_CHROMIUM`.
 
 ### 📄 Sessão do book original (`sessao-<cliente>.json`)
 O `.json` salvo pelo book original (GERAR-BOOK, botão salvar sessão) pode ser usado direto:
-- **Arquivo › Abrir projeto (.json)** ou **Novo book › Criar a partir de ZIP ou sessão**: cria o book com cliente,
+- **Arquivo › Abrir projeto (.json)** ou **Novo book › ⬆ Importar arquivo…** (Book Técnico, book original ou ZIP baseline): cria o book com cliente,
   mês e ano do arquivo.
 - **📥 Importar › Importar ZIP ou sessão** (ou Importar arquivo): aplica no book aberto. Cliente, mês e ano do book não
   mudam.

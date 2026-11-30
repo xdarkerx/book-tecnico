@@ -56,7 +56,7 @@
 
   // ── Nível 0: clientes ───────────────────────────────────
   // tela de clientes: importar um arquivo de books (o cliente vem do arquivo — ex.: cliente que só existe no app do jump server)
-  const importBtn = () => (BT.editor.transfer ? h('button', { class: 'btn btn-sec btn-sm', title: 'Importar um arquivo gerado em "⇅ Transferir › Exportar books" ou a sessão do book original (sessao-<cliente>.json)', onclick: () => BT.editor.transfer.importChooser(null, { onDone: async (t) => { clientsCache = await BT.api.listClients(); show({ cliente: t.slug }); } }) }, '⬆ Importar books') : null);
+  const importBtn = () => (BT.editor.transfer ? h('button', { class: 'btn btn-sec btn-sm', title: 'Importar um arquivo gerado em "⇅ Transferir › Exportar books" , a sessão do book original (sessao-<cliente>.json) ou um ZIP baseline', onclick: () => BT.editor.transfer.importChooser(null, { onDone: async (t) => { clientsCache = await BT.api.listClients(); show({ cliente: t.slug }); } }) }, '⬆ Importar books') : null);
   async function clientsView() {
     clientsCache = await BT.api.listClients();
     const ptr = SS().pointer.get();
@@ -273,7 +273,8 @@
   }
 
   // ── Novo book (template + identificação) ────────────────
-  async function newBook(pre = {}, clientBooks = []) {
+  // opts.via: 'zip' — veio do "📦 ZIP baseline" da janela de importar: o botão principal cria o book a partir do ZIP
+  async function newBook(pre = {}, clientBooks = [], opts = {}) {
     const now = new Date();
     const templates = await BT.data.templates.all();
     let defaultTpl = 'infracloud';
@@ -327,7 +328,14 @@
       if (F.copyFrom) base = SS().copyState(await SS().get(F.copyFrom), F.copyMode);
       else base = await BT.data.templates.build(F.tpl);
       m.close();
-      if (fromZip) return BT.importer.zip.pick({ meta, base, template: F.tpl });
+      const book = { meta, base, template: F.copyFrom ? base.template : F.tpl };
+      if (fromZip === 'zip') return BT.importer.zip.pick(book);
+      if (fromZip) {
+        // mesma janela do "🧰 Mais › Importar arquivo de books" (Book Técnico, book original, ZIP baseline)
+        const T = BT.editor.transfer;
+        if (!T) return BT.importer.zip.pick(book);
+        return T.importChooser({ nome: meta.cliente, slug: BT.api.slug(meta.cliente) }, { book, onDone: async (t) => { clientsCache = await BT.api.listClients(); show({ cliente: t.slug, ano: F.ano }); } });
+      }
       const { id, state } = await SS().create(meta, base, F.copyFrom ? base.template : F.tpl);
       openLoaded(id, state);
       if (F.sync) setTimeout(() => BT.importer.cloud.sync({ providers: configured }), 300);
@@ -346,8 +354,10 @@
       footer: [
         h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Cancelar'),
         h('span', { class: 'spacer' }),
-        h('button', { class: 'btn btn-sec btn-sm', onclick: () => create(true) }, '📦 Criar a partir de ZIP ou sessão (.json)'),
-        h('button', { class: 'btn btn-primary btn-sm', onclick: () => create(false) }, 'Criar e editar →')
+        ...(opts.via === 'zip'
+          ? [h('button', { class: 'btn btn-primary btn-sm', onclick: () => create('zip') }, '📦 Escolher o ZIP e criar →')]
+          : [h('button', { class: 'btn btn-sec btn-sm', title: 'Book Técnico (⇅ Transferir), sessão do book original (.json) ou ZIP baseline', onclick: () => create(true) }, '⬆ Importar arquivo…'),
+            h('button', { class: 'btn btn-primary btn-sm', onclick: () => create(false) }, 'Criar e editar →')])
       ]
     });
   }

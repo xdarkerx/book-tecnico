@@ -155,8 +155,17 @@
   }
 
   /** "⬆ Importar arquivo de books": escolhe o tipo de arquivo e segue para a importação daquele tipo. */
+  // opts.book: { meta, base, template } quando vem do "＋ Novo book" (o ZIP e a sessão viram esse book, com o mês e a área escolhidos)
   function importChooser(client, opts = {}) {
-    const go = (kind) => { m.close(); importDialog(client, Object.assign({}, opts, { kind })); };
+    const go = (kind) => {
+      m.close();
+      if (kind === 'zip' || (kind === 'legacy' && opts.book)) {
+        // ZIP baseline (e a sessão, vinda do Novo book): precisam do mês/área do book; sem eles, abre o Novo book para escolher
+        if (opts.book) return BT.importer.zip.pick(opts.book);
+        return BT.editor.nav.newBook(client ? { cliente: client.nome } : {}, [], { via: 'zip' });
+      }
+      importDialog(client, Object.assign({}, opts, { kind }));
+    };
     const card = (kind, icon, title, desc) => h('button', { type: 'button', class: 'tpl', onclick: () => go(kind) }, [h('span', { class: 'tpl-ic' }, icon), h('b', {}, title), h('small', {}, desc)]);
     const m = BT.ui.modal.open({
       title: '⬆ Importar arquivo de books' + (client ? ' — ' + client.nome : ''), size: 'md',
@@ -164,7 +173,8 @@
         h('div', { class: 'cx-help', style: { marginBottom: '12px' } }, 'De onde vem o arquivo?'),
         h('div', { class: 'tpl-grid' }, [
           card('transfer', '⇅', 'Book Técnico (este app)', 'Arquivo gerado em "⇅ Transferir › Exportar books" — escolha quais books e conexões entram'),
-          card('legacy', '📄', 'Book original (GERAR-BOOK)', 'Sessão salva pelo book original (sessao-<cliente>.json) — cria o book com revisão do que entra e do que falta')
+          card('legacy', '📄', 'Book original (GERAR-BOOK)', 'Sessão salva pelo book original (sessao-<cliente>.json) — cria o book com revisão do que entra e do que falta'),
+          card('zip', '📦', 'ZIP baseline', 'ZIP com exports das clouds, planilhas e imagens (modelo do Book Técnico)' + (opts.book ? ' — entra no book que está sendo criado' : ' — escolha o mês e a área do book em seguida'))
         ])
       ],
       footer: [h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Cancelar')]

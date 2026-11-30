@@ -85,6 +85,34 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   assert.deepStrictEqual([gc.buckets[0].region, gc.buckets[0].group], ['US', 'p1']); ok('painéis GCP: buckets com região (Zone) e projeto');
   const azv = defs['vm-panel'].render({ data: I.vms([{ hostname: 'vm1', os: 'Windows Server 2022', status: 'Ativo', group: 'rg-prd', specs: 'Standard_D2s_v5' }], 'azure', '2026-11') }, {});
   assert.ok(!/vCPUs<\/div>/.test(azv) && !/Memória<\/div>/.test(azv) && /Resource groups<\/div><div class="ipn-v">1</.test(azv) && /VMs por resource group/.test(azv)); ok('painel de VMs Azure: sem CPU/memória na API, esses indicadores não aparecem; agrupa por resource group');
+  // painéis preenchidos pela planilha do book (recalculados a cada render)
+  {
+    const FT = I.fromTable;
+    BT.importer = { mappers: {} };
+    for (const m of ['common.js', 'servers.js']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'import', 'mappers', m), 'utf8'), { window: { BT } });
+    const bkT = { id: 'tb1', type: 'table', data: { title: '', columns: ['Item', 'Situação', 'Ferramenta', 'Frequência', 'Retenção', 'Teste Restore'].map((name) => ({ name })), rows: [['VM-A', 'OK', 'Veeam', 'Diário', '30d', 'Sim'], ['VM-B', 'Falha', 'Veeam', 'Diário', '30d', ''], ['DB-1', 'OK', 'RMAN', 'Semanal', '', ''], ['', '', '', '', '', '']] } };
+    const svT = { id: 'tb2', type: 'table', data: { title: '', columns: ['Hostname', 'IP', 'SO', 'Localização', 'Função', 'Status', 'Specs'].map((name) => ({ name })), rows: [['app-prd-1', '10.0.0.1', 'Windows Server 2012 R2', 'SP', 'App', 'Ativo', '2 OCPU / 16 GB RAM'], ['db-hml-1', '10.0.0.2', 'Oracle Linux 8', 'SP', 'DB', 'Desligado', '4 OCPU / 64 GB RAM']] } };
+    const sfT = { id: 'tb3', type: 'table', data: { title: '', columns: ['Storage', 'Host', 'IP', 'Garantia', 'Serial', 'Hw Issues'].map((name) => ({ name })), rows: [['NAS-1', 'h', '1.1.1.1', '', '', 'Disco 3 com defeito'], ['NAS-2', 'h', '1.1.1.2', '', '', 'Nenhum']] } };
+    const state = { meta: { mes: '10', ano: '2026' }, groups: [{ title: 'Serviços', sections: [{ id: 's1', title: 'Backup', blocks: [bkT] }, { id: 's2', title: 'Servidores', blocks: [svT] }, { id: 's3', title: 'SAN', blocks: [sfT] }] }] };
+    const ctx = { target: 'web', state };
+    BT.store = { state }; // isEmpty (book) não recebe ctx: usa o book aberto
+    const mapB = FT.autoMap(FT.FROM['backup-panel'].fields, bkT.data.columns);
+    assert.deepStrictEqual([mapB.item, mapB.group, mapB.status, mapB.freq], [0, 2, 1, 3]); ok('painel pela planilha: reconhece as colunas (Item, Ferramenta como grupo, Situação, Frequência)');
+    const bkB = { type: 'backup-panel', data: { show: {}, policies: [], jobs: [], fromTable: { block: 'tb1', map: mapB, provider: '' } } };
+    const txt = (x) => x.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+    const bh = defs['backup-panel'].render(bkB, ctx);
+    assert.ok(/Backups no período 3 /.test(txt(bh)) && /Veeam/.test(bh) && /outubro.2026/i.test(bh) && !B.isEmpty(bkB), 'backup da planilha: ' + txt(bh).slice(0, 200));
+    bkT.data.rows.push(['VM-C', 'OK', 'Veeam', 'Diário', '', '']);
+    assert.ok(/Backups no período 4 /.test(txt(defs['backup-panel'].render(bkB, ctx)))); ok('painel pela planilha: backup (linha vazia ignorada) e recalcula quando a planilha muda');
+    const vmB = { type: 'vm-panel', data: { show: {}, vms: [], fromTable: { block: 'tb2', map: FT.autoMap(FT.FROM['vm-panel'].fields, svT.data.columns), provider: 'oci' } } };
+    const vh2 = defs['vm-panel'].render(vmB, ctx);
+    assert.ok(/OCPUs<\/div><div class="ipn-v">6</.test(vh2) && /80,0 GB/.test(vh2) && /<b>1<\/b> ligada e <b>1<\/b> desligada/.test(vh2) && /SO sem suporte<\/div><div class="ipn-v">1</.test(vh2), 'vm da planilha: ' + vh2.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 300));
+    ok('painel pela planilha: VMs com OCPUs e memória da coluna Specs, status e SO sem suporte');
+    const sfB = { type: 'storage-health', data: { show: {}, devices: [], fromTable: { block: 'tb3', map: FT.autoMap(FT.FROM['storage-health'].fields, sfT.data.columns) } } };
+    const sh2 = defs['storage-health'].render(sfB, ctx);
+    assert.ok(/Equipamentos<\/div><div class="ipn-v">2</.test(sh2) && /Disco 3 com defeito/.test(sh2) && /Críticos<\/div><div class="ipn-v">1</.test(sh2), 'storage da planilha'); ok('painel pela planilha: storage físico (Hw Issues "Nenhum" não conta como problema)');
+    assert.strictEqual(B.isEmpty({ type: 'vm-panel', data: { vms: [], fromTable: { block: 'nao-existe', map: {} } } }), true); ok('painel pela planilha: planilha apagada → painel vazio (não quebra)');
+  }
   // servidores: "Inativo"/"inactive" não podem virar "Ativo" (contêm "ativo"/"active")
   BT.importer = { mappers: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'import', 'mappers', 'common.js'), 'utf8'), { window: { BT } });
