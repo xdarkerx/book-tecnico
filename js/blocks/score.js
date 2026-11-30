@@ -126,7 +126,7 @@
     const cols = BT.blocks.filledColumns(rows, t.columns.length); // colunas sem nenhum dado não aparecem
     if (ctx && ctx.target === 'word') {
       const th = cols.map((i) => t.columns[i]).map((c) => `<td style="background:#171C37;color:#fff;padding:5pt;font-family:Arial;font-size:7.5pt;font-weight:bold">${BT.esc(c)}</td>`).join('');
-      const tr = rows.map((r, ri) => '<tr>' + cols.map((i) => `<td style="background:${ri % 2 ? BT.blocks.ZEBRA : '#ffffff'};border-bottom:1px solid #e8e6f8;padding:5pt;font-family:Arial;font-size:8.5pt;vertical-align:top">${BT.blocks.wordText(r[i] || '')}</td>`).join('') + '</tr>').join('');
+      const tr = rows.map((r, ri) => '<tr>' + cols.map((i) => `<td style="background:${ri % 2 ? BT.blocks.ZEBRA : '#ffffff'};border-bottom:1px solid #d3d6e6;padding:5pt;font-family:Arial;font-size:8.5pt;vertical-align:top">${BT.blocks.wordText(r[i] || '')}</td>`).join('') + '</tr>').join('');
       return `<p style="font-family:Arial;font-size:9pt;font-weight:bold;color:#5E3FE1;margin:10pt 0 4pt">${BT.esc(title)}</p><table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr>${th}</tr>${tr}</table>`;
     }
     return `<div class="btbl-title">${BT.esc(title)}</div><table class="btbl compact"><thead><tr>${cols.map((i) => `<th>${BT.esc(t.columns[i])}</th>`).join('')}</tr></thead><tbody>${
