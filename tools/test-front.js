@@ -54,10 +54,10 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   assert.deepStrictEqual(['1,234.5 GB', '1.234,5 GB', '2.048.000 MB', '24,2 TB', '12.5 GB', '1,5 TB', '900 GiB'].map((s) => Math.round(I.toGB(s) * 10) / 10), [1234.5, 1234.5, 2048, 24200, 12.5, 1500, 900]);
   const vmFT = B.infra.fromTable.FROM['vm-panel'].build([{ name: 'a', cpu: '1,234.5', ram: '1.024,0 GB', status: 'running' }], 'aws', {});
   assert.strictEqual(vmFT.vms[0].cpu, 1234.5); assert.strictEqual(vmFT.vms[0].ram, 1024); ok('painéis: números com "." e "," nos dois formatos (pt-BR e inglês)');
-  assert.strictEqual(defs['storage-health'].label, 'NAS — Resumo'); assert.ok(defs['storage-health'].order > 90); // depois da quebra de página (90)
+  assert.strictEqual(defs['storage-health'].label, 'NAS / SAN — Resumo'); assert.ok(defs['storage-health'].order > defs['backup-panel'].order && defs['storage-health'].order < 80); // logo abaixo do Backup por compartimento
   assert.strictEqual(defs['vm-panel'].label, 'Servidores / VMs por compartimento');
   assert.ok(/Servidores \/ VMs por Compartimento/.test(defs['vm-panel'].render({ data: I.vms([{ hostname: 'x', group: 'PRD' }], 'oci', {}) }, {})) && /Servidores \/ VMs por Cluster/.test(defs['vm-panel'].render({ data: I.vms([{ hostname: 'x', group: 'c1' }], 'vmware', {}) }, {})));
-  ok('painéis: "NAS — Resumo" no fim da paleta e "Servidores / VMs por compartimento" (cluster, VPC… conforme a cloud)');
+  ok('painéis: "NAS / SAN — Resumo" logo abaixo do Backup por compartimento e "Servidores / VMs por compartimento" (cluster, VPC… conforme a cloud)');
   // vCenter sem nada no período: só "Sem agendamento" e snapshot → sem painel de backup
   assert.strictEqual(I.backup([{ Item: 'vCenter Server (VCSA)', 'Situação': 'Sem agendamento', 'Frequência': '—' }, { Item: 'vm1 — snapshot "x"', 'Situação': 'Snapshot (não é backup)' }, { Item: 'vCenter — agendamento 1', 'Situação': 'Desativado' }], 'vmware', {}), null);
   assert.ok(I.backup([{ Item: 'vCenter Server (VCSA)', 'Situação': 'Sem agendamento' }, { Item: 'vCenter — backup', 'Situação': 'OK' }], 'vmware', {})); ok('painéis: sem política nem backup no período não cria o painel de backup');
@@ -68,7 +68,7 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
     { name: 'SAN-1', local: 'NORTE', pct: 40, issues: [{ sev: 'warn', text: 'bateria com alerta' }] },
     { name: 'SAN-<2>', local: 'NORTE', pct: 92, issues: [{ sev: 'crit', text: 'disco 13 com defeito' }], firmwareUpdate: true }] }, { mes: '10', ano: '2026' });
   const shHtml = defs['storage-health'].render({ data: sh }, { target: 'preview' });
-  assert.ok(/NAS — Resumo/.test(shHtml) && /Outubro 2026/.test(shHtml));
+  assert.ok(/NAS \/ SAN — Resumo/.test(shHtml) && /Outubro 2026/.test(shHtml));
   assert.ok(/Equipamentos<\/div><div class="ipn-v">4</.test(shHtml) && /Sem alerta<\/div><div class="ipn-v">1</.test(shHtml) && /Com ponto de atenção<\/div><div class="ipn-v">3</.test(shHtml) && /Críticos<\/div><div class="ipn-v">1</.test(shHtml), 'kpis');
   assert.ok(/1 OK – 1 capacidade/.test(shHtml) && /1 hardware – 1 crítico/.test(shHtml), 'localidades');
   assert.ok(/SAN-&lt;2&gt; \(NORTE\)<\/b> — 92% de utilização e disco 13 com defeito\./.test(shHtml) && !shHtml.includes('SAN-<2>'), 'pontos críticos escapados');

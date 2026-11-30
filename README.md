@@ -363,7 +363,7 @@ já trazem esses dados): marque-os na revisão ou adicione o bloco depois pela l
 | **Object Storage — distribuição por compartimento** | **💾 Storage** da cloud (buckets): quantidade de buckets, volume total, compartimentos, regiões, buckets por compartimento, rosca do volume e buckets com/sem consumo | Storage da cloud |
 | **Servidores / VMs por compartimento** | **🖥️ Servidores** da cloud: OCPUs/vCPUs, memória, compartimentos, SO sem suporte, VMs por compartimento, sistemas operacionais, ambientes e ciclo de vida do SO | Servidores da cloud |
 | **Backup — visão consolidada** | **🗄️ Backup** da cloud: políticas por compartimento, agendamentos incrementais e Full (ou, sem políticas, os backups do mês com concluídos e falhas). Sem política nem backup no período, o painel não é criado | Backup da cloud |
-| **NAS — Resumo** (Storage on-premises) | Conexão **🗄️ Storage (SNMP)**: equipamentos, localidades, saúde do parque, origem dos pontos de atenção, capacidade crítica (uso ≥ 80%), pontos críticos e aviso de firmware. Vem marcado na sincronização | Storage Físico › SAN / NAS / On-Premises — ou a seção onde o painel já estiver (ex.: NAS) |
+| **NAS / SAN — Resumo** (Storage on-premises) | Conexão **🗄️ Storage (SNMP)**: equipamentos, localidades, saúde do parque, origem dos pontos de atenção, capacidade crítica (uso ≥ 80%), pontos críticos e aviso de firmware. Vem marcado na sincronização | Storage Físico › SAN / NAS / On-Premises — ou a seção onde o painel já estiver (ex.: NAS) |
 
 **Preencher pela planilha:** no editor de cada painel (Servidores / VMs, Object Storage, Backup e Storage On-Premises),
 **📋 Preencher pela planilha** escolhe uma planilha do book (as da própria seção aparecem primeiro, com ★; quando o painel
