@@ -19,6 +19,9 @@
 
   /** Sincroniza com as conexões do cliente usando o perfil da última sincronização manual e aplica direto. */
   async function sync(profile = {}) {
+    // algum script do app não carregou (ex.: erro de sintaxe numa atualização): mensagem clara em vez de "reading 'collect'"
+    const missing = [['sincronização', BT.importer && BT.importer.cloud], ['importação', BT.importer && BT.importer.zip]].filter(([, m]) => !m).map(([n]) => n);
+    if (missing.length) throw new Error(`O módulo de ${missing.join(' e ')} não carregou no navegador da automação (erro em um script do app). Atualize o Book Técnico e use "Gerar agora".`);
     const key = BT.api.keyOf(BT.store.sessionId);
     const T = BT.store.state;
     const { items, errors } = await BT.importer.cloud.collect(key, profile);
