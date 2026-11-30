@@ -43,6 +43,7 @@
     deleteTemplate: (id) => http('DELETE', '/api/templates?id=' + encodeURIComponent(id)),
     getConnections: (c) => http('GET', '/api/connections?cliente=' + encodeURIComponent(slug(c))),
     saveConnections: (c, data) => http('PUT', '/api/connections?cliente=' + encodeURIComponent(slug(c)), data),
+    exportConnections: (c) => http('GET', '/api/connections/export?cliente=' + encodeURIComponent(slug(c))), // com senhas (⇅ Transferir)
     cloudTest: (c, provider) => http('POST', '/api/cloud/test?cliente=' + encodeURIComponent(slug(c)), { provider }),
     getSettings: () => http('GET', '/api/settings'),
     // app local (branch app-local): arquivo do banco e histórico de edições
@@ -149,6 +150,7 @@
     async saveTemplate(t) { const id = slug(t.id || t.name); const l = ((await P.get('templates')) || []).filter((x) => x.id !== id); l.push(Object.assign({}, t, { id, createdAt: Date.now() })); await P.set('templates', l); return { id }; },
     async deleteTemplate(id) { await P.set('templates', ((await P.get('templates')) || []).filter((x) => x.id !== id)); },
     async getConnections(c) { return { nome: c, providers: {} }; },
+    async exportConnections(c) { return { nome: c, providers: {} }; },
     async saveConnections(c, data) { const l = ((await P.get('clients-extra')) || []).filter((x) => x.slug !== slug(c)); l.push({ slug: slug(c), nome: data.nome || c }); await P.set('clients-extra', l); },
     async getSettings() {
       const s = (await P.get('settings')) || {};

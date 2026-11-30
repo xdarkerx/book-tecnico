@@ -21,6 +21,8 @@ load('charts.js', 'core'); BT.core = { utils: { debounce: (f) => f } }; BT.on = 
 load('chart.js'); // gráficos do comparativo e dos riscos
 load('score.js');
 load('topology.js');
+BT.editor = {}; BT.data = BT.data || {};
+vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 'transfer.js'), 'utf8'), { window: Object.assign({ BT }, { crypto: globalThis.crypto }), crypto: globalThis.crypto, btoa, atob, TextEncoder, TextDecoder, Uint8Array });
 
 // pontuação: aceita %, vírgula e coluna Máximo
 const items = B.scoreItemsFromSheet({ fields: ['Conta', 'Pontuação', 'Máximo', 'Fonte'], rows: [{ Conta: 'Produção', 'Pontuação': '28', 'Máximo': '45', Fonte: 'Defender' }, { Conta: 'HML', 'Pontuação': '72,5%', 'Máximo': '', Fonte: 'X' }, { Conta: 'Vazio', 'Pontuação': '', Fonte: 'X' }] }, 'Azure');
@@ -173,5 +175,16 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   const d = { items: [{ label: 'OCI · Tenancy', value: '89' }] };
   await B.loadScoreHistory(d, { cliente: 'acme', ano: '2026', mes: '11', area: 'infracloud' });
   assert.deepStrictEqual(JSON.parse(JSON.stringify([d.month, d.history])), ['2026-11', [{ label: 'OCI · Tenancy', mes: '2026-10', value: '80' }]]); ok('comparativo: busca a pontuação de outubro no book de outubro (ignora vazio e outros itens)');
+  // ⇅ Transferir books: senhas cifradas no arquivo, senha errada não abre, arquivo validado
+  const T = BT.editor.transfer;
+  const box = await T._seal({ providers: { aws: { secretAccessKey: 'S3GR3D0' } } }, 'senha-forte-1');
+  assert.ok(!JSON.stringify(box).includes('S3GR3D0'));
+  assert.strictEqual((await T._unseal(box, 'senha-forte-1')).providers.aws.secretAccessKey, 'S3GR3D0');
+  await assert.rejects(() => T._unseal(box, 'errada'), /Senha do arquivo incorreta/);
+  ok('transferir books: senhas das conexões cifradas no arquivo (AES-GCM) e senha errada não abre');
+  assert.throws(() => T._validate({ format: 'outro' }), /não é uma transferência/);
+  assert.throws(() => T._validate({ format: 'book-tecnico-transfer', version: 9 }), /versão mais nova/);
+  const vf = T._validate({ format: 'book-tecnico-transfer', version: 1, cliente: { nome: 'Acme' }, books: [{ ano: '2026', mes: '11', area: 'InfraCloud', state: { meta: {} } }, { ano: 'x', mes: '11', area: 'a', state: {} }, { ano: '2026', mes: '10', area: 'Infra' }] });
+  assert.strictEqual(vf.books.length, 1); ok('transferir books: arquivo de outro tipo ou versão é recusado; books inválidos ficam de fora');
   console.log(`\n${passed} testes do front ok`);
 })().catch((e) => { console.error(e); process.exit(1); });

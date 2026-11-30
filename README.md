@@ -525,6 +525,14 @@ máquina, ou o caminho em `BOOK_CHROMIUM`.
   `./books-gerados`).
 - Para salvar num compartilhamento de rede, mapeie o compartilhamento nesta máquina e aponte `BOOK_EXPORT_DIR` para ele.
 
+### ⇅ Transferir books (ex.: app no jump server → site)
+
+Para clientes cuja rede só é alcançada por um jump server: o app desktop roda lá, gera os books e um arquivo leva tudo para o site.
+
+- **Exportar** (tela do cliente › **⇅ Transferir › Exportar books**): escolha os books (todos os anos) e as conexões. *Sem senhas*: o destino mantém as senhas que já tem (as novas ficam em branco). *Com senhas e chaves*: as credenciais vão cifradas no arquivo (AES-256-GCM, chave pela senha do arquivo) — passe a senha por outro canal. Com login ligado, só administradores exportam com senhas (fica na auditoria).
+- **Importar** (**⇅ Transferir › Importar arquivo**, ou **⬆ Importar books** na tela de clientes para um cliente que ainda não existe): mostra o que tem no arquivo e o que já existe (*novo* / *substitui o atual*); você marca o que entra. Substituir pede confirmação; conexões que já existem começam desmarcadas.
+- Funciona igual no site e no app desktop (mesmo arquivo `.json`).
+
 ### 🗑️ Lixeira (com GUID)
 Cada **cliente, ano e book tem um GUID**. Excluir não apaga: vai para a lixeira com **quem excluiu e quando**.
 - Em **⚙️ › Lixeira**, o admin busca (nome, GUID, quem excluiu), **restaura** ou **exclui definitivamente**.

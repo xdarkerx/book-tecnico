@@ -62,3 +62,9 @@
 .sync-bar{height:7px;border-radius:999px;background:rgba(127,127,160,.18);overflow:hidden;margin-bottom:5px}
 .sync-bar[hidden]{display:none}
 .sync-bar-fill{height:100%;width:0;border-radius:inherit;background:linear-gradient(90deg,#5E3FE1,#86D2EF);transition:width .35s ease}
+
+/* ⇅ Transferir books: ano e etiquetas (novo / substitui) */
+.tr-year{display:flex;align-items:center;gap:10px;margin:12px 0 6px}
+.tr-tag{margin-left:6px;font-size:10px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--sf3);color:var(--tx2)}
+.tr-tag.ok{background:rgba(0,163,131,.14);color:#00a383}
+.tr-tag.warn{background:rgba(229,160,0,.16);color:#c98a00}
