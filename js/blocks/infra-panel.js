@@ -209,16 +209,25 @@
     const sup = { semSuporte: v.filter((x) => x.suporte === 'Sem suporte'), atencao: v.filter((x) => x.suporte === 'Atenção') };
     return { v, on, off: v.length - on, cpu, ram, os, groups, envs, topOs, sup };
   }
+  // como o mapeador de servidores agrupa as VMs em cada cloud (coluna "Grupo")
+  const VM_GROUP = { oci: 'Compartimentos', azure: 'Resource groups', gcp: 'Projetos', aws: 'VPCs', vmware: 'Clusters', ovm: 'Grupos' };
+  const vmGroupWord = (p) => ({ oci: 'compartimento', azure: 'resource group', gcp: 'projeto', aws: 'VPC', vmware: 'cluster' }[p] || 'grupo');
   function vmHtml(d) {
     const show = Object.assign({ kpis: true, grupos: true, so: true, ambientes: true, suporte: true }, d.show);
     const M = vmModel(d); const P = d.providerLabel || ''; const n = M.v.length;
     const cpuL = d.provider === 'oci' ? 'OCPUs' : 'vCPUs';
     let out = head('device', [P, d.period].filter(Boolean).join(' • '), 'Servidores / VMs — Visão Geral', 'Inventário de máquinas virtuais: estado, capacidade alocada, sistemas operacionais e distribuição');
     // indicadores: só capacidade e risco (quantas VMs, ligadas e desligadas já estão no resumo e nos quadros)
-    const grpL = d.provider === 'oci' ? 'Compartimentos' : 'Grupos'; const nGrp = M.groups.filter(([g]) => g !== '—').length;
-    if (show.kpis) out += `<div class="ipn-kpis">${kpi('stack', C.blue, M.cpu ? nf(M.cpu, M.cpu % 1 ? 1 : 0) : '—', cpuL, 'alocadas')}${kpi('db', C.sky, M.ram ? sizeTxt(M.ram) : '—', 'Memória', 'alocada')}${kpi('device', C.p, nGrp || '—', grpL, 'com VMs')}${kpi('crit', M.sup.semSuporte.length ? C.red : C.green, M.sup.semSuporte.length, 'SO sem suporte', M.sup.atencao.length ? M.sup.atencao.length + ' com fim em até 12 meses' : 'do fabricante')}</div>`;
+    // AWS/Azure/GCP pela API não trazem CPU e memória (só o tamanho da instância): esses indicadores só aparecem quando há o dado
+    const grpL = VM_GROUP[d.provider] || 'Grupos'; const nGrp = M.groups.filter(([g]) => g !== '—').length;
+    const ks = [];
+    if (M.cpu) ks.push(kpi('stack', C.blue, nf(M.cpu, M.cpu % 1 ? 1 : 0), cpuL, 'alocadas'));
+    if (M.ram) ks.push(kpi('db', C.sky, sizeTxt(M.ram), 'Memória', 'alocada'));
+    if (nGrp) ks.push(kpi('device', C.p, nGrp, grpL, 'com VMs'));
+    ks.push(kpi('crit', M.sup.semSuporte.length ? C.red : C.green, M.sup.semSuporte.length, 'SO sem suporte', M.sup.atencao.length ? M.sup.atencao.length + ' com fim em até 12 meses' : 'do fabricante'));
+    if (show.kpis) out += `<div class="ipn-kpis" style="grid-template-columns:repeat(${ks.length},1fr)">${ks.join('')}</div>`;
     const cards = [];
-    if (show.grupos && M.groups.length && !(M.groups.length === 1 && M.groups[0][0] === '—')) cards.push(`<div class="ipn-card"><div class="ipn-h">VMs por ${d.provider === 'oci' ? 'compartimento' : 'grupo'}</div><div class="ipn-hs">Quantidade e participação no total</div>${bars(M.groups.slice(0, 10).map(([g, x]) => ({ label: g, value: x, pct: (x / n) * 100 })), M.groups[0][1])}</div>`);
+    if (show.grupos && M.groups.length && !(M.groups.length === 1 && M.groups[0][0] === '—')) cards.push(`<div class="ipn-card"><div class="ipn-h">VMs por ${vmGroupWord(d.provider)}</div><div class="ipn-hs">Quantidade e participação no total</div>${bars(M.groups.slice(0, 10).map(([g, x]) => ({ label: g, value: x, pct: (x / n) * 100 })), M.groups[0][1])}</div>`);
     if (show.so && n) {
       const parts = M.os.map(([k, x]) => ({ label: k, value: x, color: OSC[k] || OSC.Outros }));
       cards.push(`<div class="ipn-card"><div class="ipn-h">Sistemas operacionais</div><div class="ipn-hs">${esc(M.os[0][0])} é a maioria do parque</div><div class="ipn-donut">${donut(parts, String(n), 'VMs', 140)}<div class="ipn-vleg">${parts.map((p) => `<div style="border-color:${p.color}"><b>${esc(p.label)}</b><span>${p.value} VM${p.value !== 1 ? 's' : ''}</span><em style="color:${p.color}">${pctTxt(Math.round((p.value / n) * 1000) / 10)}</em></div>`).join('')}</div></div>${M.topOs.length ? `<div class="ipn-chipsrow">${M.topOs.map(([k, x]) => `<span>${esc(k)} <b>${x}</b></span>`).join('')}</div>` : ''}</div>`);
@@ -240,9 +249,9 @@
   }
   function vmWord(d) {
     const M = vmModel(d);
-    return wKpis([[d.provider === 'oci' ? 'OCPUs' : 'vCPUs', nf(M.cpu, M.cpu % 1 ? 1 : 0)], ['Memória', M.ram ? sizeTxt(M.ram) : '—'], ['SO sem suporte', M.sup.semSuporte.length]])
+    return wKpis([...(M.cpu ? [[d.provider === 'oci' ? 'OCPUs' : 'vCPUs', nf(M.cpu, M.cpu % 1 ? 1 : 0)]] : []), ...(M.ram ? [['Memória', sizeTxt(M.ram)]] : []), ['SO sem suporte', M.sup.semSuporte.length]])
       + `<p style="font-family:Arial;font-size:9pt;margin:4pt 0">${M.v.length} VM(s): ${M.on} ligada(s) e ${M.off} desligada(s).</p>`
-      + wTable([d.provider === 'oci' ? 'Compartimento' : 'Grupo', 'VMs'], M.groups.map(([g, x]) => [g, String(x)]))
+      + wTable([vmGroupWord(d.provider).replace(/^./, (c) => c.toUpperCase()), 'VMs'], M.groups.map(([g, x]) => [g, String(x)]))
       + wTable(['Sistema operacional', 'VMs'], M.os.map(([g, x]) => [g, String(x)]));
   }
 
@@ -271,8 +280,8 @@
     storageHealth: (summary, key) => ({ title: '', period: periodOf(key), devices: (summary.devices || []).map((x) => ({ name: x.name, local: x.local, vendor: x.vendor, model: x.model, capacity: x.capacity, used: x.used, pct: x.pct, issues: x.issues || [], firmwareUpdate: !!x.firmwareUpdate })), fetchedAt: summary.fetchedAt || '', firmwareNote: '', show: {} }),
     /** linhas da planilha de storage de uma cloud → dados do bloco object-storage (null sem buckets) */
     objectStorage(rows, provider, key) {
-      const buckets = rows.filter((r) => /object|bucket|s3|blob/i.test(pick(r, ['Volume Type', 'Type', 'Tipo', 'Kind', 'Storage Class'])))
-        .map((r) => ({ name: pick(r, ['Display Name', 'Name', 'Bucket Name', 'Nome']), group: pick(r, ['compartment_path', 'Compartment', 'Resource Group', 'Account ID', 'Projeto', 'Project', 'Grupo']) || '—', gb: toGB(pick(r, ['Size in GBs', 'Size', 'Bucket Size', 'Capacidade', 'Capacity'])), region: pick(r, ['Region', 'Região', 'Location', 'region_name']) }));
+      const buckets = rows.filter((r) => /object|bucket|s3|blob|^storage/i.test(pick(r, ['Volume Type', 'Type', 'Tipo', 'Kind', 'Storage Class'])))
+        .map((r) => ({ name: pick(r, ['Display Name', 'Name', 'Bucket Name', 'Nome']), group: pick(r, ['compartment_path', 'Compartment', 'Resource Group', 'Account ID', 'Projeto', 'Project', 'Grupo']) || pick(r, ['Region', 'Região', 'Location', 'Zone']) || '—' /* AWS: sem conta na linha, agrupa pela região */, gb: toGB(pick(r, ['Size in GBs', 'Size', 'Size (GiB)', 'Bucket Size', 'Capacidade', 'Capacity'])), region: pick(r, ['Region', 'Região', 'Location', 'Zone', 'region_name']) }));
       if (!buckets.length) return null;
       const P = BT.data.providers[provider];
       return { title: '', period: periodOf(key), provider, providerLabel: P ? P.label : '', buckets, fetchedAt: today(), show: {} };

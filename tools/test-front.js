@@ -76,6 +76,15 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   assert.ok(/OCPUs<\/div><div class="ipn-v">7,5</.test(vh) && /VMs por compartimento/.test(vh) && /db-&lt;1&gt;/.test(vh) && !vh.includes('db-<1>'), 'cpu/compartimento/escape');
   assert.ok(/>1<\/b> sem suporte/.test(vh)); ok('painéis: Servidores / VMs (indicadores sem VMs/ligadas/desligadas, que ficam no resumo; OCPUs somadas de "specs", compartimentos, SO sem suporte, texto escapado)');
   assert.strictEqual(I.vms([], 'oci', '2026-11'), null); ok('painéis: sem VMs, o painel de servidores não é criado');
+  // outras clouds: colunas da API de cada uma (AWS S3, Azure storage accounts, GCP buckets) e VMs sem CPU/memória na API
+  const aws = I.objectStorage([{ Name: 's3a', 'Volume Type': 'S3 Bucket', 'Size (GiB)': '12 GB', Region: 'us-east-1' }, { Name: 'vol', 'Volume Type': 'EBS gp3', 'Size (GiB)': '100 GiB', Region: 'us-east-1a' }], 'aws', {});
+  assert.deepStrictEqual([aws.buckets.length, aws.buckets[0].gb, aws.buckets[0].group], [1, 12, 'us-east-1']); ok('painéis AWS: buckets S3 com tamanho "Size (GiB)", agrupados pela região (EBS fica de fora)');
+  const az = I.objectStorage([{ Name: 'stprd', Kind: 'StorageV2 · Standard_LRS', Capacity: '2 TB', Location: 'brazilsouth', 'Resource Group': 'rg-prd' }, { Name: 'disk1', Kind: 'Disco Premium_LRS', Capacity: '128 GiB', Location: 'brazilsouth', 'Resource Group': 'rg-prd' }], 'azure', {});
+  assert.deepStrictEqual([az.buckets.length, az.buckets[0].gb, az.buckets[0].group], [1, 2000, 'rg-prd']); ok('painéis Azure: storage accounts entram (discos não), por resource group');
+  const gc = I.objectStorage([{ Name: 'bk', Type: 'Bucket · STANDARD', Size: '5 GB', Zone: 'US', Project: 'p1' }], 'gcp', {});
+  assert.deepStrictEqual([gc.buckets[0].region, gc.buckets[0].group], ['US', 'p1']); ok('painéis GCP: buckets com região (Zone) e projeto');
+  const azv = defs['vm-panel'].render({ data: I.vms([{ hostname: 'vm1', os: 'Windows Server 2022', status: 'Ativo', group: 'rg-prd', specs: 'Standard_D2s_v5' }], 'azure', '2026-11') }, {});
+  assert.ok(!/vCPUs<\/div>/.test(azv) && !/Memória<\/div>/.test(azv) && /Resource groups<\/div><div class="ipn-v">1</.test(azv) && /VMs por resource group/.test(azv)); ok('painel de VMs Azure: sem CPU/memória na API, esses indicadores não aparecem; agrupa por resource group');
   // servidores: "Inativo"/"inactive" não podem virar "Ativo" (contêm "ativo"/"active")
   BT.importer = { mappers: {} };
   vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'import', 'mappers', 'common.js'), 'utf8'), { window: { BT } });
