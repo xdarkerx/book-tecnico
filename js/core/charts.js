@@ -35,9 +35,19 @@
   function column(o) {
     const { labels, series, width: W, height: H } = o;
     const multi = series.length > 1;
-    const top = multi && o.legend ? 30 : 16, left = 40, right = 12;
+    const top = multi && o.legend ? 30 : 16, right = 12;
     const rotate = labels.length > 6 || labels.some((l) => String(l).length > 10);
-    const bottom = rotate ? 70 : 30;
+    // rótulos inclinados (-35°) crescem para a esquerda e para baixo: reserva espaço para o
+    // primeiro rótulo não sair do SVG (antes "Backups de volume" aparecia cortado no export)
+    const textW = (l) => trunc(l, 22).length * 5.6; // ~largura em px da fonte 9
+    const C35 = Math.cos((35 * Math.PI) / 180), S35 = Math.sin((35 * Math.PI) / 180);
+    let left = 40;
+    if (rotate && labels.length) {
+      const gw0 = (W - left - right) / labels.length;
+      labels.forEach((l, i) => { left = Math.max(left, Math.ceil(textW(l) * C35 - gw0 * (i + 0.5) + 6)); });
+      left = Math.min(left, Math.round(W * 0.3));
+    }
+    const bottom = rotate ? Math.min(Math.round(H * 0.45), Math.max(40, Math.ceil(Math.max(...labels.map(textW)) * S35 + 22))) : 30;
     const ch = H - top - bottom, cw = W - left - right;
     const max = niceMax(Math.max(0, ...series.flatMap((s) => s.values.map(num))));
     const gw = cw / Math.max(1, labels.length);
@@ -66,7 +76,7 @@
 
   function line(o) {
     const { labels, series, width: W, height: H } = o;
-    const top = series.length > 1 && o.legend ? 30 : 16, left = 40, right = 16, bottom = 30;
+    const top = series.length > 1 && o.legend ? 30 : 16, left = 40, right = 30, bottom = 30; // right: o último rótulo é centralizado no ponto
     const ch = H - top - bottom, cw = W - left - right;
     const max = niceMax(Math.max(0, ...series.flatMap((s) => s.values.map(num))));
     const step = labels.length > 1 ? cw / (labels.length - 1) : 0;

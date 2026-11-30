@@ -44,7 +44,7 @@
       const save = () => { ctx.save(); updateInfo(); };
       const updateInfo = () => {
         const r = selRect();
-        info.textContent = `${d.rows.length} linha(s) · ${d.columns.length} coluna(s)` + (r ? ` · selecionado: ${r.v1 - r.v0 + 1} × ${r.c1 - r.c0 + 1}` : '');
+        info.textContent = `${d.rows.length} linha(s) · ${d.columns.length} coluna(s)` + (r && multi() ? ` · selecionado: ${r.v1 - r.v0 + 1} × ${r.c1 - r.c0 + 1}` : '');
       };
 
       // ── Seleção (clicar e arrastar, igual ao Excel) ──
@@ -52,6 +52,7 @@
       let vis = [];
       let sel = null;   // { a:{v,c}, b:{v,c}, rows } — rows: seleção começou pelo nº da linha
       let dragSel = null;
+      let rowClick = null; // clique (sem arrastar) no nº de uma linha já selecionada: seleciona só ela
       wrap.tabIndex = -1;
       function selRect() {
         if (!sel) return null;
@@ -89,7 +90,7 @@
         const p = posOf(e.target); if (!p || p.c === null) { return; }
         if (p.c === -1) { // nº da linha: seleciona linhas inteiras (arrastar uma linha já selecionada move as linhas)
           const r = selRect();
-          if (r && r.rows && p.v >= r.v0 && p.v <= r.v1 && !e.shiftKey) return; // deixa o arrastar nativo mover
+          if (r && r.rows && p.v >= r.v0 && p.v <= r.v1 && !e.shiftKey) { rowClick = p; return; } // deixa o arrastar nativo mover
           e.preventDefault();
           const a = e.shiftKey && sel ? sel.a : p;
           setSel({ a: { v: a.v, c: 0 }, b: { v: p.v, c: 0 }, rows: true });
@@ -106,6 +107,10 @@
         if (p.c === -1) return;
         if (!dragSel.started && (p.v !== dragSel.a.v || p.c !== dragSel.a.c)) { dragSel.started = true; startBlockSel(); }
         if (dragSel.started) { const ws = window.getSelection(); if (ws) ws.removeAllRanges(); setSel({ a: dragSel.a, b: p, rows: false }); }
+      });
+      wrap.addEventListener('click', (e) => {
+        if (!rowClick) return; const p = posOf(e.target); const v = rowClick.v; rowClick = null;
+        if (p && p.c === -1 && p.v === v) { focusWrap(); setSel({ a: { v, c: 0 }, b: { v, c: 0 }, rows: true }); }
       });
       const endDrag = () => { if (!dragSel) return; dragSel = null; wrap.classList.remove('selecting'); if (!wrap.isConnected) document.removeEventListener('mouseup', endDrag); };
       document.addEventListener('mouseup', endDrag);
@@ -268,6 +273,7 @@
           const handle = h('td', { class: 'rowh', title: 'Clique e arraste para selecionar linhas · arraste linhas já selecionadas para movê-las' }, String(ri + 1));
           handle.addEventListener('dragstart', (e) => {
             const idx = selRect() && selRect().rows ? selRows() : [ri];
+            rowClick = null;
             BT.ui.dnd.start(e, { kind: 'row', block: block.id, index: ri, indexes: idx }, tr);
             wrap.querySelectorAll('tr.rsel').forEach((x) => x.classList.add('dragging')); tr.classList.add('dragging');
           });
@@ -323,7 +329,7 @@
       }
 
       // ── Barra de ações ────────────────────────────────
-      const search = h('input', { class: 'inp inp-xs tb-search', placeholder: '🔍 Filtrar linhas', oninput: U.debounce((e) => { filter = e.target.value; draw(); }, 200) });
+      const search = h('input', { class: 'inp inp-xs tb-search', placeholder: '🔍 Filtrar linhas', oninput: U.debounce((e) => { filter = e.target.value; sel = null; draw(); }, 200) });
       const compact = h('input', { type: 'checkbox', checked: !!d.compact, onchange: (e) => { d.compact = e.target.checked; if (d.compact) delete d.compactOff; else d.compactOff = true; save(); } });
       const more = (e) => BT.ui.contextMenu(e.clientX, e.clientY, [
         { label: '📋 Colar do Excel / Google Sheets', onClick: () => pasteDialog(d, () => { save(); draw(); }) },

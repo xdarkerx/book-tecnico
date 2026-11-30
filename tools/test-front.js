@@ -75,6 +75,19 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   assert.ok(/OCPUs<\/div><div class="ipn-v">7,5</.test(vh) && /VMs por compartimento/.test(vh) && /db-&lt;1&gt;/.test(vh) && !vh.includes('db-<1>'), 'cpu/compartimento/escape');
   assert.ok(/>1<\/b> sem suporte/.test(vh)); ok('painéis: Servidores / VMs (ligadas, OCPUs somadas de "specs", compartimentos, SO sem suporte, texto escapado)');
   assert.strictEqual(I.vms([], 'oci', '2026-11'), null); ok('painéis: sem VMs, o painel de servidores não é criado');
+  // servidores: "Inativo"/"inactive" não podem virar "Ativo" (contêm "ativo"/"active")
+  BT.importer = { mappers: {} };
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'import', 'mappers', 'common.js'), 'utf8'), { window: { BT } });
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'import', 'mappers', 'servers.js'), 'utf8'), { window: { BT } });
+  const st = BT.importer.mappers.servers.map({ fields: ['Hostname', 'Status'], rows: ['Inativo', 'INACTIVE', 'RUNNING', 'STOPPING', 'poweredOff', 'Ativo'].map((s, i) => ({ Hostname: 'h' + i, Status: s })) }, 'oci').map((x) => x.status);
+  assert.deepStrictEqual(st, ['Inativo', 'Inativo', 'Ativo', 'Desligado', 'Desligado', 'Ativo']); ok('servidores: status Inativo/INACTIVE/STOPPING não viram "Ativo"');
+  // gráfico de colunas: rótulos inclinados não saem pela esquerda (ex.: "Backups de volume" cortado no export)
+  for (const W of [640, 360]) {
+    const sv = BT.charts.svg({ kind: 'column', labels: ['Backups de volume', 'NSGs', 'Block Volumes', 'Instâncias', 'Boot Volumes', 'Security Lists', 'Autonomous DB', 'IPs Públicos'], series: [{ name: 'a', values: [3, 1, 2, 4, 4, 2, 1, 3] }, { name: 'b', values: [4, 1, 2, 4, 4, 2, 1, 3] }], width: W, height: 260 });
+    const m = sv.match(/translate\(([\d.]+),[\d.]+\) rotate\(-35\)[^>]*>([^<]+)</);
+    assert.ok(m && Number(m[1]) - m[2].length * 5.2 * Math.cos((35 * Math.PI) / 180) >= 0, 'rótulo cortado em ' + W + 'px: ' + (m && m[1]));
+  }
+  ok('gráfico de colunas: rótulo inclinado mais longo cabe à esquerda (640px e 360px)');
   // planilha: compacta é o padrão; só desliga se a pessoa desligar
   const tdef = defs.table;
   assert.ok(tdef.normalize({ columns: ['a'], rows: [['1']], compact: false }).compact === true && tdef.create().compact === true);
