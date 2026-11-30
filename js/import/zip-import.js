@@ -277,6 +277,8 @@
         const cloudP = it.provider && !it.global && it.provider !== 'generic' && !BT.data.providers[it.provider]?.tool;
         let g = cloudP ? accountGroups(T, it)[0] || null : null;
         if (!g && it.groupHint) g = T.groups.find((x) => norm(x.title).includes(norm(it.groupHint)));
+        // menu próprio quando o book não tem (ex.: "Storage Físico" para os storages via SNMP)
+        if (!g && it.groupNew) { g = BT.store.makeGroup(Object.assign({ separator: true }, it.groupNew)); T.groups.push(g); }
         if (!g && cloudP) { const p = BT.data.providers[it.provider]; g = BT.store.makeGroup({ title: (it.provider === 'vmware' ? 'VMware / On-Prem' : it.provider === 'ovm' ? 'On-Premises (Oracle VM)' : p.label) + (it.account ? ' · ' + it.account : ''), icon: p.icon, provider: it.provider, account: it.account || '', separator: true });
           // fica logo depois do último menu da mesma cloud (ex.: AWS · HML depois de AWS · PRD)
           const last = T.groups.map((x) => x.provider).lastIndexOf(it.provider);
@@ -325,7 +327,7 @@
             const list = it.items.filter((_, i) => it.selected.has(i));
             const rows = list.map((x) => cols.map((c) => String(x[c.key] ?? '')));
             const columns = cols.map((c) => ({ name: c.name, badge: !!c.badge }));
-            const note = opts.note ? (it.api ? `Fonte: ${BT.data.providers[it.provider].tool ? '' : 'API '}${BT.data.providers[it.provider].label}${it.account ? ' · ' + it.account : ''}${it.periodLabel ? ' · ' + it.periodLabel : ''} · sincronizado em ${today}` : `Fonte: ${it.path} · ${BT.data.providers[it.provider || 'generic'].label} · importado em ${today}`) : '';
+            const note = opts.note ? (it.api ? `Fonte: ${it.sourceLabel || (BT.data.providers[it.provider].tool ? '' : 'API ') + BT.data.providers[it.provider].label}${it.account ? ' · ' + it.account : ''}${it.periodLabel ? ' · ' + it.periodLabel : ''} · sincronizado em ${today}` : `Fonte: ${it.path} · ${BT.data.providers[it.provider || 'generic'].label} · importado em ${today}`) : '';
             let table = null;
             if (it.mapper === 'baseline') {
               const amb = cols.findIndex((c) => c.key === 'ambiente');

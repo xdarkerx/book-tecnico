@@ -24,6 +24,49 @@ load('topology.js');
 BT.editor = {}; BT.data = BT.data || {};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 'transfer.js'), 'utf8'), { window: Object.assign({ BT }, { crypto: globalThis.crypto }), crypto: globalThis.crypto, btoa, atob, TextEncoder, TextDecoder, Uint8Array });
 
+// ── Painéis de storage e backup (js/blocks/infra-panel.js) ──
+{
+  load('providers.js', 'data'); load('badges.js', 'data'); load('table.js'); load('infra-panel.js');
+  const I = B.infra;
+  assert.deepStrictEqual([I.toGB('24,16 TB'), I.toGB('797,8 GB'), I.toGB('1.234,5 GB'), I.toGB('512 MB'), I.toGB('120 GB'), I.toGB('')], [24160, 797.8, 1234.5, 0.512, 120, 0]); ok('painéis: tamanhos "24,16 TB" / "1.234,5 GB" / "512 MB" em GB');
+  // Object Storage: só os buckets entram (volumes não), agrupados por compartimento
+  const os = I.objectStorage([
+    { 'Display Name': 'b1', 'Volume Type': 'Object Storage', 'Size in GBs': '20 TB', Region: 'sa-saopaulo-1', compartment_path: 'PRD' },
+    { 'Display Name': 'b2', 'Volume Type': 'Object Storage', 'Size in GBs': '', Region: 'sa-saopaulo-1', compartment_path: 'PRD' },
+    { 'Display Name': 'b3', 'Volume Type': 'Object Storage', 'Size in GBs': '500 GB', Region: 'sa-vinhedo-1', compartment_path: 'HML' },
+    { 'Display Name': 'vol', 'Volume Type': 'Block Volume', 'Size in GBs': '100 GB', Region: 'sa-saopaulo-1', compartment_path: 'PRD' }], 'oci', { mes: '10', ano: '2026' });
+  assert.deepStrictEqual([os.buckets.length, os.period, os.providerLabel], [3, 'Outubro 2026', 'OCI']);
+  const osHtml = defs['object-storage'].render({ data: os }, { target: 'preview' });
+  assert.ok(/Object Storage — Distribuição por Compartimento/.test(osHtml) && /20,50 TB/.test(osHtml) && /São Paulo \+ Vinhedo/.test(osHtml) && /PRD concentra 97,6% do volume armazenado/.test(osHtml), 'object storage');
+  assert.ok(/<b>2<\/b><span>Buckets com consumo/.test(osHtml) && /<b>1<\/b><span>Buckets sem consumo/.test(osHtml)); ok('painéis: Object Storage por compartimento (buckets, volume, regiões, rosca e destaque do maior)');
+  assert.strictEqual(I.objectStorage([{ 'Display Name': 'v', 'Volume Type': 'Block Volume' }], 'oci', {}), null); ok('painéis: sem buckets não cria o painel de Object Storage');
+  // Backup: políticas por compartimento com agendamentos incrementais e full
+  const bk = I.backup([
+    { Item: 'pol-a', 'Situação': 'Política ativa', 'Frequência': 'Diário 22h (incremental); Mensal 01h (completo)', 'Região': 'sa-saopaulo-1', Compartimento: 'PRD' },
+    { Item: 'pol-b', 'Situação': 'Política ativa', 'Frequência': 'Diário 23h (incremental)', 'Região': 'sa-saopaulo-1', Compartimento: 'PRD' },
+    { Item: 'pol-c', 'Situação': 'Política ativa', 'Frequência': 'Semanal 02h (incremental)', 'Região': 'sa-saopaulo-1', Compartimento: 'HML' }], 'oci', { mes: '10', ano: '2026' });
+  const bkHtml = defs['backup-panel'].render({ data: bk }, { target: 'preview' });
+  assert.ok(/BACKUP — OCI/.test(bkHtml) && /OUTUBRO\/2026/.test(bkHtml) && /<b>3 políticas personalizadas<\/b> em <b>2 compartimentos<\/b>, com <b>4 agendamentos<\/b>: <b>3 incrementais<\/b> e <b>1 Full<\/b>/.test(bkHtml) && /Gold, Silver e Bronze/.test(bkHtml), 'backup');
+  ok('painéis: Backup por compartimento (políticas, incrementais, full e resumo)');
+  const bkJobs = I.backup([{ Item: 'j1', 'Situação': 'OK', Compartimento: 'PRD' }, { Item: 'j2', 'Situação': 'Falha', Compartimento: 'PRD' }], 'aws', {});
+  assert.ok(/<b>2 backups<\/b> no período em <b>1 conta<\/b>: <b>1<\/b> concluído e <b>1<\/b> com falha/.test(defs['backup-panel'].render({ data: bkJobs }, {}))); ok('painéis: sem políticas, o painel de backup mostra os backups do período (concluídos e falhas)');
+  // Storage On-Premises: classificação, localidades, capacidade crítica e pontos críticos
+  const sh = I.storageHealth({ fetchedAt: '01/11/2026', devices: [
+    { name: 'NAS-1', local: 'CENTRO', pct: 50, issues: [] },
+    { name: 'NAS-2', local: 'CENTRO', pct: 85, issues: [] },
+    { name: 'SAN-1', local: 'NORTE', pct: 40, issues: [{ sev: 'warn', text: 'bateria com alerta' }] },
+    { name: 'SAN-<2>', local: 'NORTE', pct: 92, issues: [{ sev: 'crit', text: 'disco 13 com defeito' }], firmwareUpdate: true }] }, { mes: '10', ano: '2026' });
+  const shHtml = defs['storage-health'].render({ data: sh }, { target: 'preview' });
+  assert.ok(/Storage On-Premises — Saúde Operacional e Pontos de Atenção/.test(shHtml) && /Outubro 2026/.test(shHtml));
+  assert.ok(/Equipamentos<\/div><div class="ipn-v">4</.test(shHtml) && /Sem alerta<\/div><div class="ipn-v">1</.test(shHtml) && /Com ponto de atenção<\/div><div class="ipn-v">3</.test(shHtml) && /Críticos<\/div><div class="ipn-v">1</.test(shHtml), 'kpis');
+  assert.ok(/1 OK – 1 capacidade/.test(shHtml) && /1 hardware – 1 crítico/.test(shHtml), 'localidades');
+  assert.ok(/SAN-&lt;2&gt; \(NORTE\)<\/b> — 92% de utilização e disco 13 com defeito\./.test(shHtml) && !shHtml.includes('SAN-<2>'), 'pontos críticos escapados');
+  assert.ok(/1 storage\(s\) com atualização de firmware disponível/.test(shHtml)); ok('painéis: Storage On-Premises (indicadores, condição por localidade, pontos críticos, firmware) com texto escapado');
+  const w = defs['storage-health'].word({ data: sh }, { target: 'word' });
+  assert.ok(/<table/.test(w) && /Capacidade crítica/i.test(w) && !/ipn-grid/.test(w)); ok('painéis: versão Word em tabelas');
+  assert.strictEqual(defs['storage-health'].isEmpty({ data: defs['storage-health'].create() }), true); ok('painéis: bloco novo fica vazio até a sincronização');
+}
+
 // pontuação: aceita %, vírgula e coluna Máximo
 const items = B.scoreItemsFromSheet({ fields: ['Conta', 'Pontuação', 'Máximo', 'Fonte'], rows: [{ Conta: 'Produção', 'Pontuação': '28', 'Máximo': '45', Fonte: 'Defender' }, { Conta: 'HML', 'Pontuação': '72,5%', 'Máximo': '', Fonte: 'X' }, { Conta: 'Vazio', 'Pontuação': '', Fonte: 'X' }] }, 'Azure');
 assert.deepStrictEqual(items.map((i) => [i.label, i.value]), [['Azure · Produção', '62.2'], ['Azure · HML', '72.5']]); ok('score: converte "28 de 45" em 62,2%, aceita "72,5%" e ignora linha sem pontuação');

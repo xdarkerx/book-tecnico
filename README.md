@@ -354,6 +354,32 @@ como vDS, vSwitch, DRG e Transit Gateway desenhados como equipamentos, e as rede
 **Compacto** (cartões com etiquetas) e **Detalhado** (subnets e linhas até cada rede). No editor dá para trocar o
 estilo, esconder redes e ligar/desligar subnets e gateways; a escolha feita no editor continua na próxima sincronização.
 
+#### Painéis de Storage e Backup
+A sincronização também monta painéis no visual dos books de referência, acima das planilhas:
+
+| Painel | De onde vem | Onde fica |
+|---|---|---|
+| **Object Storage — distribuição por compartimento** | **💾 Storage** da cloud (buckets): quantidade de buckets, volume total, compartimentos, regiões, buckets por compartimento, rosca do volume e buckets com/sem consumo | Storage da cloud |
+| **Backup — visão consolidada** | **🗄️ Backup** da cloud: políticas por compartimento, agendamentos incrementais e Full (ou, sem políticas, os backups do mês com concluídos e falhas) | Backup da cloud |
+| **Storage On-Premises — saúde operacional e pontos de atenção** | Conexão **🗄️ Storage (SNMP)**: equipamentos, localidades, saúde do parque, origem dos pontos de atenção, capacidade crítica (uso ≥ 80%), pontos críticos e aviso de firmware | Storage Físico › SAN / NAS / On-Premises |
+
+#### Storages físicos via SNMP (Dell, Seagate, Synology, QNAP, TrueNAS)
+Em **🔑 Conexões › 🗄️ Storage (SNMP)**, cadastre um storage por linha: `endereço ; nome ; localidade ; fabricante ; comunidade`
+(só o endereço é obrigatório; nome e localidade vêm do SNMP quando ficam em branco). Habilite o **SNMP v2c** (somente
+leitura) em cada equipamento e libere a porta **UDP 161** a partir do servidor do Book Técnico. O fabricante é detectado sozinho:
+
+| Fabricante | O que é lido |
+|---|---|
+| **Synology** | modelo, DSM e atualização disponível, status do sistema, fontes e ventiladores, discos com falha, RAID degradado/com falha e capacidade dos volumes |
+| **QNAP** | modelo, volumes (tamanho, livre e status) e discos (status e SMART) |
+| **TrueNAS** | saúde dos pools (online, degradado, com falha) e capacidade (pela MIB do TrueNAS ou por `/mnt/<pool>`) |
+| **Dell** | PowerVault ME4/ME5 (status, sensores como bateria e fontes, firmware), EqualLogic (saúde, capacidade e discos) e Compellent (status global) |
+| **Seagate** | Exos / AssuredSAN (status, sensores e firmware) |
+
+O que o modelo não expõe por SNMP fica em branco; a capacidade usa a HOST-RESOURCES-MIB quando a MIB do fabricante
+não informa. Classificação: **crítico** (falha de disco/RAID/fonte ou uso ≥ 90%), **hardware** (alertas), **capacidade**
+(uso ≥ 80%) ou **OK**. Um storage que não responder vira aviso, e os outros entram no book normalmente.
+
 #### Vulnerabilidades (CVEs): clouds, Wazuh e Microsoft Defender
 A seção **Operações › Vulnerabilidades** recebe uma linha por **CVE**, com severidade, CVSS, servidores afetados,
 ação sugerida e a fonte, mais indicadores e um gráfico por severidade. As fontes podem ser usadas juntas:

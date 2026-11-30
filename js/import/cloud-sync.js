@@ -12,7 +12,7 @@
   const h = BT.h;
   const P = () => BT.data.providers;
   const KINDS = [['servers', '🖥️ Servidores', 'servidores'], ['storage', '💾 Storage', 'storage'], ['network', '🌐 Redes', 'networking'], ['backup', '🗄️ Backup (só do mês)', 'backup'], ['baseline', '📦 Baseline', 'baseline'], ['tenant', '🏷️ Geral (tenant)', 'geral'], ['score', '🛡️ Security Score', 'score'], ['vulns', '🐞 Vulnerabilidades (CVEs)', 'vulnerabilidades']];
-  const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'zabbix', 'glpi', 'wazuh', 'defender'];
+  const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'snmp', 'zabbix', 'glpi', 'wazuh', 'defender'];
 
   const FORMS = {
     oci: {
@@ -41,6 +41,11 @@
       help: 'Oracle VM 3.x (OVM Manager): preenche o menu <b>On-Premises</b> do book — <b>Servidores</b> (VMs com SO, estado, CPU, memória, server pool e servidor OVS), <b>Storage</b> (repositórios), <b>Networking</b>, <b>Baseline</b> e <b>Geral</b> (versão, server pools e servidores). Use um usuário do OVM Manager (a API fica na porta 7002). O IP das VMs só aparece quando o guest reporta ao OVM.',
       fields: [['url', 'URL do OVM Manager', 'https://ovmm.empresa.local:7002'], ['user', 'Usuário', 'admin'], ['password', 'Senha', '', 'secret'],
         ['pools', 'Server pools (separados por vírgula; vazio = todos)', 'Pool-PRD, Pool-HML'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    snmp: {
+      help: 'Preenche o <b>Storage</b> do menu <b>On-Premises</b> com o painel <b>Saúde operacional e pontos de atenção</b> (localidades, saúde do parque, capacidade crítica e pontos críticos) e a planilha dos storages físicos. Fabricantes: <b>Dell</b> (PowerVault ME, EqualLogic, Compellent), <b>Seagate</b> (Exos/AssuredSAN), <b>Synology</b>, <b>QNAP</b> e <b>TrueNAS</b> — detectados sozinhos; o que o modelo não expõe por SNMP fica em branco. Habilite o <b>SNMP v2c</b> (somente leitura) em cada storage e libere a porta <b>UDP 161</b> a partir deste servidor.',
+      fields: [['devices', 'Storages — um por linha: endereço ; nome ; localidade ; fabricante (opcional) ; comunidade (opcional)', '10.0.0.20 ; NAS-01 ; Matriz ; synology\n10.0.0.30 ; SAN-01 ; Filial ; dell', 'area'],
+        ['community', 'Comunidade SNMP (padrão de todos)', 'public', 'secret'], ['version', 'Versão (2c ou 1)', '2c'], ['port', 'Porta UDP', '161'], ['timeout', 'Tempo de espera (ms)', '2500']]
     },
     zabbix: {
       help: 'Preenche <b>Capacidade</b> (relatório com resumo executivo, top hosts CPU/memória/disco e gráficos), <b>Monitoramento</b> (hosts) e <b>Servidores — Recomendações</b> (onde aumentar RAM, CPU ou disco). Use um <b>API token</b> (Usuários › Tokens de API) com acesso de leitura aos host groups.',
@@ -119,7 +124,7 @@
     const drawTabs = () => {
       tabs.innerHTML = '';
       ORDER.forEach((p, i) => {
-        if (i === 6 || i === 8) tabs.appendChild(h('span', { class: 'cx-sep' }));
+        if (['snmp', 'zabbix', 'wazuh'].includes(p)) tabs.appendChild(h('span', { class: 'cx-sep' }));
         tabs.appendChild(h('button', { class: p === cur ? 'on' : '', onclick: () => { cur = p; curKey = p; drawTabs(); drawForm(); } }, [P()[p].icon + ' ' + P()[p].label + (accountsOf(data.providers, p).length > 1 ? ` (${accountsOf(data.providers, p).length})` : ''), h('span', { class: 'dot' + (accountsOf(data.providers, p).some((k) => isOn(data.providers[k])) ? ' ok' : '') })]));
       });
     };
@@ -270,6 +275,14 @@
       }));
       items.push(dataItem(res.sheets.tickets, 'Incidentes', 'Incidentes', 'Chamados do período'));
     }
+    if (p === 'snmp' && res.summary && (res.summary.devices || []).length) {
+      // storages físicos: menu Storage Físico › SAN / NAS / On-Premises (cria o menu se o book não tiver)
+      const onprem = { groupHint: 'storage fisico', groupNew: { title: 'Storage Físico', icon: '🗄️' }, sourceLabel: 'SNMP dos storages' };
+      const n = res.summary.devices.length;
+      items.push(Object.assign({}, base, onprem, { id: BT.uid('zi'), kind: 'blocks', path: `Storage (SNMP) · Saúde operacional e pontos de atenção (${n} equipamento${n !== 1 ? 's' : ''})`, destTitle: 'SAN / NAS', newTitleHint: 'SAN / NAS / On-Premises', origin: 'snmp-storage', entry: { name: 'Storage' },
+        blocks: [{ type: 'storage-health', data: BT.blocks.infra.storageHealth(res.summary, opts.book) }] }));
+      items.push(Object.assign(dataItem(res.sheets.storage, 'SAN / NAS', 'SAN / NAS / On-Premises', `Storages físicos (${n})`), onprem, { tableTitle: 'Storage físico (SNMP)' }));
+    }
     if ((p === 'wazuh' || p === 'defender') && res.sheets && res.sheets.vulns) items.push(...vulnItems(res.sheets.vulns, { provider: p, label: P()[p].label, key: opts.key || p, severities: opts.severities }));
     return items;
   }
@@ -333,7 +346,7 @@
           }
           r.errors.forEach((e) => errors.push(`${label}${e.kind !== p ? '/' + e.kind : ''}: ${e.message}`));
           const vsev = (pf.vulns && pf.vulns.severities) || ['Crítica', 'Alta'];
-          if (P()[p].tool) r.results.forEach((res) => items.push(...toolItems(p, res, { key: k, severities: vsev }).map((it) => (account ? Object.assign(it, { path: it.path.replace(P()[p].label, label) }) : it))));
+          if (P()[p].tool) r.results.forEach((res) => items.push(...toolItems(p, res, { key: k, severities: vsev, book: key }).map((it) => (account ? Object.assign(it, { path: it.path.replace(P()[p].label, label) }) : it))));
           else {
             // score + recomendações + alertas da mesma conta viram UM bloco Cloud Security Score
             const scoreSheets = r.results.filter((sh) => /^score/.test(sh.kind));
@@ -372,11 +385,22 @@
               return;
             }
             if (sh.kind === 'backup') {
+              // painel "Backup — visão consolidada" (políticas ou backups do mês por compartimento) acima da planilha
+              const bk = BT.blocks.infra.backup(sh.rows, p, key);
+              if (bk) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: true, provider: p, account, primary, path: `${label} · Backup — painel por compartimento`, destTitle: 'Backup', newTitleHint: 'Backup', origin: 'backup-panel-' + k, entry: { name: 'Backup' },
+                blocks: [{ type: 'backup-panel', data: bk }], dest: '', newTitle: '', how: 'new', note: '' });
               // Backup do mês na seção Backup da própria cloud/conta
               items.push({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · ${sh.name}`, tokens: [p, 'backup'], entry: { name: 'Backup', path: '' },
                 destTitle: 'Backup', newTitleHint: 'Backup', forceMapper: 'raw',
                 parsed: { name: sh.name, sheets: [{ name: sh.name, fields: sh.fields, rows: sh.rows, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
               return;
+            }
+            if (sh.kind === 'storage') {
+              // painel "Object Storage — distribuição por compartimento" (só quando há buckets) acima da planilha
+              const os = BT.blocks.infra.objectStorage(sh.rows, p, key);
+              if (os) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: true, provider: p, account, primary, path: `${label} · Object Storage por compartimento (${os.buckets.length} bucket${os.buckets.length !== 1 ? 's' : ''})`,
+                destTitle: 'Storage', newTitleHint: 'Storage', origin: 'object-storage-' + k, entry: { name: 'Storage' }, ...(p === 'ovm' ? { provider: 'vmware' } : {}),
+                blocks: [{ type: 'object-storage', data: os }], dest: '', newTitle: '', how: 'new', note: '' });
             }
             const kind = KINDS.find((x) => x[0] === sh.kind) || [sh.kind, sh.name, sh.kind];
             // Oracle VM: vai para o menu On-Premises do book (que pode ser o do VMware), na seção de mesmo nome
