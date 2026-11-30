@@ -302,7 +302,10 @@
       const grp = (r) => pick(r, ['Compartimento', 'Compartment', 'compartment_path', 'Resource Group', 'Grupo', 'Projeto', 'Conta', 'Cofre']) || pick(r, ['Região']) || '—';
       const isPol = (r) => /^pol[ií]tica/i.test(pick(r, ['Situação']));
       const policies = rows.filter(isPol).map((r) => { const f = pick(r, ['Frequência']); const incr = (f.match(/incremental/gi) || []).length; const full = (f.match(/completo|full/gi) || []).length; return { name: pick(r, ['Item']), group: grp(r), incr, full, sched: incr + full || (f && f !== '—' ? f.split(';').length : 0) }; });
-      const jobs = rows.filter((r) => !isPol(r)).map((r) => { const s = pick(r, ['Situação']); return { name: pick(r, ['Item']), group: grp(r), ok: /^(ok|conclu|sucesso|completed)/i.test(s) ? true : /falha|fail|erro|error/i.test(s) ? false : null }; });
+      // linhas que não são backup de verdade (sem agendamento, desativado, snapshot, "nenhum") não contam
+      const noBackup = (r) => !pick(r, ['Item']) || /^(sem |nenhum|nenhuma|desativ|disabled|snapshot|n[aã]o h[aá]|—|-)/i.test(pick(r, ['Situação']).trim());
+      const jobs = rows.filter((r) => !isPol(r) && !noBackup(r)).map((r) => { const s = pick(r, ['Situação']); return { name: pick(r, ['Item']), group: grp(r), ok: /^(ok|conclu|sucesso|completed)/i.test(s) ? true : /falha|fail|erro|error/i.test(s) ? false : null }; });
+      if (!policies.length && !jobs.length) return null; // nada de backup no período: sem painel
       const P = BT.data.providers[provider];
       return { title: '', period: periodOf(key), provider, providerLabel: P ? P.label : '', policies, jobs: policies.length ? [] : jobs, regions: [...new Set(rows.map((r) => pick(r, ['Região', 'Region'])).filter(Boolean))], fetchedAt: today(), show: {} };
     }
@@ -504,7 +507,7 @@
     });
   }
   panel('storage-health', {
-    label: 'Storage On-Premises — saúde', icon: '🗄️', desc: 'Storages físicos (SNMP): localidades, saúde, capacidade crítica e pontos críticos', order: 62,
+    label: 'Storage On-Premises — indicadores', icon: '🗄️', desc: 'Storages físicos (SNMP): indicadores de capacidade, localidades, saúde do parque e pontos críticos', order: 62,
     empty: () => ({ origin: 'snmp-storage', period: '', devices: [], firmwareNote: '' }), isEmpty: (d) => !(d.devices || []).length,
     emptyText: 'Sem dados ainda. Cadastre os storages em 🔑 Conexões › Storage (SNMP) e use 🔄 Sincronizar.',
     show: [['kpis', 'Indicadores'], ['local', 'Condição por localidade'], ['saude', 'Saúde do parque'], ['origem', 'Origem dos pontos de atenção'], ['capacidade', 'Capacidade crítica'], ['pontos', 'Pontos críticos']],
