@@ -501,6 +501,26 @@ máquina, ou o caminho em `BOOK_CHROMIUM`.
   `./books-gerados`).
 - Para salvar num compartilhamento de rede, mapeie o compartilhamento nesta máquina e aponte `BOOK_EXPORT_DIR` para ele.
 
+### 📄 Sessão do book original (`sessao-<cliente>.json`)
+O `.json` salvo pelo book original (GERAR-BOOK, botão salvar sessão) pode ser usado direto:
+- **Arquivo › Abrir projeto (.json)** ou **Novo book › Criar a partir de ZIP ou sessão**: cria o book com cliente,
+  mês e ano do arquivo.
+- **📥 Importar › Importar ZIP ou sessão** (ou Importar arquivo): aplica no book aberto. Cliente, mês e ano do book não
+  mudam.
+
+O que entra: capa (responsável, time, ambientes, governança preenchida), textos de cada seção, Equipe, Ferramentas,
+Serviços Críticos, Melhorias, Próximos Passos, Recomendações de capacidade, storage físico, imagens com a legenda do
+original, inventário de servidores, storage, redes e baseline de cada cloud e o relatório do Zabbix (KPIs, resumo, top
+CPU/memória, discos em alerta e gráficos).
+
+A revisão mostra cada item antes de aplicar e um relatório com **o que falta preencher** (ex.: área técnica, logo,
+Tenant, tabela de backup, nota do Security Score quando o arquivo só tem a imagem), **o que não foi importado** (campos
+ou planilhas sem lugar no book, imagens inválidas) e **os ajustes feitos**. Detalhes:
+- Com inventários de vários meses, entra o do mês do book; os outros ficam desmarcados.
+- Textos de uma cloud que estava desmarcada no original entram desmarcados.
+- A nota do Cloud Security Score é lida do texto de Segurança quando ele a cita (ex.: "Security Score 93"). Confira.
+- URL e token do Zabbix que o arquivo traz **não** são importados: cadastre o Zabbix em 🔑 Conexões.
+
 ### ⇅ Transferir books (ex.: app no jump server → site)
 
 Para clientes cuja rede só é alcançada por um jump server: o app desktop roda lá, gera os books e um arquivo leva tudo para o site.
