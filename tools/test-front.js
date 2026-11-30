@@ -71,9 +71,10 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
     { hostname: 'db-<1>', os: 'Windows Server 2012 R2', status: 'Ativo', env: 'Produção', group: 'prd', suporte: 'Sem suporte', eos: '10/2023', specs: '4 OCPU · 64 GB RAM' },
     { hostname: 'hml-1', os: 'Ubuntu 22.04', status: 'Parado', env: 'Homologação', group: 'hml', suporte: 'OK', specs: '1,5 OCPU · 8 GB RAM' }], 'oci', '2026-11');
   const vh = defs['vm-panel'].render({ data: vd }, { target: 'preview' });
-  assert.ok(/Servidores \/ VMs — Visão Geral/.test(vh) && /VMs<\/div><div class="ipn-v">3</.test(vh) && /Ligadas<\/div><div class="ipn-v">2</.test(vh) && /Desligadas<\/div><div class="ipn-v">1</.test(vh), 'kpis vm');
+  assert.ok(/Servidores \/ VMs — Visão Geral/.test(vh) && !/Ligadas<\/div>/.test(vh) && !/Desligadas<\/div>/.test(vh) && /Compartimentos<\/div><div class="ipn-v">2</.test(vh) && /SO sem suporte<\/div><div class="ipn-v">1</.test(vh), 'kpis vm');
+  assert.ok(/<b>3 VMs<\/b>, <b>2<\/b> ligadas e <b>1<\/b> desligada/.test(vh), 'resumo vm');
   assert.ok(/OCPUs<\/div><div class="ipn-v">7,5</.test(vh) && /VMs por compartimento/.test(vh) && /db-&lt;1&gt;/.test(vh) && !vh.includes('db-<1>'), 'cpu/compartimento/escape');
-  assert.ok(/>1<\/b> sem suporte/.test(vh)); ok('painéis: Servidores / VMs (ligadas, OCPUs somadas de "specs", compartimentos, SO sem suporte, texto escapado)');
+  assert.ok(/>1<\/b> sem suporte/.test(vh)); ok('painéis: Servidores / VMs (indicadores sem VMs/ligadas/desligadas, que ficam no resumo; OCPUs somadas de "specs", compartimentos, SO sem suporte, texto escapado)');
   assert.strictEqual(I.vms([], 'oci', '2026-11'), null); ok('painéis: sem VMs, o painel de servidores não é criado');
   // servidores: "Inativo"/"inactive" não podem virar "Ativo" (contêm "ativo"/"active")
   BT.importer = { mappers: {} };
@@ -161,12 +162,10 @@ assert.ok(!/bscore-cmp/.test(none) && !/Evolução da pontuação/.test(none)); 
 const off = defs.score.render({ data: Object.assign({}, cg, { history: [{ label: 'OCI · Tenancy', mes: '2026-10', value: '65' }], month: '2026-11', show: { compare: false } }) }, { target: 'web', state: {} });
 assert.ok(!/bscore-cmp/.test(off)); ok('comparativo: pode ser desligado');
 assert.ok(/out\/26: 65%/.test(defs.score.word({ data: Object.assign({}, cg, { history: [{ label: 'OCI · Tenancy', mes: '2026-10', value: '65' }], month: '2026-11' }) }, { target: 'word', state: {} }))); ok('Word: comparativo com o mês passado');
-assert.ok(!/por risco/.test(cgHtml)); ok('gráficos de risco: desligados por padrão');
-cg.show = { charts: true };
+cg.show = { charts: true }; // opção antiga gravada em books existentes
 cgHtml = defs.score.render({ data: cg }, { target: 'web', state: {} });
-assert.ok(/Recomendações \(Cloud Guard\) por risco/.test(cgHtml) && /Problemas abertos \(Cloud Guard\) por risco/.test(cgHtml) && /<svg/.test(cgHtml)); ok('gráficos de risco: recomendações e problemas por risco quando ligados');
-assert.ok(/<img src="data:image\/svg\+xml/.test(defs.score.word({ data: cg }, { target: 'word', state: {} }))); ok('Word: gráficos de risco como imagem');
-cg.show = { recs: false, alerts: false, charts: false };
+assert.ok(!/por risco/.test(cgHtml) && !/<img src="data:image\/svg\+xml/.test(defs.score.word({ data: cg }, { target: 'word', state: {} }))); ok('gráficos de risco: não existem mais (nem em books com a opção antiga ligada)');
+cg.show = { recs: false, alerts: false };
 cgHtml = defs.score.render({ data: cg }, { target: 'web', state: {} });
 assert.ok(!cgHtml.includes('MFA') && !cgHtml.includes('BUCKET_PUBLIC') && cgHtml.includes('72')); ok('ocultar: recomendações e problemas somem do book; a pontuação fica');
 assert.strictEqual(defs.score.isEmpty({ data: Object.assign({}, cg, { items: [] }) }), true); ok('ocultar tudo e sem pontuação: o bloco não aparece no book');
@@ -221,8 +220,8 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   const st = { groups: [{ sections: [{ blocks: [{ type: 'compare', data: { hideUnchanged: false } }, { type: 'score', data: {} }, { type: 'score', data: { show: { alerts: true } } }, { type: 'topology', data: { style: 'detailed' } }] }] }] };
   D.applyToNewBook(st);
   const [cmp, sc, scKept, topo] = st.groups[0].sections[0].blocks.map((b) => b.data);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify([cmp.hideUnchanged, sc.show, scKept.show, topo.style])), [true, { recs: true, alerts: false, charts: true, compare: true, evolution: true }, { alerts: true }, 'tree']);
-  ok('book novo: comparativo oculta itens sem mudança, Cloud Security só com recomendações e gráficos (alertas desligados), topologia hierárquica');
+  assert.deepStrictEqual(JSON.parse(JSON.stringify([cmp.hideUnchanged, sc.show, scKept.show, topo.style])), [true, { recs: true, alerts: false, compare: true, evolution: true }, { alerts: true }, 'tree']);
+  ok('book novo: comparativo oculta itens sem mudança, Cloud Security só com recomendações (alertas desligados), topologia hierárquica');
   D.load({ blockDefaults: { topologyStyle: 'detailed', scoreShow: { alerts: true } }, importDefaults: { backupMode: 'both' } });
   assert.deepStrictEqual([D.blocks().topologyStyle, D.blocks().scoreShow.alerts, D.blocks().scoreShow.recs, D.import().backupMode, D.import().zabbixSeverities.length], ['detailed', true, true, 'both', 2]); ok('padrão da equipe salvo nas configurações substitui o de fábrica (o resto continua)');
   D.load({});

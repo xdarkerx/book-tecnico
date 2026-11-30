@@ -211,7 +211,7 @@
       h('div', { class: 'cprow' }, [chk(b, 'compareHideUnchanged', 'Ocultar itens sem mudança')]),
       h('div', { class: 'set-help' }, 'O comparativo liga sozinho quando existe o book do mês anterior; sem ele, fica desligado.'),
       h('div', { class: 'lbl', style: { margin: '12px 0 6px' } }, '🛡️ Cloud Security Score (todas as clouds)'),
-      h('div', { class: 'cprow' }, [chk(b.scoreShow, 'recs', '💡 Recomendações'), chk(b.scoreShow, 'alerts', '🚨 Problemas / alertas'), chk(b.scoreShow, 'charts', '📊 Gráficos de risco'),
+      h('div', { class: 'cprow' }, [chk(b.scoreShow, 'recs', '💡 Recomendações'), chk(b.scoreShow, 'alerts', '🚨 Problemas / alertas'),
         chk(b.scoreShow, 'compare', '↔️ Comparativo com o mês passado'), chk(b.scoreShow, 'evolution', '📈 Gráfico de evolução')]),
       h('div', { class: 'set-help' }, 'Comparativo e evolução só aparecem quando há pontuação de um mês anterior.'),
       h('div', { class: 'lbl', style: { margin: '12px 0 6px' } }, '🗺️ Topologia de rede'),
