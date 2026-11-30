@@ -1,5 +1,5 @@
 /* ═══ Blocos: painéis de storage e backup (visual igual aos books de referência) ═══
- * - storage-health: Storage On-Premises — saúde operacional e pontos de atenção (storages físicos via SNMP)
+ * - storage-health: NAS — Resumo (Storage on-premises: saúde operacional e pontos de atenção, storages físicos via SNMP)
  *     data = { title, origin, period, devices: [{ name, local, vendor, model, capacity, used, pct, issues:[{sev,text}], firmwareUpdate }], firmwareNote, show }
  * - object-storage: Object Storage — distribuição por compartimento (buckets da cloud)
  *     data = { title, origin, period, provider, providerLabel, buckets: [{ name, group, gb, region }], show }
@@ -77,7 +77,7 @@
     const M = healthModel(d); const n = M.devs.length; const att = n - M.count('ok');
     const fwNote = (d.firmwareNote || '').trim() || (M.fw ? `${M.fw} storage(s) com atualização de firmware disponível.` : '');
     const aside = fwNote ? `<div class="ipn-fw">${icon('crit', 26, C.p)}<div><b>Atualização de firmware</b><div>${esc(fwNote)}</div></div></div>` : '';
-    let out = head('db', '', 'Storage On-Premises — Saúde Operacional e Pontos de Atenção', `Condição dos equipamentos por localidade, capacidade, saúde do parque e destaques críticos${d.period ? ` — <b style="color:${C.p}">${esc(d.period)}</b>` : ''}`, aside);
+    let out = head('db', '', 'NAS — Resumo', `Storage on-premises: condição dos equipamentos por localidade, capacidade, saúde do parque e destaques críticos${d.period ? ` — <b style="color:${C.p}">${esc(d.period)}</b>` : ''}`, aside);
     if (show.kpis) out += `<div class="ipn-kpis k5">${kpi('device', C.p, n, 'Equipamentos', 'inventariados')}${kpi('pin', C.blue, M.locals.length, 'Localidades', 'unidades')}${kpi('check', C.green, M.count('ok'), 'Sem alerta', 'do parque')}${kpi('warn', C.orange, att, 'Com ponto de atenção', 'do parque')}${kpi('crit', C.red, M.count('crit'), 'Críticos', 'equipamentos')}</div>`;
     const right = [];
     if (show.saude) right.push(`<div class="ipn-card"><div class="ipn-h">Saúde do parque</div><div class="ipn-donut">${donut([{ value: M.count('ok'), color: C.green }, { value: att, color: C.p }], String(n), 'equipamentos', 130)}<div class="ipn-leg"><div><span class="ipn-dot" style="background:${C.p}"></span><b>${att}</b> com atenção (${n ? Math.round((att / n) * 100) : 0}%)</div><div><span class="ipn-dot" style="background:${C.green}"></span><b>${M.count('ok')}</b> sem alerta (${n ? Math.round((M.count('ok') / n) * 100) : 0}%)</div></div></div></div>`);
@@ -217,7 +217,7 @@
     const show = Object.assign({ kpis: true, grupos: true, so: true, ambientes: true, suporte: true }, d.show);
     const M = vmModel(d); const P = d.providerLabel || ''; const n = M.v.length;
     const cpuL = d.provider === 'oci' ? 'OCPUs' : 'vCPUs';
-    let out = head('device', [P, d.period].filter(Boolean).join(' • '), 'Servidores / VMs — Visão Geral', 'Inventário de máquinas virtuais: estado, capacidade alocada, sistemas operacionais e distribuição');
+    let out = head('device', [P, d.period].filter(Boolean).join(' • '), 'Servidores / VMs por ' + vmGroupWord(d.provider).replace(/^./, (c) => c.toUpperCase()), 'Inventário de máquinas virtuais: estado, capacidade alocada, sistemas operacionais e distribuição');
     // indicadores: só capacidade e risco (quantas VMs, ligadas e desligadas já estão no resumo e nos quadros)
     // AWS/Azure/GCP pela API não trazem CPU e memória (só o tamanho da instância): esses indicadores só aparecem quando há o dado
     const grpL = VM_GROUP[d.provider] || 'Grupos'; const nGrp = M.groups.filter(([g]) => g !== '—').length;
@@ -264,11 +264,19 @@
   // ── Montagem a partir das planilhas da sincronização ──
   const pick = (row, keys) => { for (const k of keys) if (row[k] != null && String(row[k]).trim() !== '') return String(row[k]).trim(); return ''; };
   /** "1.234,5 GB" / "24,2 TB" / "512 MB" → GB */
+  /** "1.234,5" (pt-BR), "1,234.5" (en), "1.234.567", "24,2", "12.5" → número. Com "." e ",", o último é o decimal. */
+  function parseNum(num) {
+    num = String(num || '').replace(/[.,]+$/, '');
+    const c = num.lastIndexOf(','); const d = num.lastIndexOf('.');
+    if (c >= 0 && d >= 0) num = c > d ? num.replace(/\./g, '').replace(',', '.') : num.replace(/,/g, '');
+    else if (c >= 0) num = /,\d{1,2}$/.test(num) || (num.match(/,/g) || []).length === 1 && !/,\d{3}$/.test(num) ? num.replace(',', '.') : num.replace(/,/g, '');
+    else if ((num.match(/\./g) || []).length > 1) num = num.replace(/\./g, '');
+    return parseFloat(num);
+  }
   function toGB(v) {
     const s = String(v || '').trim(); if (!s) return 0;
     const m = s.match(/([\d.,]+)\s*([KMGTP]i?B)?/i); if (!m) return 0;
-    let num = m[1]; if (/,\d{1,2}$/.test(num) || (num.includes(',') && num.includes('.'))) num = num.replace(/\./g, '').replace(',', '.'); else num = num.replace(/,/g, '');
-    const n = parseFloat(num); if (isNaN(n)) return 0;
+    const n = parseNum(m[1]); if (isNaN(n)) return 0;
     const u = (m[2] || 'GB').toUpperCase()[0];
     return n * ({ K: 1e-6, M: 1e-3, G: 1, T: 1000, P: 1e6 }[u] || 1);
   }
@@ -338,7 +346,7 @@
       const o = {}; Object.keys(map).forEach((k) => { const i = map[k]; o[k] = i >= 0 ? String(r[i] ?? '').trim() : ''; }); return o;
     });
   }
-  const numOf = (v) => { let s = String(v || ''); if (/,\d/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); const m = s.match(/-?\d+(\.\d+)?/); return m ? parseFloat(m[0]) : 0; };
+  const numOf = (v) => { const m = String(v || '').match(/-?[\d.,]*\d/); if (!m) return 0; const n = parseNum(m[0]); return isNaN(n) ? 0 : n; };
   const statusOf = (s) => { s = String(s || '').toLowerCase(); if (!s) return 'Ativo'; if (/inativ|inactive|termin|delet|exclu/.test(s)) return 'Inativo'; if (/stop|deslig|off|parad|dealloc|shut/.test(s)) return 'Desligado'; return 'Ativo'; };
 
   // campos de cada painel: key, rótulo, nomes de coluna que o reconhecem
@@ -507,7 +515,7 @@
     });
   }
   panel('storage-health', {
-    label: 'Storage On-Premises — indicadores', icon: '🗄️', desc: 'Storages físicos (SNMP): indicadores de capacidade, localidades, saúde do parque e pontos críticos', order: 62,
+    label: 'NAS — Resumo', icon: '🗄️', desc: 'Storage on-premises (SNMP): indicadores de capacidade, localidades, saúde do parque e pontos críticos', order: 95,
     empty: () => ({ origin: 'snmp-storage', period: '', devices: [], firmwareNote: '' }), isEmpty: (d) => !(d.devices || []).length,
     emptyText: 'Sem dados ainda. Cadastre os storages em 🔑 Conexões › Storage (SNMP) e use 🔄 Sincronizar.',
     show: [['kpis', 'Indicadores'], ['local', 'Condição por localidade'], ['saude', 'Saúde do parque'], ['origem', 'Origem dos pontos de atenção'], ['capacidade', 'Capacidade crítica'], ['pontos', 'Pontos críticos']],
@@ -515,7 +523,7 @@
     sync: () => ({ providers: ['snmp'] }), html: healthHtml, word: healthWord
   });
   panel('vm-panel', {
-    label: 'Servidores / VMs — visão geral', icon: '🖥️', desc: 'VMs ligadas/desligadas, CPU e memória, SO, ambientes, compartimentos e ciclo de vida do SO', order: 61,
+    label: 'Servidores / VMs por compartimento', icon: '🖥️', desc: 'VMs ligadas/desligadas, CPU e memória, SO, ambientes, compartimentos e ciclo de vida do SO', order: 61,
     empty: () => ({ origin: '', provider: '', providerLabel: '', period: '', vms: [] }), isEmpty: (d) => !(d.vms || []).length,
     emptyText: 'Sem dados ainda. Use 🔄 Sincronizar com "🖥️ Servidores" marcado.',
     show: [['kpis', 'Indicadores'], ['grupos', 'VMs por compartimento'], ['so', 'Sistemas operacionais'], ['ambientes', 'Ambientes'], ['suporte', 'Ciclo de vida do SO']],
