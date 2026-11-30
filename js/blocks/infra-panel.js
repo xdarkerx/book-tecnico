@@ -5,7 +5,8 @@
  *     data = { title, origin, period, provider, providerLabel, buckets: [{ name, group, gb, region }], show }
  * - backup-panel: Backup — visão consolidada das políticas (ou dos backups do mês) por compartimento
  *     data = { title, origin, period, provider, providerLabel, policies: [{ name, group, incr, full, sched }], jobs: [{ name, group, ok }], fetchedAt, regions, show }
- * Os três são preenchidos pela sincronização (🔄) e podem ser ajustados no editor (partes exibidas, observação).
+ * Os painéis são preenchidos pela sincronização (🔄) ou por uma planilha do book (data.fromTable: os indicadores são
+ * recalculados a cada render a partir das linhas atuais) e podem ser ajustados no editor (partes exibidas, observação).
  * BT.blocks.infra.{storageHealth, objectStorage, backup} montam os dados a partir das planilhas da sincronização.
  */
 (function (BT) {
@@ -308,27 +309,198 @@
   };
 
   // ── Registro dos blocos ──
+  // ── Preencher pela planilha ──
+  // data.fromTable = { block: <id da planilha>, map: { campo: índice da coluna (-1 = não usar) }, provider }
+  // O painel acompanha a planilha: a cada render os indicadores são recalculados a partir das linhas atuais.
+  const stateOf = (ctx) => (ctx && ctx.state && ctx.state.groups ? ctx.state : (BT.store && BT.store.state && BT.store.state.groups ? BT.store.state : null));
+  function tablesOf(state) {
+    const out = [];
+    if (state) state.groups.forEach((g) => g.sections.forEach((s) => s.blocks.forEach((b) => { if (b.type === 'table' && b.data) out.push({ block: b, section: s, group: g }); })));
+    return out;
+  }
+  const findTable = (id, state) => tablesOf(state).find((t) => t.block.id === id) || null;
+  const hasData = (r) => r.some((c) => String(c ?? '').trim() !== '');
+  const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  /** coluna da planilha que melhor combina com o campo (nome igual, depois "contém") */
+  function guessCol(columns, names) {
+    const cols = columns.map((c) => norm(c.name || c));
+    for (const n of names.map(norm)) { const i = cols.indexOf(n); if (i >= 0) return i; }
+    for (const n of names.map(norm)) { const i = cols.findIndex((c) => c && (c.includes(n) || (n.length > 3 && n.includes(c)))); if (i >= 0) return i; }
+    return -1;
+  }
+  const autoMap = (fields, columns) => fields.reduce((o, f) => Object.assign(o, { [f.key]: guessCol(columns, f.names) }), {});
+  /** linhas da planilha → [{ campo: valor }] (só linhas com algum dado) */
+  function tableRows(t, map) {
+    return (t.data.rows || []).filter((r) => Array.isArray(r) && hasData(r)).map((r) => {
+      const o = {}; Object.keys(map).forEach((k) => { const i = map[k]; o[k] = i >= 0 ? String(r[i] ?? '').trim() : ''; }); return o;
+    });
+  }
+  const numOf = (v) => { let s = String(v || ''); if (/,\d/.test(s)) s = s.replace(/\./g, '').replace(',', '.'); const m = s.match(/-?\d+(\.\d+)?/); return m ? parseFloat(m[0]) : 0; };
+  const statusOf = (s) => { s = String(s || '').toLowerCase(); if (!s) return 'Ativo'; if (/inativ|inactive|termin|delet|exclu/.test(s)) return 'Inativo'; if (/stop|deslig|off|parad|dealloc|shut/.test(s)) return 'Desligado'; return 'Ativo'; };
+
+  // campos de cada painel: key, rótulo, nomes de coluna que o reconhecem
+  const FROM = {
+    'backup-panel': {
+      fields: [
+        { key: 'item', label: 'Item / política', names: ['Item', 'Política', 'Policy', 'Backup', 'Nome', 'Name', 'Job'] },
+        { key: 'group', label: 'Agrupar por', names: ['Compartimento', 'Compartment', 'Resource Group', 'Grupo', 'Projeto', 'Conta', 'Cofre', 'Ferramenta', 'Região'] },
+        { key: 'status', label: 'Situação', names: ['Situação', 'Status', 'Estado', 'Resultado'] },
+        { key: 'freq', label: 'Frequência', names: ['Frequência', 'Agendamento', 'Schedule', 'Periodicidade'] },
+        { key: 'region', label: 'Região', names: ['Região', 'Region', 'Localização'] }
+      ],
+      build(rows, provider, key) {
+        return infra.backup(rows.map((r) => ({ Item: r.item, Compartimento: r.group, 'Situação': r.status, 'Frequência': r.freq, 'Região': r.region })), provider, key);
+      },
+      values: (x) => [x.item, x.group, x.status, x.freq].filter(Boolean)
+    },
+    'object-storage': {
+      fields: [
+        { key: 'name', label: 'Nome do bucket', names: ['Display Name', 'Name', 'Bucket', 'Bucket Name', 'Nome'] },
+        { key: 'group', label: 'Agrupar por', names: ['Compartimento', 'compartment_path', 'Compartment', 'Resource Group', 'Projeto', 'Project', 'Grupo', 'Conta'] },
+        { key: 'size', label: 'Tamanho', names: ['Size in GBs', 'Tamanho', 'Utilizado', 'Size', 'Capacidade', 'Capacity', 'Volume'] },
+        { key: 'region', label: 'Região', names: ['Region', 'Região', 'Location', 'Localização', 'Zone'] },
+        { key: 'type', label: 'Tipo (filtra buckets)', names: ['Volume Type', 'Tipo', 'Type', 'Kind'] }
+      ],
+      build(rows, provider, key) {
+        // com a coluna de tipo, só entram as linhas de bucket/object (se nenhuma for, entram todas)
+        const isB = (r) => /object|bucket|s3|blob|^storage/i.test(r.type);
+        const use = rows.some(isB) ? rows.filter(isB) : rows;
+        if (!use.length) return null;
+        const P = BT.data.providers[provider];
+        return { title: '', period: periodOf(key), provider, providerLabel: P ? P.label : '', fetchedAt: '', show: {},
+          buckets: use.map((r) => ({ name: r.name || '—', group: r.group || r.region || '—', gb: toGB(r.size), region: r.region })) };
+      },
+      values: (x) => [x.name, x.group, x.size].filter(Boolean)
+    },
+    'vm-panel': {
+      fields: [
+        { key: 'name', label: 'Hostname', names: ['Hostname', 'Nome', 'Name', 'Servidor', 'VM'] },
+        { key: 'os', label: 'Sistema operacional', names: ['SO', 'Sistema Operacional', 'OS', 'Operating System'] },
+        { key: 'status', label: 'Status', names: ['Status', 'Estado', 'State', 'Power State', 'Powerstate'] },
+        { key: 'group', label: 'Agrupar por', names: ['Compartimento', 'Grupo', 'Resource Group', 'Projeto', 'Cluster', 'Localização', 'Função'] },
+        { key: 'env', label: 'Ambiente', names: ['Ambiente', 'Environment', 'Env'] },
+        { key: 'cpu', label: 'CPU (OCPU/vCPU)', names: ['OCPUs', 'vCPUs', 'CPU', 'CPUs', 'Specs'] },
+        { key: 'ram', label: 'Memória (GB)', names: ['Memória', 'Memory', 'RAM', 'Memória (GB)', 'Specs'] }
+      ],
+      build(rows, provider, key) {
+        if (!rows.length) return null;
+        const S = BT.importer && BT.importer.mappers && BT.importer.mappers.servers;
+        const life = (os) => { if (!S) return { eos: '', suporte: '' }; const lc = S.lifecycle(os); return { eos: lc.eos, suporte: S.supportOf(lc.eos) }; };
+        const envOf = (s) => (/prod|prd/i.test(s) ? 'Produção' : /hml|homol|qa|stag/i.test(s) ? 'Homologação' : /dev|desenv|test/i.test(s) ? 'Desenvolvimento' : /dr\b|disaster|conting/i.test(s) ? 'DR' : '');
+        const P = BT.data.providers[provider];
+        return { title: '', period: periodOf(key), provider, providerLabel: P ? P.label : '', fetchedAt: '', show: {},
+          vms: rows.map((r) => {
+            // "2 OCPU / 16 GB RAM" (coluna Specs) ou números soltos nas colunas de CPU e memória
+            const cpu = /cpu/i.test(r.cpu) ? numOf((r.cpu.match(/([\d.,]+)\s*(?:o|v)?cpu/i) || [])[1]) : numOf(r.cpu);
+            const ram = /ram|gb|mb|tb/i.test(r.ram) ? (() => { const m = r.ram.match(/([\d.,]+)\s*(TB|GB|MB)/i); return m ? toGB(m[0]) : numOf(r.ram); })() : numOf(r.ram);
+            return Object.assign({ name: r.name || '—', os: r.os, status: statusOf(r.status), env: r.env || envOf(`${r.name} ${r.group}`), group: r.group, cpu, ram }, life(r.os));
+          }) };
+      },
+      values: (x) => [x.name, x.os, x.status].filter(Boolean)
+    },
+    'storage-health': {
+      fields: [
+        { key: 'name', label: 'Equipamento', names: ['Storage', 'Equipamento', 'Nome', 'Name', 'Host'] },
+        { key: 'local', label: 'Localidade', names: ['Localidade', 'Local', 'Site', 'Localização', 'Datacenter'] },
+        { key: 'pct', label: 'Uso (%)', names: ['Uso', 'Uso (%)', 'Utilização', '% Uso', 'Utilizado (%)', 'Percentual'] },
+        { key: 'issues', label: 'Pontos de atenção', names: ['Hw Issues', 'Pontos de atenção', 'Alertas', 'Problemas', 'Observação', 'Issues'] },
+        { key: 'vendor', label: 'Fabricante / modelo', names: ['Fabricante', 'Modelo', 'Vendor', 'Model'] }
+      ],
+      build(rows, provider, key) {
+        if (!rows.length) return null;
+        const none = /^(—|-|ok|nenhum|nenhuma|sem|n\/a|na|não|nao)$/i;
+        return { title: '', period: periodOf(key), fetchedAt: '', firmwareNote: '', show: {},
+          devices: rows.map((r) => ({ name: r.name || '—', local: r.local || '—', vendor: r.vendor, model: '', pct: r.pct ? numOf(r.pct) : null, firmwareUpdate: /firmware/i.test(r.issues),
+            issues: r.issues && !none.test(r.issues) ? r.issues.split(/\s*[;\n]\s*/).filter(Boolean).map((text) => ({ sev: /crit|falha|defeito|fail|degrad|offline/i.test(text) ? 'crit' : 'warn', text })) : [] })) };
+      },
+      values: (x) => [x.name, x.local, x.pct ? x.pct + '%' : '', x.issues].filter(Boolean)
+    }
+  };
+  /** dados do painel: da planilha escolhida (recalculados agora) ou os gravados no bloco */
+  function resolve(type, d, ctx) {
+    const F = FROM[type]; const ft = d && d.fromTable;
+    if (!F || !ft || !ft.block) return d;
+    const st = stateOf(ctx); const t = findTable(ft.block, st);
+    if (!t) return d;
+    const meta = (st && st.meta) || {};
+    const built = F.build(tableRows(t.block, ft.map || {}), ft.provider || d.provider || '', { mes: meta.mes, ano: meta.ano });
+    if (!built) return Object.assign({}, d, EMPTY_OF[type]);
+    // o que a pessoa ajustou no bloco (partes exibidas, resumo, aviso de firmware) continua valendo
+    return Object.assign(built, { show: d.show || {}, resumo: d.resumo, firmwareNote: d.firmwareNote, title: d.title });
+  }
+  const EMPTY_OF = { 'backup-panel': { policies: [], jobs: [] }, 'object-storage': { buckets: [] }, 'vm-panel': { vms: [] }, 'storage-health': { devices: [] } };
+
+  /** Editor: "📋 Preencher pela planilha" — escolhe a planilha, confere as colunas e mostra os valores usados. */
+  function fromTableEditor(type, block, ctx, changed) {
+    const F = FROM[type]; const d = block.data;
+    const box = h('div', { class: 'ipn-src' });
+    const draw = () => {
+      box.innerHTML = '';
+      const st = stateOf(ctx); const all = tablesOf(st);
+      const here = BT.store.findBlock ? BT.store.findBlock(block.id) : null;
+      const secId = here ? here.section.id : '';
+      const label = (t) => `${t.group.title} › ${t.section.title}${t.block.data.title ? ' · ' + t.block.data.title : ''} (${(t.block.data.rows || []).filter(hasData).length} linhas)`;
+      const sorted = all.slice().sort((a, b) => (b.section.id === secId) - (a.section.id === secId));
+      const ft = d.fromTable;
+      const t = ft && ft.block ? findTable(ft.block, st) : null;
+      const set = (blockId) => {
+        if (!blockId) { delete d.fromTable; changed(); return draw(); }
+        const tt = findTable(blockId, st);
+        d.fromTable = { block: blockId, map: autoMap(F.fields, tt.block.data.columns || []), provider: d.provider || (tt.group.provider || '') };
+        changed(); draw();
+      };
+      const sel = h('select', { class: 'inp inp-sm', onchange: (e) => set(e.target.value) }, [
+        h('option', { value: '' }, '— não (dados da sincronização) —'),
+        ...sorted.map((x) => h('option', { value: x.block.id, selected: !!(ft && ft.block === x.block.id) }, (x.section.id === secId ? '★ ' : '') + label(x)))
+      ]);
+      box.append(h('div', { class: 'ipn-src-row' }, [h('b', {}, '📋 Preencher pela planilha'), sel]));
+      // sugestão: painel vazio e há planilha nesta seção
+      const local = sorted.find((x) => x.section.id === secId && (x.block.data.rows || []).some(hasData));
+      if (!ft && local) box.append(h('div', { class: 'ipn-src-hint' }, [h('span', {}, `Esta seção tem a planilha "${local.block.data.title || local.section.title}". Os indicadores podem ser calculados a partir dela.`), h('button', { class: 'btn btn-sec btn-xs', onclick: () => set(local.block.id) }, 'Usar esta planilha')]));
+      if (ft && !t) { box.append(h('div', { class: 'ipn-src-hint warn' }, 'A planilha escolhida não existe mais neste book. Escolha outra ou volte para os dados da sincronização.')); return; }
+      if (!ft || !t) return;
+      const cols = t.block.data.columns || [];
+      const provSel = h('select', { class: 'inp inp-sm', onchange: (e) => { ft.provider = e.target.value; changed(); draw(); } }, [h('option', { value: '' }, '—'), ...Object.values(BT.data.providers).filter((p) => !p.tool).map((p) => h('option', { value: p.key, selected: ft.provider === p.key }, p.label))]);
+      const grid = h('div', { class: 'ipn-src-map' }, [
+        ...(type === 'storage-health' ? [] : [h('label', {}, 'Cloud'), provSel]),
+        ...F.fields.flatMap((f) => [h('label', {}, f.label), h('select', { class: 'inp inp-sm', onchange: (e) => { ft.map[f.key] = Number(e.target.value); changed(); draw(); } },
+          [h('option', { value: '-1' }, '— não usar —'), ...cols.map((c, i) => h('option', { value: String(i), selected: (ft.map[f.key] ?? -1) === i }, c.name || 'Coluna ' + (i + 1)))])])
+      ]);
+      const rows = tableRows(t.block, ft.map);
+      const used = rows.slice(0, 6).map((r) => F.values(r).join(' · ') || '—');
+      box.append(grid, h('div', { class: 'ipn-src-vals' }, [
+        h('div', { class: 'lbl' }, `Valores usados — ${rows.length} linha(s) da planilha`),
+        ...(rows.length ? used.map((v) => h('div', {}, v)) : [h('div', { class: 'muted' }, 'A planilha ainda não tem linhas preenchidas.')]),
+        rows.length > 6 ? h('div', { class: 'muted' }, `+ ${rows.length - 6} linha(s)`) : null,
+        h('div', { class: 'muted', style: { marginTop: '6px' } }, 'O painel acompanha a planilha: ao editar as linhas, os indicadores do book são recalculados.')
+      ].filter(Boolean)));
+    };
+    draw();
+    return box;
+  }
+
   function panel(type, def) {
     BT.blocks.register(type, {
       label: def.label, icon: def.icon, desc: def.desc, order: def.order,
       create: () => Object.assign({ title: '', show: {} }, def.empty()),
-      isEmpty: (b) => def.isEmpty(b.data),
+      isEmpty: (b) => def.isEmpty(resolve(type, b.data)),
       editor(block, ctx) {
         const d = block.data; d.show = Object.assign({}, def.show.reduce((o, [k]) => Object.assign(o, { [k]: true }), {}), d.show);
         const prev = h('div', { class: 'mon-prev ipn-prev' });
-        const redraw = () => { prev.innerHTML = def.isEmpty(d) ? `<p style="color:#8890b0;text-align:center;padding:20px">${esc(def.emptyText)}</p>` : def.html(d); };
+        const redraw = () => { const x = resolve(type, d, ctx); prev.innerHTML = def.isEmpty(x) ? `<p style="color:#8890b0;text-align:center;padding:20px">${esc(def.emptyText)}</p>` : def.html(x); };
         redraw();
         const extra = def.extra ? def.extra(d, () => { ctx.save(); redraw(); }) : [];
         return h('div', {}, [
           BT.blocks.titleInput(block, ctx),
           h('div', { class: 'cprow', style: { marginBottom: '10px' } }, def.show.map(([k, l]) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: d.show[k] !== false, onchange: (e) => { d.show[k] = e.target.checked; ctx.save(); redraw(); } }), l]))),
           ...extra,
+          FROM[type] ? fromTableEditor(type, block, ctx, () => { ctx.save(); redraw(); }) : null,
           h('div', { style: { display: 'flex', gap: '8px', margin: '8px 0' } }, [h('button', { class: 'btn btn-ghost btn-xs', onclick: () => BT.importer.cloud.sync(def.sync(d)) }, '🔄 Atualizar pela sincronização')]),
           prev
         ]);
       },
-      render: (b, ctx) => BT.blocks.titleHtml(b, ctx) + def.html(b.data),
-      word: (b, ctx) => BT.blocks.titleHtml(b, ctx) + def.word(b.data)
+      render: (b, ctx) => BT.blocks.titleHtml(b, ctx) + def.html(resolve(type, b.data, ctx)),
+      word: (b, ctx) => BT.blocks.titleHtml(b, ctx) + def.word(resolve(type, b.data, ctx))
     });
   }
   panel('storage-health', {
@@ -362,5 +534,6 @@
     sync: (d) => ({ providers: d.provider ? [d.provider] : [], kinds: ['backup'] }), html: bkHtml, word: bkWord
   });
 
+  infra.fromTable = { FROM, resolve, autoMap, tableRows };
   BT.blocks.infra = infra;
 })(window.BT);

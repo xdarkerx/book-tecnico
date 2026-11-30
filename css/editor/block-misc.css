@@ -55,3 +55,14 @@
 .cmp-body .img-opts .chk{display:inline-flex;align-items:center;gap:6px;font-size:12px}
 .cmp-mhead .btn-xs{text-transform:none;letter-spacing:0;font-weight:500}
 .cmp-mhead > span:first-child{margin-right:auto}
+/* painéis: preencher pela planilha */
+.ipn-src{text-align:left;border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin:8px 0;background:var(--sf2)}
+.ipn-src-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ipn-src-row select{flex:1;min-width:220px}
+.ipn-src-hint{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:8px;font-size:12px;color:var(--tx2);background:rgba(94,63,225,.08);border-radius:8px;padding:8px 10px}
+.ipn-src-hint span{flex:1;min-width:200px}
+.ipn-src-hint.warn{background:rgba(240,180,41,.12)}
+.ipn-src-map{display:grid;grid-template-columns:max-content 1fr max-content 1fr;gap:6px 10px;align-items:center;margin-top:10px;font-size:12px;color:var(--tx2)}
+.ipn-src-vals{text-align:left;margin-top:10px;font-size:11.5px;color:var(--tx);font-family:var(--mono);display:flex;flex-direction:column;gap:3px}
+.ipn-src-vals .lbl{font-family:inherit;margin-bottom:2px}
+@media (max-width:700px){.ipn-src-map{grid-template-columns:max-content 1fr}}
