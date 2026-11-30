@@ -65,6 +65,20 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   const w = defs['storage-health'].word({ data: sh }, { target: 'word' });
   assert.ok(/<table/.test(w) && /Capacidade crítica/i.test(w) && !/ipn-grid/.test(w)); ok('painéis: versão Word em tabelas');
   assert.strictEqual(defs['storage-health'].isEmpty({ data: defs['storage-health'].create() }), true); ok('painéis: bloco novo fica vazio até a sincronização');
+  // Servidores / VMs: ligadas/desligadas, CPU e memória a partir de "specs", SO e ciclo de vida
+  const vd = I.vms([
+    { hostname: 'app-1', os: 'Oracle Linux 8', status: 'Ativo', env: 'Produção', group: 'prd', suporte: 'OK', specs: '2 OCPU · 16 GB RAM' },
+    { hostname: 'db-<1>', os: 'Windows Server 2012 R2', status: 'Ativo', env: 'Produção', group: 'prd', suporte: 'Sem suporte', eos: '10/2023', specs: '4 OCPU · 64 GB RAM' },
+    { hostname: 'hml-1', os: 'Ubuntu 22.04', status: 'Parado', env: 'Homologação', group: 'hml', suporte: 'OK', specs: '1,5 OCPU · 8 GB RAM' }], 'oci', '2026-11');
+  const vh = defs['vm-panel'].render({ data: vd }, { target: 'preview' });
+  assert.ok(/Servidores \/ VMs — Visão Geral/.test(vh) && /VMs<\/div><div class="ipn-v">3</.test(vh) && /Ligadas<\/div><div class="ipn-v">2</.test(vh) && /Desligadas<\/div><div class="ipn-v">1</.test(vh), 'kpis vm');
+  assert.ok(/OCPUs<\/div><div class="ipn-v">7,5</.test(vh) && /VMs por compartimento/.test(vh) && /db-&lt;1&gt;/.test(vh) && !vh.includes('db-<1>'), 'cpu/compartimento/escape');
+  assert.ok(/>1<\/b> sem suporte/.test(vh)); ok('painéis: Servidores / VMs (ligadas, OCPUs somadas de "specs", compartimentos, SO sem suporte, texto escapado)');
+  assert.strictEqual(I.vms([], 'oci', '2026-11'), null); ok('painéis: sem VMs, o painel de servidores não é criado');
+  // planilha: compacta é o padrão; só desliga se a pessoa desligar
+  const tdef = defs.table;
+  assert.ok(tdef.normalize({ columns: ['a'], rows: [['1']], compact: false }).compact === true && tdef.create().compact === true);
+  assert.ok(tdef.normalize({ columns: ['a'], rows: [['1']], compactOff: true }).compact === false); ok('planilha: compacta ligada por padrão (inclusive em books antigos), respeitando quem desligou');
 }
 
 // pontuação: aceita %, vírgula e coluna Máximo
@@ -120,7 +134,8 @@ const cg = B.scoreFromSheets('oci', [
   { kind: 'score_alerts', fields: ['Problema', 'Risco', 'Recurso', 'Tipo', 'Compartimento', 'Detectado em'], rows: [{ Problema: 'BUCKET_PUBLIC', Risco: 'Alta', Recurso: 'b', Tipo: 'Bucket', Compartimento: 'p', 'Detectado em': '2026-11-01' }] }], 'OCI');
 let cgHtml = defs.score.render({ data: Object.assign({}, cg, { history: [{ label: 'OCI · Tenancy', mes: '2026-10', value: '65' }], month: '2026-11' }) }, { target: 'web', state: {} });
 assert.ok(!cg.history && cgHtml.includes('72%')); ok('Cloud Guard: a API não traz mais histórico (o comparativo vem dos books anteriores)');
-assert.ok(/out\/26: 65% · ▲ \+7 pts/.test(cgHtml) && /bscore-cmp/.test(cgHtml)); ok('comparativo: "out/26: 65% · ▲ +7 pts" no cartão (mês passado)');
+assert.ok(/out\/26: 65% · ▲ \+7 pts/.test(cgHtml) && /bsh-cmp/.test(cgHtml)); ok('comparativo: "out/26: 65% · ▲ +7 pts" no cartão (mês passado)');
+assert.ok(/class="bsh-list"/.test(cgHtml) && /bsh-track/.test(cgHtml) && /bsh-risk/.test(cgHtml) && /Recomendações/.test(cgHtml)); ok('score: cartão largo com anel, escala 0-60-80-100 e resumo de riscos');
 assert.ok(!/Evolução da pontuação/.test(cgHtml)); ok('gráfico de evolução: desligado por padrão');
 const evo = defs.score.render({ data: Object.assign({}, cg, { history: [{ label: 'OCI · Tenancy', mes: '2026-08', value: '60' }, { label: 'OCI · Tenancy', mes: '2026-10', value: '65' }], month: '2026-11', show: { evolution: true } }) }, { target: 'web', state: {} });
 assert.ok(/Evolução da pontuação/.test(evo) && /<svg/.test(evo)); ok('gráfico de evolução: aparece quando ligado');
