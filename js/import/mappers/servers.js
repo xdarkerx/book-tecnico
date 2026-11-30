@@ -107,9 +107,10 @@
   function normalizeStatus(v) {
     if (!v) return 'Ativo';
     v = String(v).toLowerCase();
+    // "inativo"/"inactive" contêm "ativo"/"active": os estados de parada vêm antes
+    if (/terminated|deleted|inativo|inactive|terminating/.test(v)) return 'Inativo';
+    if (/stopped|stopping|deallocated|poweredoff|desligado|shutoff/.test(v)) return 'Desligado';
     if (/running|poweredon|started|ativo|active|available/.test(v)) return 'Ativo';
-    if (/stopped|deallocated|poweredoff|desligado|shutoff/.test(v)) return 'Desligado';
-    if (/terminated|deleted|inativo|terminating/.test(v)) return 'Inativo';
     if (/suspended|maintenance|paused/.test(v)) return 'Manutenção';
     return 'Ativo';
   }
