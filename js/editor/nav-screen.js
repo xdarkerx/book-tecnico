@@ -189,7 +189,7 @@
     ].filter(Boolean);
     while (items[0] && items[0].tagName === 'HR') items.shift(); // sem servidor: começa direto no Transferir
     return h('div', { class: 'dropdown' }, [
-      h('button', { class: 'btn btn-sec btn-sm', 'data-dd-toggle': '', 'aria-haspopup': 'menu', title: 'Conexões, transferir books e book automático' }, '⋯ Mais ▾'),
+      h('button', { class: 'btn btn-sec btn-sm', 'data-dd-toggle': '', 'aria-haspopup': 'menu', title: 'Conexões, transferir books e book automático' }, '🧰 Mais ▾'),
       h('div', { class: 'dropdown-menu dd-wide', role: 'menu' }, items)
     ]);
   }
@@ -239,9 +239,12 @@
       h('div', { class: 'nv-client-h' }, [
         avatar(client.nome, true),
         h('div', { style: { flex: 1, minWidth: '180px' } }, [h('h1', { class: 'st-title' }, client.nome), h('div', { class: 'st-sub' }, `${all.length} book${all.length === 1 ? '' : 's'} técnico${all.length === 1 ? '' : 's'}${client.areas && client.areas.length ? ' · ' + client.areas.join(', ') : ''}`), client.guid ? h('div', { class: 'nv-guid mono', title: 'Identificador único do cliente' }, 'GUID ' + client.guid) : null]),
-        moreMenu(client, ano),
-        h('button', { class: 'btn btn-ghost btn-sm nv-danger', title: 'Excluir o cliente com todos os anos e books', onclick: () => deleteClient(Object.assign({}, client, { books: all.length, anos: [...new Set(all.map((b) => b.ano))] })) }, '🗑 Excluir cliente'),
-        h('button', { class: 'btn btn-primary btn-sm', onclick: () => newBook({ cliente: client.nome, ano }, all) }, '＋ Novo book')
+        // ações juntas (no celular descem todas para a mesma linha, em vez de "Mais" ficar ao lado do nome)
+        h('div', { class: 'nv-client-actions' }, [
+          moreMenu(client, ano),
+          h('button', { class: 'btn btn-ghost btn-sm nv-danger', title: 'Excluir o cliente com todos os anos e books', onclick: () => deleteClient(Object.assign({}, client, { books: all.length, anos: [...new Set(all.map((b) => b.ano))] })) }, '🗑 Excluir cliente'),
+          h('button', { class: 'btn btn-primary btn-sm', onclick: () => newBook({ cliente: client.nome, ano }, all) }, '＋ Novo book')
+        ])
       ]),
       tabs, list
     ]);
