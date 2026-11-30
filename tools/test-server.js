@@ -1004,7 +1004,16 @@ async function main() {
     const rt = S.decode(S.encode(1, 'x', { type: 'response', id: 7, vars: [['1.3.6.1.4.1.24681.1.2.11.1.4.9', -9], ['1.3.6.1.4.1.6574.3.1.1.5.0', { type: 'c64', value: 12e12 }], ['1.3.6.1.2.1.1.2.0', { type: 'oid', value: '1.3.6.1.4.1.50536.3' }]] }));
     assert.deepStrictEqual(rt.vars.map((v) => v[1]), [-9, 12e12, '1.3.6.1.4.1.50536.3']); ok('SNMP: codificação BER (inteiro negativo, Counter64, OID)');
     assert.deepStrictEqual(snmpMod.parseDevices('# comentário\n10.0.0.5 ; NAS-01 ; Matriz ; Synology\n10.0.0.6|SAN||freenas|xyz').map((d) => [d.host, d.name, d.local, d.vendor, d.community]), [['10.0.0.5', 'NAS-01', 'Matriz', 'synology', ''], ['10.0.0.6', 'SAN', '', 'truenas', 'xyz']]);
-    ok('SNMP: lista de storages (endereço ; nome ; localidade ; fabricante ; comunidade)');
+    ok('SNMP: lista antiga de storages (endereço ; nome ; localidade ; fabricante ; comunidade)');
+    const dv2 = snmpMod.parseDevices('10.0.0.5 ; NAS-01 ; com-a ; Matriz ; synology\n10.0.0.6 : SAN-02 : com-b : Matriz\n10.0.0.7 ; NAS-03 ; ; Filial\nfe80::1', '2');
+    assert.deepStrictEqual(dv2.map((d) => [d.host, d.name, d.community, d.local, d.vendor]), [['10.0.0.5', 'NAS-01', 'com-a', 'Matriz', 'synology'], ['10.0.0.6', 'SAN-02', 'com-b', 'Matriz', ''], ['10.0.0.7', 'NAS-03', '', 'Filial', ''], ['fe80::1', '', '', '', '']]);
+    ok('SNMP: ordem nova (endereço ; nome ; comunidade ; localidade ; fabricante), ":" como separador e IPv6 sozinho');
+    const M = '••••••••';
+    const masked = snmpMod.maskDevices('10.0.0.5 ; NAS-01 ; com-a ; Matriz\n10.0.0.5 ; NAS-01b ; com-b ; Filial\n10.0.0.7 ; NAS-03 ; ; Filial', '2', M);
+    assert.ok(!/com-a|com-b/.test(masked) && masked.split(M).length === 3);
+    const back = snmpMod.unmaskDevices(masked + '\n10.0.0.9 ; NOVO ; com-c ; Matriz', '2', '10.0.0.5 ; NAS-01 ; Matriz ; ; com-a\n10.0.0.5 ; NAS-01b ; Filial ; ; com-b', '', M);
+    assert.deepStrictEqual(snmpMod.parseDevices(back, '2').map((d) => d.community), ['com-a', 'com-b', '', 'com-c']);
+    ok('SNMP: comunidade de cada storage mascarada para o navegador e restaurada ao salvar (mesmo endereço em duas linhas, layout antigo → novo)');
     const cfg = { port, version: '2c', timeout: 300, community: 'syn',
       devices: ['127.0.0.1 ; ; ; ; syn', '127.0.0.1 ; ; Filial ; ; qnp', '127.0.0.1 ; ; ; ; tnas', '127.0.0.1 ; ; ; ; dell', '127.0.0.1 ; STORAGE-OFF ; Matriz ; qnap ; errada'].join('\n') };
     const t = await cloudIdx.test('snmp', cfg);

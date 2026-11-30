@@ -21,6 +21,7 @@ const LOCAL = localApp.LOCAL;
 const storage = require('./storage');
 const { httpError, clientIp } = require('./storage/common');
 const cloud = require('./cloud');
+const snmpConn = require('./cloud/snmp'); // comunidades por storage (mascarar/restaurar nas conexões)
 const pages = require('./html-include');
 const auth = require('./auth');
 const locks = require('./auth/locks');
@@ -120,6 +121,8 @@ const isProv = (k) => Object.prototype.hasOwnProperty.call(SECRET, provType(k));
 function maskConnections(c) {
   const out = JSON.parse(JSON.stringify(c || { providers: {} }));
   for (const [p, cfg] of Object.entries(out.providers || {})) for (const f of (isProv(p) && SECRET[provType(p)]) || []) if (cfg && cfg[f]) cfg[f] = MASK;
+  // SNMP: a comunidade de cada storage (dentro das linhas) também não vai para o navegador
+  for (const [p, cfg] of Object.entries(out.providers || {})) if (provType(p) === 'snmp' && cfg && cfg.devices) cfg.devices = snmpConn.maskDevices(cfg.devices, cfg.layout, MASK);
   return out;
 }
 function mergeConnections(old, incoming) {
@@ -129,6 +132,10 @@ function mergeConnections(old, incoming) {
     const from = typeof cfg._from === 'string' ? cfg._from : p; // conta que mudou de chave (ex.: a primeira foi removida)
     out.providers[p] = Object.assign({}, cfg); delete out.providers[p]._from;
     for (const f of SECRET[provType(p)]) if (cfg[f] === MASK) out.providers[p][f] = (old.providers?.[from] || {})[f] || '';
+    if (provType(p) === 'snmp' && typeof cfg.devices === 'string' && cfg.devices.includes(MASK)) {
+      const o = old.providers?.[from] || {};
+      out.providers[p].devices = snmpConn.unmaskDevices(cfg.devices, cfg.layout, o.devices, o.layout, MASK);
+    }
   }
   return out;
 }

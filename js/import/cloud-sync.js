@@ -12,6 +12,15 @@
   const h = BT.h;
   const P = () => BT.data.providers;
   const KINDS = [['servers', '🖥️ Servidores', 'servidores'], ['storage', '💾 Storage', 'storage'], ['network', '🌐 Redes', 'networking'], ['backup', '🗄️ Backup (só do mês)', 'backup'], ['baseline', '📦 Baseline', 'baseline'], ['tenant', '🏷️ Geral (tenant)', 'geral'], ['score', '🛡️ Security Score', 'score'], ['vulns', '🐞 Vulnerabilidades (CVEs)', 'vulnerabilidades']];
+  /** Linhas SNMP antigas → ordem nova (mesma separação do servidor: ";", "|" ou tab; sem eles, ":"). */
+  function snmpLayout2(text) {
+    return String(text).split(/\r?\n/).map((l) => {
+      const t = l.trim(); if (!t || t.startsWith('#')) return l;
+      const p = /[;|\t]/.test(t) ? t.split(/\s*[;|\t]\s*/) : (/^[0-9a-f:.]+$/i.test(t) && (t.match(/:/g) || []).length >= 2 ? [t] : t.split(/\s*:\s*/));
+      const [host, name, local, vendor, community] = p.map((x) => String(x || '').trim());
+      return [host, name || '', community || '', local || '', vendor || ''].join(' ; ').replace(/(\s;\s)+$/, '').replace(/\s;$/, '');
+    }).join('\n');
+  }
   const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'snmp', 'zabbix', 'glpi', 'wazuh', 'defender'];
 
   const FORMS = {
@@ -44,8 +53,8 @@
     },
     snmp: {
       help: 'Preenche o <b>Storage</b> do menu <b>On-Premises</b> com o painel <b>Saúde operacional e pontos de atenção</b> (localidades, saúde do parque, capacidade crítica e pontos críticos) e a planilha dos storages físicos. Fabricantes: <b>Dell</b> (PowerVault ME, EqualLogic, Compellent), <b>Seagate</b> (Exos/AssuredSAN), <b>Synology</b>, <b>QNAP</b> e <b>TrueNAS</b> — detectados sozinhos; o que o modelo não expõe por SNMP fica em branco. Habilite o <b>SNMP v2c</b> (somente leitura) em cada storage e libere a porta <b>UDP 161</b> a partir deste servidor.',
-      fields: [['devices', 'Storages — um por linha: endereço ; nome ; localidade ; fabricante (opcional) ; comunidade (opcional)', '10.0.0.20 ; NAS-01 ; Matriz ; synology\n10.0.0.30 ; SAN-01 ; Filial ; dell', 'area'],
-        ['community', 'Comunidade SNMP (padrão de todos)', 'public', 'secret'], ['version', 'Versão (2c ou 1)', '2c'], ['port', 'Porta UDP', '161'], ['timeout', 'Tempo de espera (ms)', '2500']]
+      fields: [['devices', 'Storages — um por linha: endereço ; nome ; comunidade ; localidade ; fabricante (comunidade vazia = a padrão abaixo; ";" ou ":" separam)', '10.0.0.20 ; NAS-01 ; comunidade-nas ; Matriz ; synology\n10.0.0.30 ; SAN-01 ; ; Matriz ; dell\n10.0.0.40 : NAS-FILIAL : outra-comunidade : Filial', 'area'],
+        ['community', 'Comunidade SNMP padrão (storages sem comunidade na linha)', 'public', 'secret'], ['version', 'Versão (2c ou 1)', '2c'], ['port', 'Porta UDP', '161'], ['timeout', 'Tempo de espera (ms)', '2500']]
     },
     zabbix: {
       help: 'Preenche <b>Capacidade</b> (relatório com resumo executivo, top hosts CPU/memória/disco e gráficos), <b>Monitoramento</b> (hosts) e <b>Servidores — Recomendações</b> (onde aumentar RAM, CPU ou disco). Use um <b>API token</b> (Usuários › Tokens de API) com acesso de leitura aos host groups.',
@@ -131,6 +140,9 @@
     const drawForm = () => {
       if (!data.providers[curKey]) curKey = cur;
       const cfg = data.providers[curKey] = data.providers[curKey] || { enabled: false };
+      // SNMP: linhas antigas (endereço ; nome ; localidade ; fabricante ; comunidade) passam para a ordem nova
+      // (endereço ; nome ; comunidade ; localidade ; fabricante) — vale ao Salvar
+      if (cur === 'snmp' && cfg.layout !== '2') { if (cfg.devices) cfg.devices = snmpLayout2(cfg.devices); cfg.layout = '2'; }
       result.innerHTML = ''; form.innerHTML = '';
       // contas deste provedor: escolher, adicionar, renomear, remover
       const keys = accountsOf(data.providers, cur);
