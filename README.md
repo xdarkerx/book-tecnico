@@ -269,7 +269,8 @@ as **recomendações** e os **alertas**, com as colunas no formato de cada cloud
 
 O bloco também está na paleta. No editor, o seletor **Formato de recomendações e alertas** define as colunas
 (OCI, AWS, Azure, GCP ou Genérico), e as linhas podem ser editadas à mão. Cada pontuação mostra o percentual e uma
-barra colorida (≥ 80% bom, ≥ 60% atenção, abaixo disso crítico). No book, a severidade aparece como etiqueta colorida.
+barra colorida em 4 níveis: **Bad** (abaixo de 60), **Fair** (60–79), **Good** (80–89) e **Excellent** (90 ou mais).
+No book, a severidade aparece como etiqueta colorida.
 Sincronizar de novo atualiza o bloco, sem duplicar.
 
 **Escolher os riscos ao importar:** na tela de revisão da sincronização (e do ZIP), a opção **🛡️ Segurança — riscos a

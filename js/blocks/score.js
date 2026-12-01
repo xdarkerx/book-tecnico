@@ -8,7 +8,9 @@
 (function (BT) {
   const h = BT.h;
   const num = (v) => { const n = parseFloat(String(v).replace(',', '.').replace('%', '')); return isFinite(n) ? Math.max(0, Math.min(100, n)) : null; };
-  const level = (n) => (n == null ? { c: '#9098b8', t: '—' } : n >= 80 ? { c: '#00a37a', t: 'Bom' } : n >= 60 ? { c: '#d99a00', t: 'Atenção' } : { c: '#d64545', t: 'Crítico' });
+  // escala de 4 níveis: Bad < 60 · Fair 60–79 · Good 80–89 · Excellent ≥ 90
+  const LEVELS4 = [[90, '#1a7f5a', 'Excellent'], [80, '#00a37a', 'Good'], [60, '#d99a00', 'Fair'], [0, '#d64545', 'Bad']];
+  const level = (n) => { if (n == null) return { c: '#9098b8', t: '—' }; const l = LEVELS4.find(([min]) => n >= min); return { c: l[1], t: l[2] }; };
   const fmt = (n) => (n == null ? '—' : (Math.round(n * 10) / 10).toString().replace('.', ',') + '%');
   const filled = (b) => (b.data.items || []).filter((i) => num(i.value) != null);
   const rowsOf = (t) => ((t && t.rows) || []).filter((r) => r.some((c) => String(c).trim()));
@@ -109,7 +111,7 @@
       <div class="bsh-ring">${ring}<span class="bsh-lv" style="background:${lv.c}">${BT.esc(lv.t)}</span></div>
       <div class="bsh-info"><div class="bsh-kick">Cloud Security Score</div><div class="bsh-name">${BT.esc(i.label || 'Score')}</div>
         ${i.source || i.detail ? `<div class="bsh-src">${BT.esc([i.source, i.detail].filter(Boolean).join(' · '))}</div>` : ''}
-        <div class="bsh-scale"><div class="bsh-track"><span class="z1"></span><span class="z2"></span><span class="z3"></span><i style="left:${Math.max(0, Math.min(100, n || 0))}%"></i></div><div class="bsh-marks"><span>0</span><span style="left:60%">60</span><span style="left:80%">80</span><span style="left:100%">100</span></div><div class="bsh-legend"><span><b style="background:#d64545"></b>Crítico &lt; 60</span><span><b style="background:#d99a00"></b>Atenção 60–79</span><span><b style="background:#00a37a"></b>Bom ≥ 80</span></div></div>
+        <div class="bsh-scale"><div class="bsh-track"><span class="z1"></span><span class="z2"></span><span class="z3"></span><span class="z4"></span><i style="left:${Math.max(0, Math.min(100, n || 0))}%"></i></div><div class="bsh-marks"><span>0</span><span style="left:60%">60</span><span style="left:80%">80</span><span style="left:90%">90</span><span style="left:100%">100</span></div><div class="bsh-legend"><span><b style="background:#d64545"></b>Bad &lt; 60</span><span><b style="background:#d99a00"></b>Fair 60–79</span><span><b style="background:#00a37a"></b>Good 80–89</span><span><b style="background:#1a7f5a"></b>Excellent ≥ 90</span></div></div>
         ${c ? `<div class="bsh-cmp" style="color:${c.color};border-color:${c.color}33;background:${c.color}0f">${BT.esc(c.text)}</div>` : ''}</div>
       ${tiles.length ? `<div class="bsh-risk">${tiles.map(([l, v, col]) => `<div style="--c:${col}"><b>${v}</b><span>${BT.esc(l)}</span></div>`).join('')}</div>` : ''}
     </div>`;
