@@ -244,7 +244,7 @@
 .bsh-src{font-size:10.5px;color:#5f6788;margin-top:2px}
 .bsh-scale{margin-top:12px;max-width:640px}
 .bsh-track{position:relative;display:flex;height:8px;border-radius:4px;overflow:visible}
-.bsh-track span{display:block;height:100%}.bsh-track .z1{width:60%;background:#f6d4d4;border-radius:4px 0 0 4px}.bsh-track .z2{width:20%;background:#f8e6b8}.bsh-track .z3{width:20%;background:#c9eedf;border-radius:0 4px 4px 0}
+.bsh-track span{display:block;height:100%}.bsh-track .z1{width:60%;background:#f6d4d4;border-radius:4px 0 0 4px}.bsh-track .z2{width:20%;background:#f8e6b8}.bsh-track .z3{width:10%;background:#c9eedf}.bsh-track .z4{width:10%;background:#a6dcc6;border-radius:0 4px 4px 0}
 .bsh-track i{position:absolute;top:50%;width:14px;height:14px;border-radius:50%;background:var(--lv);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transform:translate(-50%,-50%)}
 .bsh-marks{position:relative;height:13px;font-size:8.5px;color:#8890b0;font-family:var(--book-mono)}
 .bsh-marks span{position:absolute;top:2px;transform:translateX(-50%)}.bsh-marks span:first-child{left:0;transform:none}.bsh-marks span:last-child{transform:translateX(-100%)}

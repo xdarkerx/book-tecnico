@@ -66,6 +66,11 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   const f4 = C.rowsOf(d2, dez).find((r) => r.id === 'cus:f4');
   assert.deepStrictEqual(J([f4.prevMissing, f4.diff]), [true, 0]);
   assert.ok(/sem dado no mês anterior/.test(C.render({ data: Object.assign({ showChart: false }, d2) }, { state: dez })));
+  // resumo no singular quando muda 1 indicador
+  const one = C.render({ data: { showChart: false, showTable: false, prev: { label: '11/2026', metrics: C.metricsOf(nov) } } }, { state: vms([['a', 'Ligado', 'x', '1 GB', 'P'], ['b', 'Ligado', 'x', '1 GB', 'P'], ['c', 'Ligado', 'x', '1 GB', 'P']]) });
+  assert.ok(/1 de 1 indicador mudou: 1 aumentou\./.test(one), one);
+  const sum = C.render({ data: { showChart: false, showTable: false, prev: { label: '11/2026', metrics: C.metricsOf(nov, custom) }, custom } }, { state: dez });
+  assert.ok(/5 de 5 indicadores mudaram: 5 aumentaram\./.test(sum), sum);
   // no editor o ctx pode vir sem state: usa o book aberto
   const keep = BT.store; BT.store = Object.assign({}, keep, { state: dez });
   try { assert.deepStrictEqual(J(C.tablesOf(undefined).map((t) => [t.key, t.rows.length])), [[tk, 3]]); } finally { BT.store = keep; }
@@ -336,6 +341,14 @@ assert.strictEqual(sd.recs.rows.length, 4); ok('riscos: o filtro não altera os 
 assert.deepStrictEqual([B.riskLevelOf('HIGH'), B.riskLevelOf('Média'), B.riskLevelOf('Informational'), B.riskLevelOf('Disaster')], ['alta', 'media', 'info', 'critica']); ok('riscos: reconhece português e inglês');
 const exp = defs.score.render({ data: sd }, { target: 'web', state: { meta: { riscosExport: ['critica'] } } });
 assert.ok(exp.includes('API key antiga') && exp.includes('SL_OPEN') && !/Riscos exibidos/.test(exp)); ok('exportação mostra tudo o que está no book (o filtro é só na importação)');
+
+// escala de 4 níveis do Cloud Security Score: Bad < 60 · Fair 60–79 · Good 80–89 · Excellent ≥ 90
+{
+  const lv = (v) => (defs.score.render({ data: { items: [{ label: 'S', value: String(v) }] } }, { target: 'preview' }).match(/class="bsh-lv"[^>]*>([^<]+)</) || [])[1];
+  assert.deepStrictEqual([lv(45), lv(60), lv(79), lv(80), lv(89), lv(90), lv(100)], ['Bad', 'Fair', 'Fair', 'Good', 'Good', 'Excellent', 'Excellent']);
+  assert.ok(/Excellent ≥ 90/.test(defs.score.render({ data: { items: [{ label: 'S', value: '93' }] } }, { target: 'preview' })));
+  ok('score: escala de 4 níveis (Bad, Fair, Good e Excellent) no cartão e na legenda');
+}
 
 // Cloud Guard: só a pontuação atual, gráficos de risco e o que mostrar
 const cg = B.scoreFromSheets('oci', [

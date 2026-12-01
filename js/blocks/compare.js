@@ -207,7 +207,12 @@
   function summaryText(rows) {
     const ch = rows.filter((r) => r.diff !== 0);
     if (!ch.length) return 'Sem diferenças em relação ao mês de comparação.';
-    return `${ch.length} de ${rows.length} indicador(es) mudaram: ${ch.filter((r) => r.diff > 0).length} aumentaram e ${ch.filter((r) => r.diff < 0).length} diminuíram.`;
+    // singular/plural certo: "1 de 5 indicadores mudou: 1 aumentou e nenhum diminuiu."
+    const up = ch.filter((r) => r.diff > 0).length, down = ch.filter((r) => r.diff < 0).length;
+    const verb = (n, um, varios) => (n === 0 ? `nenhum ${um}` : `${n} ${n === 1 ? um : varios}`);
+    const parts = [up && verb(up, 'aumentou', 'aumentaram'), down && verb(down, 'diminuiu', 'diminuíram')].filter(Boolean);
+    const ind = rows.length === 1 ? 'indicador' : 'indicadores';
+    return `${ch.length} de ${rows.length} ${ind} ${ch.length === 1 ? 'mudou' : 'mudaram'}: ${parts.join(' e ')}.`;
   }
 
   BT.blocks.register('compare', {
