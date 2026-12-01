@@ -27,6 +27,7 @@
   /** Planilhas do book: [{ key, label, where, title, cols, rows }] (a chave é a mesma das métricas automáticas) */
   function tablesOf(state) {
     const out = [];
+    state = state || BT.store.state || {}; // no editor, ctx.state pode não vir: usa o book aberto
     (state.groups || []).forEach((g) => g.sections.forEach((s) => s.blocks.forEach((b, bi) => {
       if (b.type !== 'table' || b.include === false) return;
       const where = g.title === s.title ? s.title : `${g.title} › ${s.title}`;
