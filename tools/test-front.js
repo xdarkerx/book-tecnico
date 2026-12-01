@@ -505,6 +505,18 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   // 📄 sessão do book original (GERAR-BOOK "sessao-<cliente>.json") → itens da revisão + relatório
   BT.uid = ((n) => (p) => p + (++n))(0); BT.session = { MONTHS: ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'] };
   for (const f of ['core/sanitize.js', 'import/mappers/storage.js', 'import/mappers/baseline.js', 'import/legacy-session.js']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), { window: { BT } });
+  {
+    // "Todos os recursos" do portal Azure em português vira o Baseline (contagem por tipo)
+    vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'import', 'detect.js'), 'utf8'), { window: { BT } });
+    const F = ['NOME', 'TIPO', 'GRUPO DE RECURSOS', 'LOCAL', 'ASSINATURA', 'LINK DE RECURSOS'];
+    assert.deepStrictEqual([BT.importer.detect.provider(F, 'recursos.csv'), BT.importer.detect.kind(F)], ['azure', 'baseline']);
+    const prevP = BT.data.providers; BT.data.providers = Object.assign({}, prevP, { azure: { label: 'Azure' } });
+    const rows = [['a', 'Conjunto de escalas da máquina virtual'], ['b', 'Conjunto de escalas da máquina virtual'], ['c', 'Serviço do Kubernetes'], ['d', 'Banco de dados SQL'], ['e', 'Coisa nova']].map(([n, t]) => ({ NOME: n, TIPO: t }));
+    const bl = BT.importer.mappers.baseline.map({ fields: F, rows }, 'azure', { sheets: [] });
+    BT.data.providers = prevP;
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(bl.map((x) => [x.categoria, x.qtd, x._known]))), [['Scale Sets (VMSS)', '2', true], ['Kubernetes (AKS)', '1', true], ['SQL Databases', '1', true], ['Coisa nova', '1', false]]);
+    ok('importar: "Todos os recursos" do portal Azure em português vira o Baseline com as categorias certas');
+  }
   const L = BT.importer.legacy;
   const sess = {
     v: 5, savedAt: '2026-10-06T00:00:00Z',

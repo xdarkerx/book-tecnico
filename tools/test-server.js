@@ -495,6 +495,36 @@ async function main() {
   const [av] = await az.pull({ tenantId: 't', clientId: 'c', clientSecret: 's', subscriptionIds: 's1' }, 'servers');
   assert.deepStrictEqual([av.rows[0].Name, av.rows[0]['Private IP Address'], av.rows[0]['Power State'], av.rows[0]['Resource Group']], ['vm1', '172.16.0.4', 'VM running', 'RG-PROD']); ok('Azure VMs + IP + power state');
   assert.deepStrictEqual(av.rows.map((r) => [r['Gerenciado por'], r['Grupo gerenciado']]), [['', ''], ['Cluster AKS', 'aks-prd / np1'], ['Scale set (VMSS)', 'vmss-web']]); ok('Azure: nós do AKS e VMs de scale set marcados');
+  {
+    // scale set "Uniform" (node pool do AKS com grupo de nós de nome próprio): as instâncias entram em Servidores
+    const SS = '/subscriptions/s9/resourceGroups/rg-nodes/providers/Microsoft.Compute/virtualMachineScaleSets/aks-default-1-vmss';
+    mock((url) => {
+      if (url.includes('oauth2')) return { access_token: 'A', expires_in: 3600 };
+      if (url.includes('managedClusters')) return { value: [{ name: 'k8s-prd', properties: { nodeResourceGroup: 'rg-nodes' } }] };
+      if (url.includes('virtualMachineScaleSets?')) return { value: [{ id: SS, name: 'aks-default-1-vmss', location: 'brazilsouth', sku: { name: 'Standard_D4s_v5' }, tags: { 'aks-managed-poolName': 'default' }, properties: { orchestrationMode: 'Uniform', virtualMachineProfile: { storageProfile: { osDisk: { osType: 'Linux' } } } } }] };
+      if (url.includes(SS + '/virtualMachines')) return { value: [{ id: SS + '/virtualMachines/0', name: 'aks-default-1-vmss_0', location: 'brazilsouth', properties: { osProfile: { computerName: 'aks-default-1-vmss000000' }, instanceView: { statuses: [{ code: 'PowerState/running', displayStatus: 'VM running' }] } } }] };
+      if (url.includes(SS + '/networkInterfaces')) return { value: [{ properties: { virtualMachine: { id: SS + '/virtualMachines/0' }, ipConfigurations: [{ properties: { privateIPAddress: '10.224.0.4' } }] } }] };
+      return { value: [] };
+    });
+    const [ss] = await az.pull({ tenantId: 't9', clientId: 'c', clientSecret: 's', subscriptionIds: 's9' }, 'servers');
+    const r = ss.rows[0] || {};
+    assert.deepStrictEqual([ss.rows.length, r.Name, r['Private IP Address'], r['Power State'], r['OS Name'], r['VM Size'], r['Gerenciado por'], r['Grupo gerenciado']],
+      [1, 'aks-default-1-vmss000000', '10.224.0.4', 'VM running', 'Linux', 'Standard_D4s_v5', 'Cluster AKS', 'k8s-prd / default']);
+    ok('Azure: nós de node pool do AKS (scale set Uniform) entram em Servidores com IP, estado e cluster');
+    // sem cofre do Azure Backup: o backup automático do Azure SQL entra como política
+    const DB = '/subscriptions/s9/resourceGroups/rg/providers/Microsoft.Sql/servers/sql-1/databases/app-db';
+    mock((url) => {
+      if (url.includes('oauth2')) return { access_token: 'A', expires_in: 3600 };
+      if (url.includes('Microsoft.Sql/servers?')) return { value: [{ id: '/subscriptions/s9/resourceGroups/rg/providers/Microsoft.Sql/servers/sql-1', name: 'sql-1' }] };
+      if (url.includes('sql-1/databases?')) return { value: [{ id: DB.replace('app-db', 'master'), name: 'master' }, { id: DB, name: 'app-db', properties: { creationDate: '2025-03-01T00:00:00Z' } }] };
+      if (url.includes('backupShortTermRetentionPolicies')) return { properties: { retentionDays: 7 } };
+      if (url.includes('backupLongTermRetentionPolicies')) return { properties: { weeklyRetention: 'P4W', monthlyRetention: 'PT0S', yearlyRetention: 'PT0S' } };
+      return { value: [] };
+    });
+    const [bk] = await az.pull({ tenantId: 't9', clientId: 'c', clientSecret: 's', subscriptionIds: 's9' }, 'backup');
+    assert.deepStrictEqual(bk.rows.map((x) => [x.Item, x['Situação'], x['Retenção']]), [['app-db (sql-1)', 'Política ativa', '7 dias + longo prazo P4W']]);
+    ok('Azure: backup automático do Azure SQL (retenção curta e de longo prazo) entra em Backup');
+  }
 
   // GCP
   const sa = { client_email: 'bot@p.iam.gserviceaccount.com', private_key: pem, project_id: 'proj-1' };

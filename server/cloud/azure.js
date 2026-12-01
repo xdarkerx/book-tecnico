@@ -30,6 +30,11 @@ async function arm(cfg, pathOrUrl) {
   }
   return out;
 }
+/** GET de um recurso só (sem lista). */
+async function armGet(cfg, path) {
+  const tk = await token(cfg);
+  return (await U.request(ARM + path, { headers: { authorization: 'Bearer ' + tk } })).json();
+}
 async function subscriptions(cfg) {
   const ids = U.list(cfg.subscriptionIds || cfg.subscriptionId);
   if (ids.length) return ids;
@@ -76,6 +81,30 @@ async function pull(cfg, kind, opts = {}) {
           'Power State': powerById[v.id.toLowerCase()] || '', 'Location': v.location, 'Resource Group': rg(v.id), 'VM Size': p.hardwareProfile?.vmSize || '', 'Environment': v.tags?.Environment || v.tags?.environment || v.tags?.env || '', 'Criado em': String(p.timeCreated || '').slice(0, 10),
           ...U.managedCols(managedOf(v)) });
       }
+      // scale sets "Uniform" (ex.: node pools do AKS): as instâncias não aparecem na lista de VMs
+      const aksByRg = {};
+      for (const k of await arm(cfg, `${S}/providers/Microsoft.ContainerService/managedClusters?api-version=2024-02-01`).catch(() => [])) {
+        const nrg = k.properties?.nodeResourceGroup; if (nrg) aksByRg[nrg.toLowerCase()] = k.name;
+      }
+      const sets = (await arm(cfg, `${S}/providers/Microsoft.Compute/virtualMachineScaleSets?api-version=2024-03-01`).catch(() => [])).filter((x) => x.properties?.orchestrationMode !== 'Flexible');
+      await U.pool(sets, 4, async (ss) => {
+        const insts = await arm(cfg, `${ss.id}/virtualMachines?api-version=2024-03-01&$expand=instanceView`).catch(() => []);
+        const ssNics = await arm(cfg, `${ss.id}/networkInterfaces?api-version=2018-10-01`).catch(() => []);
+        const ipOf = {};
+        for (const n of ssNics) { const vm = n.properties?.virtualMachine?.id; const ip = n.properties?.ipConfigurations?.[0]?.properties?.privateIPAddress; if (vm && ip) ipOf[vm.toLowerCase()] = ip; }
+        const prof = ss.properties?.virtualMachineProfile || {}; const t = ss.tags || {};
+        const cluster = aksByRg[rg(ss.id).toLowerCase()] || t['aks-managed-cluster-name'];
+        const pool = t['aks-managed-poolName'] || '';
+        const managed = cluster || pool || /^aks-/i.test(ss.name) ? ['Cluster AKS', (cluster || rg(ss.id)) + (pool ? ' / ' + pool : '')] : ['Scale set (VMSS)', ss.name];
+        for (const i of insts) {
+          const q = i.properties || {}; const img = q.storageProfile?.imageReference || prof.storageProfile?.imageReference || {};
+          const power = ((q.instanceView?.statuses) || []).find((x) => /^PowerState\//.test(x.code));
+          const os = q.storageProfile?.osDisk?.osType || prof.storageProfile?.osDisk?.osType || '';
+          rows.push({ 'Name': q.osProfile?.computerName || i.name, 'Private IP Address': ipOf[String(i.id).toLowerCase()] || '', 'OS Name': [os, img.offer, img.sku].filter(Boolean).join(' '),
+            'Power State': power ? power.displayStatus || power.code.split('/')[1] : '', 'Location': i.location || ss.location, 'Resource Group': rg(ss.id), 'VM Size': i.sku?.name || ss.sku?.name || '',
+            'Environment': t.Environment || t.environment || t.env || '', 'Criado em': String(q.timeCreated || '').slice(0, 10), ...U.managedCols(managed) });
+        }
+      });
     }
     if (kind === 'storage') {
       // capacidade usada de cada storage account: métrica UsedCapacity do Azure Monitor (última hora com dado)
@@ -138,6 +167,20 @@ const wantPolicies = (o) => (o.backupMode || 'both') !== 'jobs';
 /** Backup do período: jobs dos cofres do Recovery Services (Azure Backup) e/ou as políticas dos cofres. */
 async function backupJobs(cfg, S, p, opts = {}) {
   const rows = [];
+  // Azure SQL: backup automático (point-in-time restore) com a retenção configurada em cada banco
+  if (wantPolicies(opts)) {
+    for (const sv of await arm(cfg, `${S}/providers/Microsoft.Sql/servers?api-version=2021-11-01`).catch(() => [])) {
+      for (const db of await arm(cfg, `${sv.id}/databases?api-version=2021-11-01`).catch(() => [])) {
+        if (/^master$/i.test(db.name)) continue;
+        const st = await armGet(cfg, `${db.id}/backupShortTermRetentionPolicies/default?api-version=2021-11-01`).catch(() => null);
+        const lt = await armGet(cfg, `${db.id}/backupLongTermRetentionPolicies/default?api-version=2021-11-01`).catch(() => null);
+        const days = st?.properties?.retentionDays; const L = lt?.properties || {};
+        const ltr = [L.weeklyRetention, L.monthlyRetention, L.yearlyRetention].filter((x) => x && x !== 'PT0S').join(' / ');
+        rows.push({ 'Item': `${db.name} (${sv.name})`, 'Situação': 'Política ativa', 'Ferramenta': 'Azure SQL — backup automático', 'Frequência': 'Contínuo (point-in-time restore)',
+          'Retenção': [days ? `${days} dias` : '', ltr ? 'longo prazo ' + ltr : ''].filter(Boolean).join(' + ') || '—', 'Criado em': String(db.properties?.creationDate || '').slice(0, 10) });
+      }
+    }
+  }
   const RET = (r) => (r && r.retentionDuration ? `${r.retentionDuration.count} ${({ Days: 'dias', Weeks: 'semanas', Months: 'meses', Years: 'anos' })[r.retentionDuration.durationType] || r.retentionDuration.durationType}` : '');
   const ST = { Completed: 'OK', CompletedWithWarnings: 'OK com avisos', Failed: 'Falha', InProgress: 'Em andamento', Cancelled: 'Cancelado' };
   const fmt = (d) => d.toISOString().slice(0, 19).replace('T', ' '); // filtro do Azure Backup: "yyyy-mm-dd hh:mm:ss"

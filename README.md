@@ -212,7 +212,8 @@ usar ⧉ na lista para gerar o próximo mês.
 - **Auto scaling e clusters:** VMs de Auto Scaling (AWS), instance pool (OCI), scale set (Azure) e grupo gerenciado
   (GCP), e os nós de Kubernetes (EKS, OKE, AKS, GKE), mudam o tempo todo. Por padrão elas saem da lista de servidores e
   do painel de VMs e entram na tabela **Auto scaling e clusters** da seção Servidores, com uma linha por grupo/cluster
-  (VMs, ligadas, tamanhos, SO e local). Na tela de sincronizar dá para escolher **Listar junto com as VMs**.
+  (VMs, ligadas, tamanhos, SO e local). Na tela de sincronizar dá para escolher **Listar junto com as VMs**. Na Azure,
+  as instâncias de scale set "Uniform" (o padrão dos node pools do AKS) também entram, com o nome do cluster.
 - **Abrangência:** a busca cobre todos os compartimentos (OCI), grupos de recursos (Azure) e projetos (GCP).
 - **Regiões da OCI:** com o campo **Regiões** da conexão vazio, ele busca em todas as regiões assinadas da tenancy.
 - **Backup:** traz sempre só o do mês do book, na seção **Backup** de cada cloud (Item, Situação, Ferramenta,
@@ -220,7 +221,8 @@ usar ⧉ na lista para gerar o próximo mês.
   - **OCI:** backups de boot volume e block volume;
   - **AWS:** snapshots EBS, incluindo os do AWS Backup e do DLM; as políticas são os planos do AWS Backup e as políticas
     do DLM (sem permissão `backup:ListBackupPlans` / `dlm:GetLifecyclePolicies`, a sincronização avisa);
-  - **Azure:** jobs dos cofres do Azure Backup;
+  - **Azure:** jobs e políticas dos cofres do Azure Backup e o backup automático de cada banco do **Azure SQL**
+    (retenção point-in-time e de longo prazo);
   - **GCP:** snapshots de disco.
 
 **Importação padrão (por usuário):** em ⚙️ Configurações › Usuário › **📥 Importação padrão** você define o que já vem
@@ -476,6 +478,7 @@ Use **⬆ Importar arquivo… › 📦 ZIP baseline** em "Novo book" ou em **�
 | `manifest.json` | capa: `cliente`, `mes`, `ano`, `area`, `responsavel`, `time`, `subtitulo`, `governanca{}`, e `textos{"Seção": "texto"}` |
 | `logo.png` (na raiz) | logo do cliente na capa |
 | `oci/servidores.csv`, `aws/storage.xlsx`, `azure/redes.csv`, `vmware/rvtools.xlsx`, `oci/baseline.csv` | a pasta indica o provedor e o nome indica a seção; exports nativos são reconhecidos |
+| `azure/recursos.csv` (portal Azure › Todos os recursos › Exportar para CSV, em inglês ou português) | vira o **Baseline** (contagem por tipo: VMs, scale sets, AKS, SQL, storage accounts…). Esse export não traz IP, SO nem estado: para Servidores e Backup use a sincronização pela API |
 | `operacoes/incidentes.csv`, `book/equipe.csv` … | seções que casam pelo nome |
 | `aws/geral.csv` (ou `tenant.csv` dentro da pasta da cloud) | **Geral › Tenant** daquela cloud (colunas no formato da cloud, como na tabela acima) |
 | `aws/security-score.csv` | pontuação do **Cloud Security Score** na Segurança daquela cloud. Colunas: `Conta`, `Pontuação` (0–100, ou com `Máximo`), `Fonte`, `Detalhe` |
