@@ -636,6 +636,18 @@ exemplo 10/2026 → 11/2026):
   "Linhas da planilha (por Hostname)" ou "Indicador Servidores".
 - **O que entrou e saiu:** nas planilhas, a linha lista os itens que entraram e os que saíram em relação ao outro mês,
   por exemplo "Entraram (2): srv-d, srv-e · Saíram (1): srv-b". Para esconder essa lista, desmarque **Listar o que entrou e saiu**.
+- **Campos adicionais:** contas próprias sobre qualquer planilha do book, calculadas no mês atual e no de comparação.
+  Em **＋ Campo adicional**, escolha a planilha e a conta:
+
+  | Conta | Exemplo |
+  |---|---|
+  | Quantidade de linhas | Quantos servidores tem a planilha "VMs" |
+  | Linhas em que a coluna… (= ou contém) | Status = Desligado · SO contém Windows |
+  | Soma da coluna | Total de Disco / Size in GBs (GB, TB e MB viram GB) |
+  | Valores diferentes da coluna | Quantos compartimentos ou regiões diferentes |
+
+  O nome é opcional (vazio = nome automático, ex.: "Status = Desligado"). Os campos ficam no bloco e passam para o
+  próximo mês quando o book é copiado. Eles sempre aparecem, mesmo com as métricas automáticas desmarcadas: para tirar, remova o campo.
 - **Linhas manuais:** para números que não estão nas planilhas (ex.: custo).
 - **Exibição:** gráfico (colunas, barras ou linha) com os dois meses lado a lado e tabela com a variação (▲ ▼ =).
 - **Ocultar itens sem mudança** e **Não mostrar no book se nada mudou**, para os meses sem diferença.
