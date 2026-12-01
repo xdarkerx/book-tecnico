@@ -17,12 +17,16 @@
     let newOnly = !!d.newOnly;
     let backupMode = d.backupMode || 'policies';
     let managed = d.managed === 'list' ? 'list' : 'split';
+    const OX = (BT.importer && BT.importer.ociExport) || { OPTIONS: [], FACTORY_PARTS: [] };
+    const ociParts = new Set(Array.isArray(d.ociExportParts) ? d.ociExportParts : OX.FACTORY_PARTS);
+    const ociOthers = h('input', { type: 'checkbox', checked: !!d.ociExportOthers });
     const msg = h('div');
     const save = async () => {
       msg.innerHTML = '';
       if (!sev.size) return msg.appendChild(h('div', { class: 'db-result err' }, 'Escolha ao menos uma severidade do Zabbix.'));
       try {
-        await BT.auth.saveImportDefaults({ zabbixSeverities: [...sev], risks: [...risks], newOnly, zabbixAllHosts: allHosts.checked, backupMode, managed });
+        await BT.auth.saveImportDefaults({ zabbixSeverities: [...sev], risks: [...risks], newOnly, zabbixAllHosts: allHosts.checked, backupMode, managed,
+          ociExportParts: [...ociParts], ociExportOthers: ociOthers.checked });
         BT.ui.toast(BT.auth.user ? 'Padrões de importação salvos no seu usuário ✓' : 'Padrões de importação salvos neste navegador ✓', { type: 'ok' });
         render(); // mostra que agora são os seus
       } catch (e) { msg.appendChild(h('div', { class: 'db-result err' }, e.message)); }
@@ -47,7 +51,11 @@
         h('div', { class: 'set-help', style: { marginTop: '8px' } }, 'Os backups feitos são sempre só os do mês do book.'),
         h('div', { class: 'lbl', style: { margin: '18px 0 8px' } }, '⚙️ Auto scaling e clusters (EKS, OKE, AKS, GKE)'),
         h('div', { class: 'cprow', role: 'radiogroup' }, [['split', 'Separar (resumo por grupo / cluster)'], ['list', 'Listar junto com as VMs']].map(([v, l]) =>
-          h('label', { class: 'cp' }, [h('input', { type: 'radio', name: 'imp-mg', checked: managed === v, onchange: () => (managed = v) }), l])))
+          h('label', { class: 'cp' }, [h('input', { type: 'radio', name: 'imp-mg', checked: managed === v, onchange: () => (managed = v) }), l]))),
+        h('div', { class: 'lbl', style: { margin: '18px 0 8px' } }, '🗜️ ZIP do baseline da OCI (export em CSV) — o que vem marcado'),
+        h('div', { class: 'cprow' }, OX.OPTIONS.map(([v, l]) => chk(ociParts, v, l))),
+        h('label', { class: 'switch', style: { marginTop: '10px' } }, [ociOthers, 'Outros CSVs do export (identidade, limites, rotas, security lists…)']),
+        h('div', { class: 'set-help', style: { marginTop: '8px' } }, 'Os desmarcados continuam na revisão da importação, desmarcados: dá para marcar na hora.')
       ]),
       h('div', { class: 'set-actions' }, [msg,
         // redefinir: apaga os seus padrões e volta a usar o padrão da equipe (definido pelo administrador)

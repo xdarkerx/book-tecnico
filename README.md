@@ -474,6 +474,10 @@ Vêm **marcados** por padrão os dados de: VCN, all_resources, compute, block vo
 e Cloud Guard. Os outros CSVs (identidade, limites, rotas, security lists, políticas…) aparecem **desmarcados**
 na revisão. Marque um deles se quiser incluí-lo.
 
+Para mudar o que vem marcado: **⚙️ Usuário › 📥 Importação padrão › 🗜️ ZIP do baseline da OCI** (só para você) ou
+**Padrões da equipe** (para todos). Um tipo desmarcado lá continua na revisão, desmarcado, como CSV.
+"Outros CSVs do export" faz os demais virem marcados.
+
 > Para ler `.xlsx`, o app carrega a biblioteca SheetJS da internet (CDN). Sem internet, salve a
 > planilha como CSV, porque o CSV tem leitor próprio e funciona offline.
 

@@ -386,6 +386,8 @@ async function savePrefs(req, body = {}) {
     if (['jobs', 'policies', 'both'].includes(d.backupMode)) out.backupMode = d.backupMode;
     if (['split', 'list'].includes(d.managed)) out.managed = d.managed;
     if (Array.isArray(d.vulnSeverities)) out.vulnSeverities = d.vulnSeverities.filter((s) => ['Crítica', 'Alta', 'Média', 'Baixa', 'Informativa'].includes(s));
+    if (Array.isArray(d.ociExportParts)) out.ociExportParts = [...new Set(d.ociExportParts.filter((s) => typeof s === 'string' && /^[a-z_]{1,40}$/.test(s)))].slice(0, 60);
+    if (d.ociExportOthers != null) out.ociExportOthers = !!d.ociExportOthers;
     prefs.importDefaults = out;
   }
   await db().kvSet('users', a.user.id, Object.assign({}, a.user, { prefs }));

@@ -12,6 +12,12 @@
   const USED = ['all_resources', 'compute', 'block_volumes', 'block_volumes_backups', 'object_storage_buckets', 'network_vcn', 'network_subnet',
     'network_drgs', 'network_drg_ipsec_tunnels', 'network_drg_virtual_circuits', 'security_cloud_guards'];
   const KEY = ['compute', 'network_vcn', 'all_resources'];
+  // o que dá para marcar/desmarcar nas opções (⚙️ Usuário › Importação padrão); os CSVs de rede auxiliares seguem a VCN
+  const OPTIONS = [['network_vcn', '🌐 VCN (redes e topologia)'], ['all_resources', '📦 All resources (baseline)'], ['compute', '🖥️ Compute (servidores)'],
+    ['block_volumes', '💾 Block volumes (e políticas de backup)'], ['object_storage_buckets', '🪣 Storage buckets'], ['block_volumes_backups', '🗄️ Block volumes backup (feitos no mês)'],
+    ['security_cloud_guards', '🛡️ Cloud Guard (alvos)']];
+  const NET_AUX = ['network_subnet', 'network_drgs', 'network_drg_ipsec_tunnels', 'network_drg_virtual_circuits'];
+  const FACTORY_PARTS = OPTIONS.map((o) => o[0]);
   // nome do arquivo → [prefixo (tenancy), parte]; a parte mais longa que casar ganha (network_drgs antes de network)
   const PARTS = [...USED, 'announcements', 'api_gateways', 'certificates', 'database', 'database_backups', 'database_db_all', 'database_db_pdbs', 'database_db_vm_bm',
     'errors', 'identity_compartments', 'identity_domains', 'identity_domains_auth', 'identity_domains_dyngroup', 'identity_domains_groups', 'identity_domains_idps',
@@ -170,12 +176,18 @@
     let out = items.slice();
     for (const [prefix, list] of Object.entries(groups)) {
       if (!list.some((x) => KEY.includes(x.part))) continue;
-      const csv = {}; list.forEach((x) => (csv[x.part] = x.rows));
+      const defs = (BT.auth && BT.auth.importDefaults && BT.auth.importDefaults()) || {};
+      // partes marcadas nas opções (padrão: as 7 do FACTORY_PARTS); os CSVs auxiliares de rede seguem a VCN
+      const on = new Set(Array.isArray(defs.ociExportParts) ? defs.ociExportParts : FACTORY_PARTS);
+      const isOn = (part) => on.has(part) || (NET_AUX.includes(part) && on.has('network_vcn'));
+      const csv = {}; list.forEach((x) => { if (isOn(x.part)) csv[x.part] = x.rows; });
+      // o tenant sai de qualquer CSV da tenancy, mesmo com tudo desmarcado
+      const anyRow = list.find((x) => x.rows && x.rows.length);
+      if (!Object.keys(csv).length && anyRow) csv._tenant = [anyRow.rows[0]];
       const meta = (T && T.meta) || {};
       const y = Number(meta.ano), mo = Number(meta.mes);
       const pad = (n) => String(n).padStart(2, '0');
       const per = y && mo ? { from: `${y}-${pad(mo)}-01`, to: `${y}-${pad(mo)}-${pad(new Date(y, mo, 0).getDate())}` } : {};
-      const defs = (BT.auth && BT.auth.importDefaults && BT.auth.importDefaults()) || {};
       // backups feitos: vêm marcados quando o ZIP traz block_volumes_backups (políticas + backups do mês), salvo "só feitos"
       const backupMode = defs.backupMode === 'jobs' ? 'jobs' : csv.block_volumes_backups ? 'both' : (defs.backupMode || 'policies');
       const results = toResults(csv, Object.assign({ backupMode }, per));
@@ -183,9 +195,14 @@
       const label = BT.data.providers.oci.label;
       const made = await BT.importer.cloud.cloudItems('oci', results, { label, account: '', primary: true, k: 'oci', key, pf: { managed: defs.managed === 'list' ? 'list' : 'split' } });
       made.forEach((m) => { m.api = false; m.path = m.path.replace(label + ' · ', `${label} · ${prefix} · `).replace('(API)', '(export)'); });
-      const used = new Set(list.filter((x) => USED.includes(x.part)).map((x) => x.it));
-      const rest = new Set(list.filter((x) => !USED.includes(x.part)).map((x) => x.it));
-      rest.forEach((it) => { it.include = false; it.offByDefault = true; it.note = 'export da OCI: a sincronização não usa este arquivo (marque para incluir)'; });
+      // usados = convertidos (saem da lista); desmarcados nas opções = ficam como CSV, desmarcados; os outros seguem "Outros CSVs"
+      const used = new Set(list.filter((x) => USED.includes(x.part) && isOn(x.part)).map((x) => x.it));
+      const rest = new Set(list.filter((x) => !used.has(x.it)).map((x) => x.it));
+      list.filter((x) => rest.has(x.it)).forEach((x) => {
+        const off = USED.includes(x.part); // parte convertível, mas desmarcada nas opções
+        x.it.include = off ? false : !!defs.ociExportOthers; x.it.offByDefault = !x.it.include;
+        x.it.note = off ? 'export da OCI: desmarcado nas suas opções (⚙️ Usuário › Importação padrão)' : 'export da OCI: a sincronização não usa este arquivo' + (x.it.include ? '' : ' (marque para incluir)');
+      });
       // os itens convertidos entram no lugar do primeiro CSV da tenancy; os CSVs usados saem da lista
       const at = out.findIndex((it) => used.has(it) || rest.has(it));
       out = out.filter((it) => !used.has(it));
@@ -197,5 +214,5 @@
   }
 
   BT.importer = BT.importer || {};
-  BT.importer.ociExport = { partOf, toResults, convert };
+  BT.importer.ociExport = { partOf, toResults, convert, OPTIONS, FACTORY_PARTS };
 })(window.BT);

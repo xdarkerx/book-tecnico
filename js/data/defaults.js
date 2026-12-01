@@ -22,7 +22,10 @@
       newOnly: false,
       backupMode: 'policies',     // só as políticas / agendamentos
       managed: 'split',           // VMs de auto scaling e nós de cluster: resumo à parte (não entram na lista de servidores)
-      vulnSeverities: ['Crítica', 'Alta']
+      vulnSeverities: ['Crítica', 'Alta'],
+      // ZIP do baseline da OCI (export em CSV): partes que entram marcadas; as outras vêm desmarcadas na revisão
+      ociExportParts: ['network_vcn', 'all_resources', 'compute', 'block_volumes', 'object_storage_buckets', 'block_volumes_backups', 'security_cloud_guards'],
+      ociExportOthers: false      // demais CSVs do export (identidade, limites, rotas…)
     }
   };
   const clone = (o) => JSON.parse(JSON.stringify(o));
