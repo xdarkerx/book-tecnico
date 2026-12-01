@@ -411,6 +411,10 @@ está numa seção que tem planilha, aparece o botão **Usar esta planilha**). A
 ser trocadas (ex.: **Agrupar por** Ferramenta), e **Valores usados** mostra as linhas que entram. O painel acompanha a
 planilha: ao editar as linhas, os indicadores do book são recalculados.
 
+**O que aparece no painel:** além das partes (quadros, gráficos, resumo), cada indicador do topo pode ser desligado
+em **Indicadores mostrados** (ex.: tirar "Full" do Backup, "Memória" das VMs ou "Regiões" do Object Storage), e
+**Fonte no rodapé** tira a linha "Fonte: …" do fim do painel. Vale para a pré-visualização, o PDF e o Word.
+
 #### Storages físicos via SNMP (Dell, Seagate, Synology, QNAP, TrueNAS)
 Em **🔑 Conexões › 🗄️ Storage (SNMP)**, cadastre um storage por linha: `endereço ; nome ; comunidade ; localidade ; fabricante`
 (só o endereço é obrigatório; nome e localidade vêm do SNMP quando ficam em branco; comunidade vazia usa a

@@ -230,6 +230,18 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   const w = defs['storage-health'].word({ data: sh }, { target: 'word' });
   assert.ok(/<table/.test(w) && /Capacidade crítica/i.test(w) && !/ipn-grid/.test(w)); ok('painéis: versão Word em tabelas');
   assert.strictEqual(defs['storage-health'].isEmpty({ data: defs['storage-health'].create() }), true); ok('painéis: bloco novo fica vazio até a sincronização');
+  {
+    // cada indicador e a fonte do rodapé podem ser tirados
+    const bkOff = Object.assign({}, bk, { fetchedAt: '01/11/2026', show: { k_grupos: false, k_b: false, fonte: false } });
+    const hOff = defs['backup-panel'].render({ data: bkOff }, {});
+    assert.ok(/Políticas configuradas/.test(hOff) && !/Com políticas próprias/.test(hOff) && !/Full<\/div>/.test(hOff) && !/ipn-src/.test(hOff) && /--n:2/.test(hOff));
+    assert.ok(/ipn-src/.test(defs['backup-panel'].render({ data: bk }, {}))); ok('painéis: indicadores e fonte podem ser removidos um a um (backup)');
+    const shOff = defs['storage-health'].render({ data: Object.assign({}, sh, { show: { k_loc: false, k_ok: false } }) }, {});
+    assert.ok(!/Localidades<\/div>/.test(shOff) && !/Sem alerta<\/div><div class="ipn-v">/.test(shOff) && /--n:3/.test(shOff));
+    assert.ok(!/Localidades/.test(defs['storage-health'].word({ data: Object.assign({}, sh, { show: { k_loc: false } }) }, { target: 'word' }).split('<table')[1])); ok('painéis: indicador desligado sai também do Word');
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(defs['vm-panel'].kpis({ provider: 'oci' }).map((x) => x[0]))), ['cpu', 'ram', 'grupos', 'suporte']); assert.strictEqual(defs['backup-panel'].kpis(bk).length, 4);
+    ok('painéis: editor lista os indicadores de cada painel');
+  }
   // Servidores / VMs: ligadas/desligadas, CPU e memória a partir de "specs", SO e ciclo de vida
   const vd = I.vms([
     { hostname: 'app-1', os: 'Oracle Linux 8', status: 'Ativo', env: 'Produção', group: 'prd', suporte: 'OK', specs: '2 OCPU · 16 GB RAM' },

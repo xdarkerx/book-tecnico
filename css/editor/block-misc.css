@@ -72,3 +72,4 @@
 .ipn-src-vals{text-align:left;margin-top:10px;font-size:11.5px;color:var(--tx);font-family:var(--mono);display:flex;flex-direction:column;gap:3px}
 .ipn-src-vals .lbl{font-family:inherit;margin-bottom:2px}
 @media (max-width:700px){.ipn-src-map{grid-template-columns:max-content 1fr}}
+.ipn-kpi-pick{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.ipn-kpi-pick .cprow{margin:0}

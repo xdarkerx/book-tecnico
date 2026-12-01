@@ -46,7 +46,13 @@
     return `<svg width="${size}" height="${size}" viewBox="0 0 120 120" role="img" aria-label="${esc(center + ' ' + sub)}"><circle cx="60" cy="60" r="${r}" fill="none" stroke="#eeedf7" stroke-width="14"/>${arcs}<text x="60" y="60" text-anchor="middle" font-size="${String(center).length > 6 ? 13 : 17}" font-weight="800" fill="#171C37" font-family="Poppins,Segoe UI,Arial">${esc(center)}</text><text x="60" y="75" text-anchor="middle" font-size="7" fill="#5f6788" font-family="Poppins,Segoe UI,Arial">${esc(sub)}</text></svg>`;
   }
   const note = (html) => `<div class="ipn-note">${icon('info', 18, C.p)}<div>${html}</div></div>`;
-  const src = (t) => (t ? `<div class="ipn-src">${esc(t)}</div>` : '');
+  /** parte do painel ligada? (d.show[k] === false esconde) */
+  const on = (d, k) => !(d.show && d.show[k] === false);
+  /** fonte no rodapé do painel (pode ser desligada no editor) */
+  const src = (t, d) => (t && (!d || on(d, 'fonte')) ? `<div class="ipn-src">${esc(t)}</div>` : '');
+  /** linha de indicadores: list = [[chave, html]]; cada um pode ser desligado no editor (show['k_' + chave]) */
+  const kpiRow = (d, list) => { const ks = list.filter(([k, x]) => x && on(d, 'k_' + k)).map(([, x]) => x); return ks.length ? `<div class="ipn-kpis${ks.length >= 5 ? ' k5' : ''}" style="--n:${ks.length}">${ks.join('')}</div>` : ''; };
+  const wOn = (d, list) => list.filter(([k]) => on(d, 'k_' + k)).map(([, l, v]) => [l, v]);
 
   // ── Storage On-Premises: saúde operacional ──
   const CLS = { ok: ['OK', C.green], cap: ['Capacidade', C.orange], hw: ['Hardware', C.blue], crit: ['Crítico', C.red] };
@@ -78,7 +84,7 @@
     const fwNote = (d.firmwareNote || '').trim() || (M.fw ? `${M.fw} storage(s) com atualização de firmware disponível.` : '');
     const aside = fwNote ? `<div class="ipn-fw">${icon('crit', 26, C.p)}<div><b>Atualização de firmware</b><div>${esc(fwNote)}</div></div></div>` : '';
     let out = head('db', '', 'NAS / SAN — Resumo', `Storage on-premises: condição dos equipamentos por localidade, capacidade, saúde do parque e destaques críticos${d.period ? ` — <b style="color:${C.p}">${esc(d.period)}</b>` : ''}`, aside);
-    if (show.kpis) out += `<div class="ipn-kpis k5">${kpi('device', C.p, n, 'Equipamentos', 'inventariados')}${kpi('pin', C.blue, M.locals.length, 'Localidades', 'unidades')}${kpi('check', C.green, M.count('ok'), 'Sem alerta', 'do parque')}${kpi('warn', C.orange, att, 'Com ponto de atenção', 'do parque')}${kpi('crit', C.red, M.count('crit'), 'Críticos', 'equipamentos')}</div>`;
+    if (show.kpis) out += kpiRow(d, [['eq', kpi('device', C.p, n, 'Equipamentos', 'inventariados')], ['loc', kpi('pin', C.blue, M.locals.length, 'Localidades', 'unidades')], ['ok', kpi('check', C.green, M.count('ok'), 'Sem alerta', 'do parque')], ['att', kpi('warn', C.orange, att, 'Com ponto de atenção', 'do parque')], ['crit', kpi('crit', C.red, M.count('crit'), 'Críticos', 'equipamentos')]]);
     const right = [];
     if (show.saude) right.push(`<div class="ipn-card"><div class="ipn-h">Saúde do parque</div><div class="ipn-donut">${donut([{ value: M.count('ok'), color: C.green }, { value: att, color: C.p }], String(n), 'equipamentos', 130)}<div class="ipn-leg"><div><span class="ipn-dot" style="background:${C.p}"></span><b>${att}</b> com atenção (${n ? Math.round((att / n) * 100) : 0}%)</div><div><span class="ipn-dot" style="background:${C.green}"></span><b>${M.count('ok')}</b> sem alerta (${n ? Math.round((M.count('ok') / n) * 100) : 0}%)</div></div></div></div>`);
     if (show.origem) {
@@ -104,12 +110,12 @@
       const col = (list) => `<div>${list.map((x) => `<div class="ipn-pt"><span class="ipn-dot big" style="background:${C.red}"></span><div><b>${esc(x.name)}${x.local && x.local !== 'Sem localidade' ? ` (${esc(x.local)})` : ''}</b> — ${esc(critText(x))}.</div></div>`).join('')}</div>`;
       out += `<div class="ipn-card ipn-mt"><div class="ipn-h">Pontos críticos</div><div class="ipn-2col">${col(M.crit.slice(0, half))}${col(M.crit.slice(half))}</div></div>`;
     }
-    out += src(d.fetchedAt ? `Fonte: SNMP dos storages · coletado em ${d.fetchedAt}` : '');
+    out += src(d.fetchedAt ? `Fonte: SNMP dos storages · coletado em ${d.fetchedAt}` : '', d);
     return `<div class="ipn">${out}</div>`;
   }
   function healthWord(d) {
     const M = healthModel(d); const n = M.devs.length;
-    let out = wKpis([['Equipamentos', n], ['Localidades', M.locals.length], ['Sem alerta', M.count('ok')], ['Com ponto de atenção', n - M.count('ok')], ['Críticos', M.count('crit')]]);
+    let out = wKpis(wOn(d, [['eq', 'Equipamentos', n], ['loc', 'Localidades', M.locals.length], ['ok', 'Sem alerta', M.count('ok')], ['att', 'Com ponto de atenção', n - M.count('ok')], ['crit', 'Críticos', M.count('crit')]]));
     out += wTable(['Localidade', 'Equipamentos', 'Condição (resumo)'], M.byLocal.map((l) => [l.local, String(l.n), resumo(l.c)]));
     if (M.capList.length) out += wTitle('Capacidade crítica') + wTable(['Storage', 'Uso'], M.capList.map((x) => [x.name, pctTxt(x.pct)]));
     if (M.crit.length) out += wTitle('Pontos críticos') + wTable(['Storage', 'Ponto crítico'], M.crit.map((x) => [x.name + (x.local !== 'Sem localidade' ? ` (${x.local})` : ''), critText(x)]));
@@ -134,7 +140,7 @@
     const show = Object.assign({ kpis: true, grupos: true, volume: true }, d.show);
     const M = osModel(d); const P = d.providerLabel || 'Cloud';
     let out = head('cube', [P, d.period].filter(Boolean).join(' • '), 'Object Storage — Distribuição por ' + (d.provider === 'oci' ? 'Compartimento' : 'Grupo'), 'Visão consolidada de buckets e volume armazenado');
-    if (show.kpis) out += `<div class="ipn-kpis">${kpi('stack', C.p, M.b.length, 'Buckets', 'inventariados')}${kpi('db', C.blue, sizeTxt(M.total), 'Volume total', 'armazenados')}${kpi('folder', C.p, M.byCount.length, groupWord(d.provider), 'com buckets')}${kpi('globe', C.green, M.regions.length, 'Regiões ' + P, M.regions.map(regionName).join(' + '))}</div>`;
+    if (show.kpis) out += kpiRow(d, [['buckets', kpi('stack', C.p, M.b.length, 'Buckets', 'inventariados')], ['volume', kpi('db', C.blue, sizeTxt(M.total), 'Volume total', 'armazenados')], ['grupos', kpi('folder', C.p, M.byCount.length, groupWord(d.provider), 'com buckets')], ['regioes', kpi('globe', C.green, M.regions.length, 'Regiões ' + P, M.regions.map(regionName).join(' + '))]]);
     const cards = [];
     if (show.grupos && M.byCount.length) {
       cards.push(`<div class="ipn-card"><div class="ipn-h">Buckets por ${d.provider === 'oci' ? 'compartimento' : 'grupo'}</div><div class="ipn-hs">Quantidade e participação no total</div>${bars(M.byCount.slice(0, 10).map(([g, x]) => ({ label: g, value: x.n, pct: (x.n / M.b.length) * 100 })), M.byCount[0][1].n)}
@@ -145,15 +151,15 @@
       const top = M.byVol.slice(0, 3); const rest = M.byVol.slice(3).reduce((n, [, g]) => n + g.gb, 0);
       const parts = [...top.map(([g, x], i) => ({ label: g, gb: x.gb, color: COLORS[i] })), ...(rest > 0 ? [{ label: 'Outros', gb: rest, color: '#b7bcd1' }] : [])];
       const lead = top[0];
-      cards.push(`<div class="ipn-card"><div class="ipn-h">Distribuição do volume</div><div class="ipn-hs">${esc(lead[0])} concentra a maior parte do armazenamento</div><div class="ipn-donut">${donut(parts.map((p) => ({ value: p.gb, color: p.color })), sizeTxt(M.total), 'VOLUME TOTAL', 160)}<div class="ipn-vleg">${parts.map((p) => `<div style="border-color:${p.color}"><b>${esc(p.label)}</b><span>${sizeTxt(p.gb)}</span><em style="color:${p.color}">${pctTxt(Math.round((p.gb / (M.total || 1)) * 1000) / 10)}</em></div>`).join('')}</div></div>${note(`${esc(lead[0])} concentra ${pctTxt(Math.round((lead[1].gb / (M.total || 1)) * 1000) / 10)} do volume armazenado`)}</div>`);
+      cards.push(`<div class="ipn-card"><div class="ipn-h">Distribuição do volume</div><div class="ipn-hs">${esc(lead[0])} concentra a maior parte do armazenamento</div><div class="ipn-donut">${donut(parts.map((p) => ({ value: p.gb, color: p.color })), sizeTxt(M.total), 'VOLUME TOTAL', 160)}<div class="ipn-vleg">${parts.map((p) => `<div style="border-color:${p.color}"><b>${esc(p.label)}</b><span>${sizeTxt(p.gb)}</span><em style="color:${p.color}">${pctTxt(Math.round((p.gb / (M.total || 1)) * 1000) / 10)}</em></div>`).join('')}</div></div>${!on(d, 'nota') ? '' : note(`${esc(lead[0])} concentra ${pctTxt(Math.round((lead[1].gb / (M.total || 1)) * 1000) / 10)} do volume armazenado`)}</div>`);
     }
     if (cards.length) out += `<div class="ipn-grid${cards.length === 1 ? ' one' : ''}">${cards.join('')}</div>`;
-    out += src(`Fonte: Inventário ${P}${d.fetchedAt ? ' · coletado em ' + d.fetchedAt : ''}`);
+    out += src(`Fonte: Inventário ${P}${d.fetchedAt ? ' · coletado em ' + d.fetchedAt : ''}`, d);
     return `<div class="ipn">${out}</div>`;
   }
   function osWord(d) {
     const M = osModel(d);
-    return wKpis([['Buckets', M.b.length], ['Volume total', sizeTxt(M.total)], [groupWord(d.provider), M.byCount.length], ['Regiões', M.regions.map(regionName).join(' + ') || '—']])
+    return wKpis(wOn(d, [['buckets', 'Buckets', M.b.length], ['volume', 'Volume total', sizeTxt(M.total)], ['grupos', groupWord(d.provider), M.byCount.length], ['regioes', 'Regiões', M.regions.map(regionName).join(' + ') || '—']]))
       + wTable([d.provider === 'oci' ? 'Compartimento' : 'Grupo', 'Buckets', '%', 'Volume'], M.byCount.map(([g, x]) => [g, String(x.n), pctTxt(Math.round((x.n / (M.b.length || 1)) * 1000) / 10), sizeTxt(x.gb)]));
   }
 
@@ -173,9 +179,9 @@
     const aside = d.period ? `<div class="ipn-badge">${icon('cal', 18, C.p)}<span>${esc(d.period.toUpperCase().replace(' ', '/'))}</span></div>` : '';
     let out = head('shield', '', `BACKUP — ${P}`, M.mode === 'pol' ? 'Visão consolidada das políticas de backup' : 'Visão consolidada dos backups do período', aside);
     if (show.kpis) {
-      out += M.mode === 'pol'
-        ? `<div class="ipn-kpis">${kpi('doc', C.p, M.list.length, 'Políticas configuradas', 'Personalizadas · ' + P)}${kpi('cube', C.p, M.byGroup.length, G, 'Com políticas próprias')}${kpi('db', C.blue, M.incr || (M.full ? 0 : M.sched), M.incr || M.full ? 'Incrementais' : 'Agendamentos', 'Agendamentos')}${M.incr || M.full ? kpi('db', C.blue, M.full, 'Full', 'Agendamentos') : ''}</div>`
-        : `<div class="ipn-kpis">${kpi('doc', C.p, M.list.length, 'Backups no período', P)}${kpi('check', C.green, M.ok, 'Concluídos', 'com sucesso')}${kpi('crit', M.fail ? C.red : C.green, M.fail, 'Com falha', 'no período')}${kpi('cube', C.p, M.byGroup.length, G, 'com backup')}</div>`;
+      out += kpiRow(d, M.mode === 'pol'
+        ? [['total', kpi('doc', C.p, M.list.length, 'Políticas configuradas', 'Personalizadas · ' + P)], ['grupos', kpi('cube', C.p, M.byGroup.length, G, 'Com políticas próprias')], ['a', kpi('db', C.blue, M.incr || (M.full ? 0 : M.sched), M.incr || M.full ? 'Incrementais' : 'Agendamentos', 'Agendamentos')], ['b', M.incr || M.full ? kpi('db', C.blue, M.full, 'Full', 'Agendamentos') : '']]
+        : [['total', kpi('doc', C.p, M.list.length, 'Backups no período', P)], ['a', kpi('check', C.green, M.ok, 'Concluídos', 'com sucesso')], ['b', kpi('crit', M.fail ? C.red : C.green, M.fail, 'Com falha', 'no período')], ['grupos', kpi('cube', C.p, M.byGroup.length, G, 'com backup')]]);
     }
     if (show.grupos && M.byGroup.length) {
       const GRAD = ['linear-gradient(90deg,#5E3FE1,#8b6cf6)', 'linear-gradient(90deg,#6a3ff0,#8b6cf6)', 'linear-gradient(90deg,#1f6feb,#3b8bf5)', 'linear-gradient(90deg,#0ea5e9,#22c3ee)', 'linear-gradient(90deg,#0ea5e9,#38d0f5)'];
@@ -188,13 +194,13 @@
         : `<b>${M.list.length} backup${M.list.length !== 1 ? 's' : ''}</b> no período em <b>${groupCount(d.provider, M.byGroup.length)}</b>: <b>${M.ok}</b> concluído${M.ok !== 1 ? 's' : ''}${M.fail ? ` e <b>${M.fail}</b> com falha` : ' e nenhuma falha'}.`);
       out += note((d.resumo || '').trim() ? esc(txt) : txt);
     }
-    out += src(['Fonte: Inventário ' + P, (d.regions || []).length ? 'Região ' + d.regions.map(regionName).join(' + ') : '', d.fetchedAt ? 'Coleta em ' + d.fetchedAt : '', d.period ? d.period.replace(' ', '/') : ''].filter(Boolean).join(' · '));
+    out += src(['Fonte: Inventário ' + P, (d.regions || []).length ? 'Região ' + d.regions.map(regionName).join(' + ') : '', d.fetchedAt ? 'Coleta em ' + d.fetchedAt : '', d.period ? d.period.replace(' ', '/') : ''].filter(Boolean).join(' · '), d);
     return `<div class="ipn">${out}</div>`;
   }
   function bkWord(d) {
     const M = bkModel(d); const G = groupWord(d.provider);
-    const k = M.mode === 'pol' ? [['Políticas configuradas', M.list.length], [G, M.byGroup.length], ['Incrementais', M.incr], ['Full', M.full]] : [['Backups no período', M.list.length], ['Concluídos', M.ok], ['Com falha', M.fail], [G, M.byGroup.length]];
-    return wKpis(k) + wTable([d.provider === 'oci' ? 'Compartimento' : 'Grupo', M.mode === 'pol' ? 'Políticas' : 'Backups'], M.byGroup.map(([g, n]) => [g, String(n)]));
+    const k = M.mode === 'pol' ? [['total', 'Políticas configuradas', M.list.length], ['grupos', G, M.byGroup.length], ['a', 'Incrementais', M.incr], ['b', 'Full', M.full]] : [['total', 'Backups no período', M.list.length], ['a', 'Concluídos', M.ok], ['b', 'Com falha', M.fail], ['grupos', G, M.byGroup.length]];
+    return wKpis(wOn(d, k)) + wTable([d.provider === 'oci' ? 'Compartimento' : 'Grupo', M.mode === 'pol' ? 'Políticas' : 'Backups'], M.byGroup.map(([g, n]) => [g, String(n)]));
   }
 
   // ── Servidores / VMs: visão geral ──
@@ -221,12 +227,8 @@
     // indicadores: só capacidade e risco (quantas VMs, ligadas e desligadas já estão no resumo e nos quadros)
     // AWS/Azure/GCP pela API não trazem CPU e memória (só o tamanho da instância): esses indicadores só aparecem quando há o dado
     const grpL = VM_GROUP[d.provider] || 'Grupos'; const nGrp = M.groups.filter(([g]) => g !== '—').length;
-    const ks = [];
-    if (M.cpu) ks.push(kpi('stack', C.blue, nf(M.cpu, M.cpu % 1 ? 1 : 0), cpuL, 'alocadas'));
-    if (M.ram) ks.push(kpi('db', C.sky, sizeTxt(M.ram), 'Memória', 'alocada'));
-    if (nGrp) ks.push(kpi('device', C.p, nGrp, grpL, 'com VMs'));
-    ks.push(kpi('crit', M.sup.semSuporte.length ? C.red : C.green, M.sup.semSuporte.length, 'SO sem suporte', M.sup.atencao.length ? M.sup.atencao.length + ' com fim em até 12 meses' : 'do fabricante'));
-    if (show.kpis) out += `<div class="ipn-kpis" style="grid-template-columns:repeat(${ks.length},1fr)">${ks.join('')}</div>`;
+    if (show.kpis) out += kpiRow(d, [['cpu', M.cpu ? kpi('stack', C.blue, nf(M.cpu, M.cpu % 1 ? 1 : 0), cpuL, 'alocadas') : ''], ['ram', M.ram ? kpi('db', C.sky, sizeTxt(M.ram), 'Memória', 'alocada') : ''],
+      ['grupos', nGrp ? kpi('device', C.p, nGrp, grpL, 'com VMs') : ''], ['suporte', kpi('crit', M.sup.semSuporte.length ? C.red : C.green, M.sup.semSuporte.length, 'SO sem suporte', M.sup.atencao.length ? M.sup.atencao.length + ' com fim em até 12 meses' : 'do fabricante')]]);
     const cards = [];
     if (show.grupos && M.groups.length && !(M.groups.length === 1 && M.groups[0][0] === '—')) cards.push(`<div class="ipn-card"><div class="ipn-h">VMs por ${vmGroupWord(d.provider)}</div><div class="ipn-hs">Quantidade e participação no total</div>${bars(M.groups.slice(0, 10).map(([g, x]) => ({ label: g, value: x, pct: (x / n) * 100 })), M.groups[0][1])}</div>`);
     if (show.so && n) {
@@ -244,21 +246,21 @@
       row2.push(`<div class="ipn-card"><div class="ipn-h">Ciclo de vida do SO</div><div class="ipn-hs"><b style="color:${C.red}">${M.sup.semSuporte.length}</b> sem suporte · <b style="color:${C.orange}">${M.sup.atencao.length}</b> com fim de suporte em até 12 meses</div>${list(M.sup.semSuporte, C.red)}${list(M.sup.atencao, C.orange)}</div>`);
     }
     if (row2.length) out += `<div class="ipn-grid ipn-mt${row2.length === 1 ? ' one' : ''}">${row2.join('')}</div>`;
-    if (n) out += note(`<b>${n} VM${n !== 1 ? 's' : ''}</b>, <b>${M.on}</b> ligada${M.on !== 1 ? 's' : ''}${M.off ? ` e <b>${M.off}</b> desligada${M.off !== 1 ? 's' : ''}` : ''}${M.cpu ? `, com <b>${nf(M.cpu, M.cpu % 1 ? 1 : 0)} ${cpuL}</b>` : ''}${M.ram ? ` e <b>${sizeTxt(M.ram)}</b> de memória alocados` : ''}.${M.sup.semSuporte.length ? ` <b>${M.sup.semSuporte.length}</b> com SO sem suporte do fabricante.` : ''}`);
-    out += src(`Fonte: Inventário ${P}${d.fetchedAt ? ' · coletado em ' + d.fetchedAt : ''}`);
+    if (n && on(d, 'resumo')) out += note(`<b>${n} VM${n !== 1 ? 's' : ''}</b>, <b>${M.on}</b> ligada${M.on !== 1 ? 's' : ''}${M.off ? ` e <b>${M.off}</b> desligada${M.off !== 1 ? 's' : ''}` : ''}${M.cpu ? `, com <b>${nf(M.cpu, M.cpu % 1 ? 1 : 0)} ${cpuL}</b>` : ''}${M.ram ? ` e <b>${sizeTxt(M.ram)}</b> de memória alocados` : ''}.${M.sup.semSuporte.length ? ` <b>${M.sup.semSuporte.length}</b> com SO sem suporte do fabricante.` : ''}`);
+    out += src(`Fonte: Inventário ${P}${d.fetchedAt ? ' · coletado em ' + d.fetchedAt : ''}`, d);
     return `<div class="ipn">${out}</div>`;
   }
   function vmWord(d) {
     const M = vmModel(d);
-    return wKpis([...(M.cpu ? [[d.provider === 'oci' ? 'OCPUs' : 'vCPUs', nf(M.cpu, M.cpu % 1 ? 1 : 0)]] : []), ...(M.ram ? [['Memória', sizeTxt(M.ram)]] : []), ['SO sem suporte', M.sup.semSuporte.length]])
-      + `<p style="font-family:Arial;font-size:9pt;margin:4pt 0">${M.v.length} VM(s): ${M.on} ligada(s) e ${M.off} desligada(s).</p>`
+    return wKpis(wOn(d, [...(M.cpu ? [['cpu', d.provider === 'oci' ? 'OCPUs' : 'vCPUs', nf(M.cpu, M.cpu % 1 ? 1 : 0)]] : []), ...(M.ram ? [['ram', 'Memória', sizeTxt(M.ram)]] : []), ['suporte', 'SO sem suporte', M.sup.semSuporte.length]]))
+      + (on(d, 'resumo') ? `<p style="font-family:Arial;font-size:9pt;margin:4pt 0">${M.v.length} VM(s): ${M.on} ligada(s) e ${M.off} desligada(s).</p>` : '')
       + wTable([vmGroupWord(d.provider).replace(/^./, (c) => c.toUpperCase()), 'VMs'], M.groups.map(([g, x]) => [g, String(x)]))
       + wTable(['Sistema operacional', 'VMs'], M.os.map(([g, x]) => [g, String(x)]));
   }
 
   // ── Word: cards e barras viram tabelas ──
   const wTitle = (t) => `<p style="font-family:Consolas,monospace;font-size:9pt;font-weight:bold;color:#5E3FE1;text-transform:uppercase;margin:12pt 0 5pt">${esc(t)}</p>`;
-  const wKpis = (k) => `<table width="100%" cellspacing="6"><tr>${k.map(([l, v]) => `<td style="border:1px solid #e0dcf8;background:#f7f6ff;padding:8pt;text-align:center"><p style="margin:0;font-size:16pt;font-weight:bold;color:#5E3FE1;font-family:Arial">${esc(v)}</p><p style="margin:2pt 0 0;font-size:7.5pt;color:#3a3a5c;text-transform:uppercase">${esc(l)}</p></td>`).join('')}</tr></table>`;
+  const wKpis = (k) => !k.length ? '' : `<table width="100%" cellspacing="6"><tr>${k.map(([l, v]) => `<td style="border:1px solid #e0dcf8;background:#f7f6ff;padding:8pt;text-align:center"><p style="margin:0;font-size:16pt;font-weight:bold;color:#5E3FE1;font-family:Arial">${esc(v)}</p><p style="margin:2pt 0 0;font-size:7.5pt;color:#3a3a5c;text-transform:uppercase">${esc(l)}</p></td>`).join('')}</tr></table>`;
   const wTable = (cols, rows) => BT.blocks.get('table').word({ data: { columns: cols.map((name) => ({ name })), rows } }, { target: 'word' });
 
   // ── Montagem a partir das planilhas da sincronização ──
@@ -492,7 +494,7 @@
 
   function panel(type, def) {
     BT.blocks.register(type, {
-      label: def.label, icon: def.icon, desc: def.desc, order: def.order,
+      label: def.label, icon: def.icon, desc: def.desc, order: def.order, kpis: def.kpis,
       create: () => Object.assign({ title: '', show: {} }, def.empty()),
       isEmpty: (b) => def.isEmpty(resolve(type, b.data)),
       editor(block, ctx) {
@@ -501,9 +503,11 @@
         const redraw = () => { const x = resolve(type, d, ctx); prev.innerHTML = def.isEmpty(x) ? `<p style="color:#8890b0;text-align:center;padding:20px">${esc(def.emptyText)}</p>` : def.html(x); };
         redraw();
         const extra = def.extra ? def.extra(d, () => { ctx.save(); redraw(); }) : [];
+        const box = (k, l) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: d.show[k] !== false, onchange: (e) => { d.show[k] = e.target.checked; ctx.save(); redraw(); } }), l]);
         return h('div', {}, [
           BT.blocks.titleInput(block, ctx),
-          h('div', { class: 'cprow', style: { marginBottom: '10px' } }, def.show.map(([k, l]) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: d.show[k] !== false, onchange: (e) => { d.show[k] = e.target.checked; ctx.save(); redraw(); } }), l]))),
+          h('div', { class: 'cprow', style: { marginBottom: '6px' } }, [...def.show, ['fonte', 'Fonte no rodapé']].map(([k, l]) => box(k, l))),
+          def.kpis ? h('div', { class: 'ipn-kpi-pick' }, [h('span', { class: 'lbl' }, 'Indicadores mostrados'), h('div', { class: 'cprow' }, def.kpis(resolve(type, d, ctx)).map(([k, l]) => box('k_' + k, l)))]) : null,
           ...extra,
           FROM[type] ? fromTableEditor(type, block, ctx, () => { ctx.save(); redraw(); }) : null,
           h('div', { style: { display: 'flex', gap: '8px', margin: '8px 0' } }, [h('button', { class: 'btn btn-ghost btn-xs', onclick: () => BT.importer.cloud.sync(def.sync(d)) }, '🔄 Atualizar pela sincronização')]),
@@ -519,6 +523,7 @@
     empty: () => ({ origin: 'snmp-storage', period: '', devices: [], firmwareNote: '' }), isEmpty: (d) => !(d.devices || []).length,
     emptyText: 'Sem dados ainda. Cadastre os storages em 🔑 Conexões › Storage (SNMP) e use 🔄 Sincronizar.',
     show: [['kpis', 'Indicadores'], ['local', 'Condição por localidade'], ['saude', 'Saúde do parque'], ['origem', 'Origem dos pontos de atenção'], ['capacidade', 'Capacidade crítica'], ['pontos', 'Pontos críticos']],
+    kpis: () => [['eq', 'Equipamentos'], ['loc', 'Localidades'], ['ok', 'Sem alerta'], ['att', 'Com ponto de atenção'], ['crit', 'Críticos']],
     extra: (d, changed) => [h('div', { class: 'fd' }, [h('label', {}, 'Aviso de firmware (opcional — aparece no canto do painel)'), h('input', { class: 'inp', value: d.firmwareNote || '', placeholder: 'ex.: Todas as storages inventariadas requerem atualização de firmware.', oninput: (e) => { d.firmwareNote = e.target.value; changed(); } })])],
     sync: () => ({ providers: ['snmp'] }), html: healthHtml, word: healthWord
   });
@@ -526,14 +531,16 @@
     label: 'Servidores / VMs por compartimento', icon: '🖥️', desc: 'VMs ligadas/desligadas, CPU e memória, SO, ambientes, compartimentos e ciclo de vida do SO', order: 61,
     empty: () => ({ origin: '', provider: '', providerLabel: '', period: '', vms: [] }), isEmpty: (d) => !(d.vms || []).length,
     emptyText: 'Sem dados ainda. Use 🔄 Sincronizar com "🖥️ Servidores" marcado.',
-    show: [['kpis', 'Indicadores'], ['grupos', 'VMs por compartimento'], ['so', 'Sistemas operacionais'], ['ambientes', 'Ambientes'], ['suporte', 'Ciclo de vida do SO']],
+    show: [['kpis', 'Indicadores'], ['grupos', 'VMs por compartimento'], ['so', 'Sistemas operacionais'], ['ambientes', 'Ambientes'], ['suporte', 'Ciclo de vida do SO'], ['resumo', 'Resumo (VMs ligadas/desligadas)']],
+    kpis: (d) => [['cpu', d.provider === 'oci' ? 'OCPUs' : 'vCPUs'], ['ram', 'Memória'], ['grupos', VM_GROUP[d.provider] || 'Grupos'], ['suporte', 'SO sem suporte']],
     sync: (d) => ({ providers: d.provider ? [d.provider] : [], kinds: ['servers'] }), html: vmHtml, word: vmWord
   });
   panel('object-storage', {
     label: 'Object Storage por compartimento', icon: '🪣', desc: 'Buckets e volume armazenado por compartimento/grupo', order: 63,
     empty: () => ({ origin: '', provider: '', providerLabel: '', period: '', buckets: [] }), isEmpty: (d) => !(d.buckets || []).length,
     emptyText: 'Sem dados ainda. Use 🔄 Sincronizar com "💾 Storage" marcado.',
-    show: [['kpis', 'Indicadores'], ['grupos', 'Buckets por compartimento'], ['volume', 'Distribuição do volume']],
+    show: [['kpis', 'Indicadores'], ['grupos', 'Buckets por compartimento'], ['volume', 'Distribuição do volume'], ['nota', 'Destaque do volume']],
+    kpis: (d) => [['buckets', 'Buckets'], ['volume', 'Volume total'], ['grupos', groupWord(d.provider)], ['regioes', 'Regiões']],
     sync: (d) => ({ providers: d.provider ? [d.provider] : [], kinds: ['storage'] }), html: osHtml, word: osWord
   });
   panel('backup-panel', {
@@ -541,6 +548,7 @@
     empty: () => ({ origin: '', provider: '', providerLabel: '', period: '', policies: [], jobs: [], resumo: '' }), isEmpty: (d) => !(d.policies || []).length && !(d.jobs || []).length,
     emptyText: 'Sem dados ainda. Use 🔄 Sincronizar com "🗄️ Backup" marcado.',
     show: [['kpis', 'Indicadores'], ['grupos', 'Distribuição por compartimento'], ['resumo', 'Resumo']],
+    kpis: (d) => (d.policies || []).length ? [['total', 'Políticas configuradas'], ['grupos', groupWord(d.provider)], ['a', 'Incrementais / agendamentos'], ['b', 'Full']] : [['total', 'Backups no período'], ['a', 'Concluídos'], ['b', 'Com falha'], ['grupos', groupWord(d.provider)]],
     extra: (d, changed) => [h('div', { class: 'fd' }, [h('label', {}, 'Resumo (vazio = automático)'), h('textarea', { class: 'inp', style: { minHeight: '60px', width: '100%' }, oninput: (e) => { d.resumo = e.target.value; changed(); } }, d.resumo || '')])],
     sync: (d) => ({ providers: d.provider ? [d.provider] : [], kinds: ['backup'] }), html: bkHtml, word: bkWord
   });
