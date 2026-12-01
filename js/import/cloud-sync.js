@@ -336,6 +336,96 @@
   const kindLabel = (p, kind) => (SERVICE[kind] && SERVICE[kind][p]) || ((KINDS.find((x) => x[0] === kind) || [kind, kind])[1].replace(/^\S+\s/, '').replace(/ \(.*\)$/, ''));
   const ONPREM_DEST = { servers: ['Servidores', 'servers'], storage: ['Storage', 'storage'], network: ['Networking', 'network'] };
   const ALL_KINDS = ['servers', 'storage', 'network', 'backup', 'baseline', 'tenant', 'score'];
+  /** Planilhas de uma cloud (do servidor ou do ZIP do baseline) → itens da revisão, iguais aos da sincronização:
+   *  Geral › Tenant, topologia, painéis (backup, VMs, Object Storage), auto scaling separado, Cloud Security Score…
+   *  c = { label, account, primary, k (chave da conexão), key (book), pf (escolhas), vsev (severidades de CVE) } */
+  async function cloudItems(p, results, c) {
+    const { label, account = '', primary = true, k = p, key = {}, pf = {}, vsev = ['Crítica', 'Alta'] } = c;
+    const items = [];
+    // score + recomendações + alertas da mesma conta viram UM bloco Cloud Security Score
+    const scoreSheets = results.filter((sh) => /^score/.test(sh.kind));
+    if (scoreSheets.length) {
+      const data = BT.blocks.scoreFromSheets(p, scoreSheets, label);
+      await BT.blocks.loadScoreHistory(data, key); // comparativo com o mês passado (books anteriores)
+      items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: true, provider: p, account, primary, path: `${label} · Cloud Security Score`, destTitle: 'Segurança', origin: 'score-' + k, replaceEmptyType: 'score', entry: { name: 'Security Score' },
+        blocks: [{ type: 'score', data }], dest: '', newTitle: '', how: 'new', note: '' });
+    }
+    results.filter((sh) => !/^score/.test(sh.kind)).forEach((sh) => {
+      if (sh.kind === 'tenant') {
+        // Geral › Tenant da própria cloud/conta (primeira seção do menu)
+        items.push({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · ${sh.name}`, tokens: [p, 'geral'], entry: { name: 'Geral', path: '' },
+          destTitle: 'Geral', newTitleHint: 'Geral', forceMapper: 'raw', first: true,
+          parsed: { name: sh.name, sheets: [{ name: sh.name, fields: sh.fields, rows: sh.rows, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
+        return;
+      }
+      if (sh.kind === 'topology') {
+        // desenho da rede (VCNs/VPCs/VNets, subnets, gateways, peerings, DRG/Transit Gateway, VPN) no Networking da cloud/conta
+        const t = sh.topology || {};
+        if ((t.networks || []).length) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: true, provider: p, account, primary, path: `${label} · Topologia de rede (${t.networks.length} rede${t.networks.length !== 1 ? 's' : ''})`,
+          destTitle: 'Networking', newTitleHint: 'Networking', origin: 'topology-' + k, replaceEmptyType: 'image', entry: { name: 'Topologia' },
+          blocks: [{ type: 'topology', data: { title: 'Topologia de rede', provider: p, account, origin: 'topology-' + k, style: (BT.data.defaults && BT.data.defaults.blocks().topologyStyle) || 'tree', hidden: [], model: t } }], dest: '', newTitle: '', how: 'new', note: '' });
+        return;
+      }
+      if (sh.kind === 'security') {
+        // vCenter: checagens de segurança (versões, alarmes, Tools, snapshots…) na seção Segurança do menu On-Premises
+        items.push({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · ${sh.name}`, tokens: [p, 'seguranca'], entry: { name: 'Segurança', path: '' },
+          destTitle: 'Segurança', newTitleHint: 'Segurança', forceMapper: 'raw', parsed: { name: sh.name, sheets: [{ name: sh.name, fields: sh.fields, rows: sh.rows, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
+        return;
+      }
+      if (sh.kind === 'vulns') {
+        // CVEs da cloud (VSS, Inspector, Defender for Cloud, SCC) em Operações › Vulnerabilidades
+        items.push(...vulnItems(sh, { provider: p, account, primary, label, key: k, severities: vsev }));
+        return;
+      }
+      if (sh.kind === 'backup') {
+        // painel "Backup — visão consolidada" (políticas ou backups do mês por compartimento) acima da planilha
+        const bk = BT.blocks.infra.backup(sh.rows, p, key);
+        if (bk) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: true, provider: p, account, primary, path: `${label} · Backup — painel por compartimento`, destTitle: 'Backup', newTitleHint: 'Backup', origin: 'backup-panel-' + k, entry: { name: 'Backup' },
+          blocks: [{ type: 'backup-panel', data: bk }], dest: '', newTitle: '', how: 'new', note: '' });
+        // Backup do mês na seção Backup da própria cloud/conta
+        items.push({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · ${sh.name}`, tokens: [p, 'backup'], entry: { name: 'Backup', path: '' },
+          destTitle: 'Backup', newTitleHint: 'Backup', forceMapper: 'raw',
+          parsed: { name: sh.name, sheets: [{ name: sh.name, fields: sh.fields, rows: sh.rows, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
+        return;
+      }
+      let after = null; // item que entra depois da planilha principal desta fonte
+      if (sh.kind === 'servers' && pf.managed !== 'list') {
+        // VMs de auto scaling e nós de cluster (EKS, OKE, AKS, GKE): a configuração muda o tempo todo, então
+        // saem da lista de servidores e do painel e viram um resumo por grupo/cluster na mesma seção
+        const sp = splitManaged(sh);
+        if (sp.managed.length) {
+          sh = sp.fixed;
+          after = ({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · Auto scaling e clusters (${sp.summary.length} grupo${sp.summary.length !== 1 ? 's' : ''}, ${sp.managed.length} VM${sp.managed.length !== 1 ? 's' : ''} fora da lista de servidores)`,
+            tokens: [p, 'servidores'], entry: { name: 'Servidores', path: '' }, destTitle: 'Servidores', newTitleHint: 'Servidores', forceMapper: 'raw', tableTitle: MANAGED_TITLE,
+            parsed: { name: MANAGED_TITLE, sheets: [{ name: MANAGED_TITLE, fields: MANAGED_FIELDS, rows: sp.summary, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
+        }
+      }
+      if (sh.kind === 'servers') {
+        // painel "Servidores / VMs por compartimento" (ligadas, CPU/memória, SO, ambientes, compartimentos) acima da planilha
+        let vm = null; try { vm = BT.blocks.infra.vms(BT.importer.mappers.servers.map(sh, p), p, key); } catch (e) { /* sem painel */ }
+        if (vm) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: false, // painel em imagem: desmarcado por padrão (dá para marcar na revisão)
+          provider: p, account, primary, path: `${label} · Servidores / VMs por compartimento (${vm.vms.length} VM${vm.vms.length !== 1 ? 's' : ''})`,
+          destTitle: 'Servidores', newTitleHint: 'Servidores', origin: 'vm-panel-' + k, entry: { name: 'Servidores' }, ...(p === 'ovm' ? { provider: 'vmware' } : {}),
+          blocks: [{ type: 'vm-panel', data: vm }], dest: '', newTitle: '', how: 'new', note: '' });
+      }
+      if (sh.kind === 'storage') {
+        // painel "Object Storage — distribuição por compartimento" (só quando há buckets) acima da planilha
+        const os = BT.blocks.infra.objectStorage(sh.rows, p, key);
+        if (os) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: false, // painel em imagem: desmarcado por padrão (dá para marcar na revisão)
+          provider: p, account, primary, path: `${label} · Object Storage por compartimento (${os.buckets.length} bucket${os.buckets.length !== 1 ? 's' : ''})`,
+          destTitle: 'Storage', newTitleHint: 'Storage', origin: 'object-storage-' + k, entry: { name: 'Storage' }, ...(p === 'ovm' ? { provider: 'vmware' } : {}),
+          blocks: [{ type: 'object-storage', data: os }], dest: '', newTitle: '', how: 'new', note: '' });
+      }
+      const kind = KINDS.find((x) => x[0] === sh.kind) || [sh.kind, sh.name, sh.kind];
+      // Oracle VM: vai para o menu On-Premises do book (que pode ser o do VMware), na seção de mesmo nome
+      const onprem = p === 'ovm' && ONPREM_DEST[sh.kind] ? { destTitle: ONPREM_DEST[sh.kind][0], newTitleHint: ONPREM_DEST[sh.kind][0], forceMapper: ONPREM_DEST[sh.kind][1] } : {};
+      items.push({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · ${sh.name}`, tokens: [p, kind[2]], entry: { name: kind[1].replace(/^\S+\s/, ''), path: '' }, ...onprem,
+        parsed: { name: sh.name, sheets: [{ name: sh.name, fields: sh.fields, rows: sh.rows, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
+      if (after) items.push(after);
+    });
+    return items;
+  }
+
   /** Busca os dados das conexões do cliente e monta os itens da revisão (sem tela). Usada pela janela de sincronização
    *  e pela geração automática no servidor. pf (perfil): { sources: ['oci','aws~hml'…] (vazio = todas), kinds, newOnly,
    *  backupMode, zabbix: { severities, onlyWithAlerts }, vulns: { severities: ['Crítica','Alta'…] }, period: { from, to } (padrão = mês do book) } → { items, errors } */
@@ -388,89 +478,7 @@
           r.errors.forEach((e) => errors.push(`${label}${e.kind !== p ? '/' + e.kind : ''}: ${e.message}`));
           const vsev = (pf.vulns && pf.vulns.severities) || ['Crítica', 'Alta'];
           if (P()[p].tool) r.results.forEach((res) => items.push(...toolItems(p, res, { key: k, severities: vsev, book: key }).map((it) => (account ? Object.assign(it, { path: it.path.replace(P()[p].label, label) }) : it))));
-          else {
-            // score + recomendações + alertas da mesma conta viram UM bloco Cloud Security Score
-            const scoreSheets = r.results.filter((sh) => /^score/.test(sh.kind));
-            if (scoreSheets.length) {
-              const data = BT.blocks.scoreFromSheets(p, scoreSheets, label);
-              await BT.blocks.loadScoreHistory(data, key); // comparativo com o mês passado (books anteriores)
-              items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: true, provider: p, account, primary, path: `${label} · Cloud Security Score`, destTitle: 'Segurança', origin: 'score-' + k, replaceEmptyType: 'score', entry: { name: 'Security Score' },
-                blocks: [{ type: 'score', data }], dest: '', newTitle: '', how: 'new', note: '' });
-            }
-          }
-          if (!P()[p].tool) r.results.filter((sh) => !/^score/.test(sh.kind)).forEach((sh) => {
-            if (sh.kind === 'tenant') {
-              // Geral › Tenant da própria cloud/conta (primeira seção do menu)
-              items.push({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · ${sh.name}`, tokens: [p, 'geral'], entry: { name: 'Geral', path: '' },
-                destTitle: 'Geral', newTitleHint: 'Geral', forceMapper: 'raw', first: true,
-                parsed: { name: sh.name, sheets: [{ name: sh.name, fields: sh.fields, rows: sh.rows, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
-              return;
-            }
-            if (sh.kind === 'topology') {
-              // desenho da rede (VCNs/VPCs/VNets, subnets, gateways, peerings, DRG/Transit Gateway, VPN) no Networking da cloud/conta
-              const t = sh.topology || {};
-              if ((t.networks || []).length) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: true, provider: p, account, primary, path: `${label} · Topologia de rede (${t.networks.length} rede${t.networks.length !== 1 ? 's' : ''})`,
-                destTitle: 'Networking', newTitleHint: 'Networking', origin: 'topology-' + k, replaceEmptyType: 'image', entry: { name: 'Topologia' },
-                blocks: [{ type: 'topology', data: { title: 'Topologia de rede', provider: p, account, origin: 'topology-' + k, style: (BT.data.defaults && BT.data.defaults.blocks().topologyStyle) || 'tree', hidden: [], model: t } }], dest: '', newTitle: '', how: 'new', note: '' });
-              return;
-            }
-            if (sh.kind === 'security') {
-              // vCenter: checagens de segurança (versões, alarmes, Tools, snapshots…) na seção Segurança do menu On-Premises
-              items.push({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · ${sh.name}`, tokens: [p, 'seguranca'], entry: { name: 'Segurança', path: '' },
-                destTitle: 'Segurança', newTitleHint: 'Segurança', forceMapper: 'raw', parsed: { name: sh.name, sheets: [{ name: sh.name, fields: sh.fields, rows: sh.rows, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
-              return;
-            }
-            if (sh.kind === 'vulns') {
-              // CVEs da cloud (VSS, Inspector, Defender for Cloud, SCC) em Operações › Vulnerabilidades
-              items.push(...vulnItems(sh, { provider: p, account, primary, label, key: k, severities: vsev }));
-              return;
-            }
-            if (sh.kind === 'backup') {
-              // painel "Backup — visão consolidada" (políticas ou backups do mês por compartimento) acima da planilha
-              const bk = BT.blocks.infra.backup(sh.rows, p, key);
-              if (bk) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: true, provider: p, account, primary, path: `${label} · Backup — painel por compartimento`, destTitle: 'Backup', newTitleHint: 'Backup', origin: 'backup-panel-' + k, entry: { name: 'Backup' },
-                blocks: [{ type: 'backup-panel', data: bk }], dest: '', newTitle: '', how: 'new', note: '' });
-              // Backup do mês na seção Backup da própria cloud/conta
-              items.push({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · ${sh.name}`, tokens: [p, 'backup'], entry: { name: 'Backup', path: '' },
-                destTitle: 'Backup', newTitleHint: 'Backup', forceMapper: 'raw',
-                parsed: { name: sh.name, sheets: [{ name: sh.name, fields: sh.fields, rows: sh.rows, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
-              return;
-            }
-            let after = null; // item que entra depois da planilha principal desta fonte
-            if (sh.kind === 'servers' && pf.managed !== 'list') {
-              // VMs de auto scaling e nós de cluster (EKS, OKE, AKS, GKE): a configuração muda o tempo todo, então
-              // saem da lista de servidores e do painel e viram um resumo por grupo/cluster na mesma seção
-              const sp = splitManaged(sh);
-              if (sp.managed.length) {
-                sh = sp.fixed;
-                after = ({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · Auto scaling e clusters (${sp.summary.length} grupo${sp.summary.length !== 1 ? 's' : ''}, ${sp.managed.length} VM${sp.managed.length !== 1 ? 's' : ''} fora da lista de servidores)`,
-                  tokens: [p, 'servidores'], entry: { name: 'Servidores', path: '' }, destTitle: 'Servidores', newTitleHint: 'Servidores', forceMapper: 'raw', tableTitle: MANAGED_TITLE,
-                  parsed: { name: MANAGED_TITLE, sheets: [{ name: MANAGED_TITLE, fields: MANAGED_FIELDS, rows: sp.summary, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
-              }
-            }
-            if (sh.kind === 'servers') {
-              // painel "Servidores / VMs por compartimento" (ligadas, CPU/memória, SO, ambientes, compartimentos) acima da planilha
-              let vm = null; try { vm = BT.blocks.infra.vms(BT.importer.mappers.servers.map(sh, p), p, key); } catch (e) { /* sem painel */ }
-              if (vm) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: false, // painel em imagem: desmarcado por padrão (dá para marcar na revisão)
-                provider: p, account, primary, path: `${label} · Servidores / VMs por compartimento (${vm.vms.length} VM${vm.vms.length !== 1 ? 's' : ''})`,
-                destTitle: 'Servidores', newTitleHint: 'Servidores', origin: 'vm-panel-' + k, entry: { name: 'Servidores' }, ...(p === 'ovm' ? { provider: 'vmware' } : {}),
-                blocks: [{ type: 'vm-panel', data: vm }], dest: '', newTitle: '', how: 'new', note: '' });
-            }
-            if (sh.kind === 'storage') {
-              // painel "Object Storage — distribuição por compartimento" (só quando há buckets) acima da planilha
-              const os = BT.blocks.infra.objectStorage(sh.rows, p, key);
-              if (os) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: false, // painel em imagem: desmarcado por padrão (dá para marcar na revisão)
-                provider: p, account, primary, path: `${label} · Object Storage por compartimento (${os.buckets.length} bucket${os.buckets.length !== 1 ? 's' : ''})`,
-                destTitle: 'Storage', newTitleHint: 'Storage', origin: 'object-storage-' + k, entry: { name: 'Storage' }, ...(p === 'ovm' ? { provider: 'vmware' } : {}),
-                blocks: [{ type: 'object-storage', data: os }], dest: '', newTitle: '', how: 'new', note: '' });
-            }
-            const kind = KINDS.find((x) => x[0] === sh.kind) || [sh.kind, sh.name, sh.kind];
-            // Oracle VM: vai para o menu On-Premises do book (que pode ser o do VMware), na seção de mesmo nome
-            const onprem = p === 'ovm' && ONPREM_DEST[sh.kind] ? { destTitle: ONPREM_DEST[sh.kind][0], newTitleHint: ONPREM_DEST[sh.kind][0], forceMapper: ONPREM_DEST[sh.kind][1] } : {};
-            items.push({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · ${sh.name}`, tokens: [p, kind[2]], entry: { name: kind[1].replace(/^\S+\s/, ''), path: '' }, ...onprem,
-              parsed: { name: sh.name, sheets: [{ name: sh.name, fields: sh.fields, rows: sh.rows, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
-            if (after) items.push(after);
-          });
+          else items.push(...await cloudItems(p, r.results, { label, account, primary, k, key, pf, vsev }));
         } catch (e) { errors.push(`${label}: ${e.message}`); }
       }
     return { items, errors, configured };
@@ -580,5 +588,5 @@
     });
   }
 
-  BT.importer.cloud = { connections, sync, collect, parseKeyFile, toolItems, vulnItems, splitManaged };
+  BT.importer.cloud = { connections, sync, collect, cloudItems, parseKeyFile, toolItems, vulnItems, splitManaged };
 })(window.BT);

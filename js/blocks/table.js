@@ -375,7 +375,7 @@
       const cell = (v, col) => (col.badge ? BT.data.badge(v) : (BT.blocks.cellText(v) || '—'));
       const cols = BT.blocks.filledColumns(rows, d.columns.length); // colunas sem nenhum dado não aparecem no book
       return BT.blocks.titleHtml(b, ctx, 'btbl-title') +
-        `<table class="btbl${d.compact ? ' compact' : ''}"><thead><tr>${cols.map((i) => `<th>${BT.esc(d.columns[i].name)}</th>`).join('')}</tr></thead>` +
+        `<table class="btbl${d.compact ? ' compact' : ''}${cols.length > 8 ? ' bwide' : ''}"><thead><tr>${cols.map((i) => `<th>${BT.esc(d.columns[i].name)}</th>`).join('')}</tr></thead>` +
         `<tbody>${rows.map((r) => `<tr>${cols.map((i) => `<td>${cell(r[i], d.columns[i])}</td>`).join('')}</tr>`).join('')}</tbody></table>` +
         (d.note ? `<div class="btbl-note">${BT.esc(d.note)}</div>` : '');
     },

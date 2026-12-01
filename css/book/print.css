@@ -32,6 +32,9 @@
   /* 1ª página: a faixa colorida encosta na capa (sem o respiro do topo, que é para as páginas seguintes) */
   .print-frame > tbody > tr > td > :first-child{margin-top:-12mm!important}
   /* topologia: desenho inteiro numa página (mais alto que a página, ele "pulava" páginas em branco) */
+  /* nada passa da largura da página (tabela larga, gráfico ou imagem cortavam o lado direito do PDF) */
+  #print-root .book,#print-root .bbd,#print-root .bsec{max-width:100%!important;min-width:0!important}
+  #print-root .bchart svg,#print-root img{max-width:100%!important;height:auto}
   .btopo{break-inside:avoid;text-align:center}
   .btopo svg{max-width:100%;max-height:235mm;width:auto;height:auto}
 }
