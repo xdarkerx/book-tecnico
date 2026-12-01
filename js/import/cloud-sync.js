@@ -492,14 +492,19 @@
       periodBox.hidden = ![...selP].some((k) => ['zabbix', 'glpi'].includes(typeOf(k)));
       zbxBox.hidden = ![...selP].some((k) => typeOf(k) === 'zabbix');
     };
+    // durante a busca as escolhas ficam travadas (mudar no meio não teria efeito e confundia)
+    const lock = (on) => m.body.querySelectorAll('input').forEach((i) => (i.disabled = on));
     const go = async () => {
+      // nenhuma fonte marcada: antes a lista vazia virava "todas" (sincronizava OCI e Zabbix mesmo desmarcados)
+      if (!selP.size) return BT.ui.toast('Marque ao menos uma fonte para sincronizar.', { type: 'err' });
+      if (!kindsBox.hidden && !selK.size) return BT.ui.toast('Marque ao menos um tipo de dado para buscar nas clouds.', { type: 'err' });
       if (!zbxBox.hidden && !zbxSev.size) return BT.ui.toast('Escolha ao menos uma severidade do Zabbix.', { type: 'err' });
       if (!vulnBox.hidden && !vulnSev.size) return BT.ui.toast('Escolha ao menos uma severidade das vulnerabilidades.', { type: 'err' });
-      btn.disabled = true;
+      btn.disabled = true; lock(true);
       const pf = { sources: [...selP], kinds: [...selK], newOnly, backupMode, zabbix: { severities: [...zbxSev].map(Number), onlyWithAlerts: !zbxAll.checked }, vulns: { severities: [...vulnSev] }, period: per };
       let res;
       try { res = await collect(key, pf, onStatus); }
-      catch (e) { btn.disabled = false; bar.hidden = true; statusTxt.textContent = ''; return BT.ui.toast('Não foi possível sincronizar: ' + e.message, { type: 'err', ms: 10000 }); }
+      catch (e) { btn.disabled = false; lock(false); bar.hidden = true; statusTxt.textContent = ''; return BT.ui.toast('Não foi possível sincronizar: ' + e.message, { type: 'err', ms: 10000 }); }
       onStatus('Pronto — abrindo a revisão…', 1, 1);
       const { items, errors } = res;
       m.close();

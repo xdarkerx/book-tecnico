@@ -29,4 +29,9 @@
   .print-frame > * > tr > td{padding:0;vertical-align:top}
   .print-frame .pf-top{height:12mm}
   .print-frame .pf-bottom{height:9mm}
+  /* 1ª página: a faixa colorida encosta na capa (sem o respiro do topo, que é para as páginas seguintes) */
+  .print-frame > tbody > tr > td > :first-child{margin-top:-12mm!important}
+  /* topologia: desenho inteiro numa página (mais alto que a página, ele "pulava" páginas em branco) */
+  .btopo{break-inside:avoid;text-align:center}
+  .btopo svg{max-width:100%;max-height:235mm;width:auto;height:auto}
 }
