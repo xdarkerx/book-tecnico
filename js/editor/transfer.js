@@ -146,8 +146,21 @@
     const inp = h('input', { type: 'file', accept: '.json,application/json', style: { display: 'none' }, onchange: () => { resolve(inp.files[0] || null); inp.remove(); } });
     document.body.appendChild(inp); inp.click();
   });
+  /** Projeto salvo no editor (Arquivo › Salvar projeto, .book.json) → mesmo formato da transferência, com 1 book. */
+  const isProject = (raw) => !!(raw && raw.format !== FORMAT && raw.groups && raw.meta && typeof raw.meta === 'object');
+  function fromProject(raw) {
+    const st = BT.store && BT.store.migrate ? BT.store.migrate(JSON.parse(JSON.stringify(raw))) : JSON.parse(JSON.stringify(raw));
+    delete st.app; delete st.savedAt;
+    const m = st.meta || {}; const now = new Date();
+    const ano = /^\d{4}$/.test(String(m.ano)) ? String(m.ano) : String(now.getFullYear());
+    const mes = /^\d{1,2}$/.test(String(m.mes)) ? String(m.mes).padStart(2, '0') : String(now.getMonth() + 1).padStart(2, '0');
+    const nome = String(m.cliente || '').trim();
+    return { format: FORMAT, version: 1, exportedAt: raw.savedAt || null, project: true, cliente: nome ? { nome, slug: BT.api && BT.api.slug ? BT.api.slug(nome) : nome.toLowerCase() } : null,
+      books: [{ ano, mes, area: String(m.area || '').trim() || 'InfraCloud', template: st.template, state: st }] };
+  }
   function validate(f) {
-    if (!f || f.format !== FORMAT) throw new Error('Este arquivo não é uma transferência de books do Book Técnico ("⇅ Transferir › Exportar books") nem uma sessão do book original (sessao-<cliente>.json).');
+    if (isProject(f)) f = fromProject(f);
+    if (!f || f.format !== FORMAT) throw new Error('Este arquivo não é um book do Book Técnico ("⇅ Transferir › Exportar books" ou "Arquivo › Salvar projeto") nem uma sessão do book original (sessao-<cliente>.json).');
     if (Number(f.version) > 1) throw new Error('Arquivo de uma versão mais nova do Book Técnico: atualize este antes de importar.');
     f.books = (Array.isArray(f.books) ? f.books : []).filter((b) => b && b.state && typeof b.state === 'object' && /^\d{4}$/.test(String(b.ano)) && /^\d{1,2}$/.test(String(b.mes)) && String(b.area || '').trim());
     f.cliente = f.cliente && f.cliente.nome ? f.cliente : { nome: 'Cliente importado', slug: 'cliente-importado' };
@@ -172,7 +185,7 @@
       body: [
         h('div', { class: 'cx-help', style: { marginBottom: '12px' } }, 'De onde vem o arquivo?'),
         h('div', { class: 'tpl-grid' }, [
-          card('transfer', '⇅', 'Book Técnico (este app)', 'Arquivo gerado em "⇅ Transferir › Exportar books" — escolha quais books e conexões entram'),
+          card('transfer', '⇅', 'Book Técnico (este app)', 'Arquivo de "⇅ Transferir › Exportar books" ou projeto salvo em "Arquivo › Salvar projeto" (.book.json) — escolha o que entra'),
           card('legacy', '📄', 'Book original (GERAR-BOOK)', 'Sessão salva pelo book original (sessao-<cliente>.json) — cria o book com revisão do que entra e do que falta'),
           card('zip', '📦', 'ZIP baseline', 'ZIP com exports das clouds, planilhas e imagens (modelo do Book Técnico)' + (opts.book ? ' — entra no book que está sendo criado' : ' — escolha o mês e a área do book em seguida'))
         ])
@@ -184,13 +197,13 @@
   /** client: cliente da tela (os books entram nele) ou null (tela de clientes: entram no cliente do arquivo).
    *  opts.kind: 'transfer' | 'legacy' (escolhido na janela) — o conteúdo do arquivo decide; o tipo só ajusta a mensagem de erro. */
   async function importDialog(client, opts = {}) {
-    const file = await pickFile(); if (!file) return;
+    const file = opts.raw ? null : await pickFile(); if (!file && !opts.raw) return;
     let f;
     try {
-      const raw = JSON.parse(await file.text());
+      const raw = opts.raw || JSON.parse(await file.text());
       // sessão do book original (sessao-<cliente>.json): vira um book novo deste cliente, com a revisão do que entra e do que falta
       if (BT.importer.legacy && BT.importer.legacy.isSession(raw)) return BT.importer.legacy.open(file, null, raw, { newBook: true, cliente: client ? client.nome : '' });
-      if (opts.kind === 'legacy' && !(raw && raw.format === FORMAT)) throw new Error('Este arquivo não é uma sessão do book original (o .json salvo pelo GERAR-BOOK, ex.: sessao-cliente.json).');
+      if (opts.kind === 'legacy' && !(raw && (raw.format === FORMAT || isProject(raw)))) throw new Error('Este arquivo não é uma sessão do book original (o .json salvo pelo GERAR-BOOK, ex.: sessao-cliente.json).');
       f = validate(raw);
     } catch (e) { return BT.ui.toast(e instanceof SyntaxError ? 'Arquivo inválido (não é JSON).' : e.message, { type: 'err', ms: 9000 }); }
     const c = f.connections && Array.isArray(f.connections.list) ? f.connections : null;
@@ -300,7 +313,7 @@
     const btn = h('button', { class: 'btn btn-primary btn-sm', onclick: go }, '⬆ Importar');
     const m = BT.ui.modal.open({
       title: `⬆ Importar books — ${f.cliente.nome}`, size: 'md',
-      body: [h('div', { class: 'cx-help', style: { marginBottom: '10px' } }, `Arquivo gerado em ${new Date(f.exportedAt || Date.now()).toLocaleString('pt-BR')}${f.from === 'app' ? ' no app desktop' : f.from === 'site' ? ' no site' : ''}. Escolha o que entra.`),
+      body: [h('div', { class: 'cx-help', style: { marginBottom: '10px' } }, f.project ? `Projeto salvo${f.exportedAt ? ' em ' + new Date(f.exportedAt).toLocaleString('pt-BR') : ''} (Arquivo › Salvar projeto). Escolha o que entra.` : `Arquivo gerado em ${new Date(f.exportedAt || Date.now()).toLocaleString('pt-BR')}${f.from === 'app' ? ' no app desktop' : f.from === 'site' ? ' no site' : ''}. Escolha o que entra.`),
         destBox, bookBox, connBox],
       footer: [prog.el, h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Cancelar'), btn]
     });
@@ -317,5 +330,5 @@
     ]);
   }
 
-  BT.editor.transfer = { button, exportDialog, importDialog, importChooser, _seal: seal, _unseal: unseal, _validate: validate };
+  BT.editor.transfer = { button, exportDialog, importDialog, importChooser, _seal: seal, _unseal: unseal, _validate: validate, isProject };
 })(window.BT);

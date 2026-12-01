@@ -190,7 +190,7 @@ o cookie `bt_book`/`bt_route` e o arquivo no servidor guardam tudo. O botão Vol
 Um link para um book que ainda não existe abre a criação já preenchida.
 
 ### Criar um book
-Em **＋ Novo book**, escolha cliente, ano, mês, área técnica e o **template**:
+Em **＋ Novo book**, escolha cliente, ano, mês (vem o **mês anterior**: em dezembro, novembro), área técnica e o **template**:
 - **InfraCloud:** completo, com todas as clouds (servidores, rede, segurança, storage, backup) e operações.
 - **Network:** topologia, conectividade, VCN/VPC/VNet, subnets, segurança de rede, LB, DNS e firewall.
 - **Backup:** indicadores, política, jobs, falhas, cobertura por cloud, testes de restore e retenção.
@@ -571,7 +571,9 @@ máquina, ou o caminho em `BOOK_CHROMIUM`.
 ### 📄 Sessão do book original (`sessao-<cliente>.json`)
 O `.json` salvo pelo book original (GERAR-BOOK, botão salvar sessão) pode ser usado direto:
 - **Arquivo › Abrir projeto (.json)** ou **Novo book › ⬆ Importar arquivo…** (Book Técnico, book original ou ZIP baseline): cria o book com cliente,
-  mês e ano do arquivo.
+  mês e ano do arquivo. Os dois aceitam os mesmos arquivos: o projeto salvo em **Arquivo › Salvar projeto** entra em
+  **Importar arquivo › Book Técnico** (com a revisão do que entra), e o arquivo de **⇅ Transferir › Exportar books** abre
+  em **Abrir projeto**.
 - **📥 Importar › Importar ZIP ou sessão** (ou Importar arquivo): aplica no book aberto. Cliente, mês e ano do book não
   mudam.
 
@@ -716,7 +718,10 @@ Divisor e Quebra de página**.
   se atualiza quando a planilha muda. Atalho: no menu `⋯` da planilha, use *Criar gráfico desta planilha*.
   As importações também podem gerar os gráficos de distribuição (SO, região e grupo) automaticamente.
 - Arraste um bloco da paleta para a posição desejada, ou clique nele para adicionar no fim.
-- Use a alça `⠿⠿` para reordenar. Soltar um bloco sobre uma seção da barra lateral move o bloco para lá.
+- Use a alça `⠿⠿` para reordenar. Soltar um bloco sobre uma seção da barra lateral move o bloco para lá. Arrastando perto
+  da borda de cima ou de baixo, a tela rola sozinha.
+- No **Gráfico** (De uma planilha do book) e nos campos adicionais do **Comparativo mensal**, só aparecem planilhas com
+  dados; no comparativo, planilhas vazias nos dois meses não viram métrica.
 - Imagens e planilhas podem ser soltas direto no canvas, e **Ctrl+V** de um print cria um bloco de imagem.
 - Todos os blocos continuam editáveis depois de criados:
   - **Planilha:** cabeçalhos editáveis; o menu `▾` de cada coluna permite marcar como badge/status, ordenar, mover, inserir e remover. Enter desce para a próxima linha, e um bloco de células colado do Excel se espalha pela planilha. Também dá para arrastar linhas pelo `#`, filtrar, usar "Colar do Excel", importar arquivo e baixar como CSV.
