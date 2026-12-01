@@ -1,5 +1,7 @@
 /* ═══ Book — visual do documento final (preview, PDF e HTML) ═══ */
-.pv{display:none;position:fixed;inset:0;background:rgba(3,4,12,.92);z-index:900;overflow-y:auto}
+/* fundo claro atrás das páginas (o mesmo do HTML exportado), em qualquer tema do app */
+.pv{display:none;position:fixed;inset:0;background:#e9e8f3;color-scheme:light;z-index:900;overflow-y:auto}
+.pv .book{box-shadow:0 12px 40px rgba(23,28,55,.18)}
 .pv.on{display:block}
 .pvbar{position:sticky;top:0;z-index:10;background:var(--sf);border-bottom:1px solid var(--bd);padding:10px 22px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .pvt{font-family:var(--mono);font-size:9.5px;color:var(--mt);letter-spacing:1.5px;text-transform:uppercase}
