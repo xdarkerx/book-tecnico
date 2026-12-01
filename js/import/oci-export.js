@@ -13,9 +13,10 @@
     'network_drgs', 'network_drg_ipsec_tunnels', 'network_drg_virtual_circuits', 'security_cloud_guards'];
   const KEY = ['compute', 'network_vcn', 'all_resources'];
   // o que dá para marcar/desmarcar nas opções (⚙️ Usuário › Importação padrão); os CSVs de rede auxiliares seguem a VCN
-  const OPTIONS = [['network_vcn', '🌐 VCN (redes e topologia)'], ['all_resources', '📦 All resources (baseline)'], ['compute', '🖥️ Compute (servidores)'],
-    ['block_volumes', '💾 Block volumes (e políticas de backup)'], ['object_storage_buckets', '🪣 Storage buckets'], ['block_volumes_backups', '🗄️ Block volumes backup (feitos no mês)'],
-    ['security_cloud_guards', '🛡️ Cloud Guard (alvos)']];
+  // [parte, rótulo, para onde vai no book]
+  const OPTIONS = [['network_vcn', '🌐 VCN (redes e topologia)', 'Networking + topologia'], ['all_resources', '📦 All resources (baseline)', 'Baseline Geral'], ['compute', '🖥️ Compute (servidores)', 'Servidores'],
+    ['block_volumes', '💾 Block volumes (e políticas de backup)', 'Storage + Backup'], ['object_storage_buckets', '🪣 Storage buckets', 'Storage'], ['block_volumes_backups', '🗄️ Block volumes backup (feitos no mês)', 'Backup'],
+    ['security_cloud_guards', '🛡️ Cloud Guard (alvos)', 'Segurança']];
   const NET_AUX = ['network_subnet', 'network_drgs', 'network_drg_ipsec_tunnels', 'network_drg_virtual_circuits'];
   const FACTORY_PARTS = OPTIONS.map((o) => o[0]);
   // planilhas que cada parte gera quando convertida sozinha (parte desmarcada nas opções)

@@ -100,6 +100,19 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   assert.deepStrictEqual(J(X.toResults(csv, { backupMode: 'policies' }).find((r) => r.kind === 'backup').rows.length), 2); ok('ZIP do baseline da OCI: backup segue a escolha de "só políticas" (padrão da sincronização)');
 }
 
+// ── Importação de ZIP: "não criar seção nova" deixa desmarcado o que não tem seção no book ──
+{
+  const J = (x) => JSON.parse(JSON.stringify(x));
+  BT.importer = BT.importer || {}; load('zip-import.js', 'import');
+  const Z = BT.importer.zip;
+  const mk = () => [{ kind: 'data', include: true, dest: '__new__' }, { kind: 'data', include: true, dest: 'sec_1' }, { kind: 'manifest', include: true, dest: '__new__' }, { kind: 'image', include: false, dest: '__new__' }];
+  assert.deepStrictEqual(J(Z.noNewSections(mk(), { zipNewSections: true }).map((i) => i.include)), [true, true, true, false]);
+  const off = Z.noNewSections(mk(), { zipNewSections: false });
+  assert.deepStrictEqual(J([off.map((i) => i.include), /não cria seção nova/.test(off[0].note)]), [[false, true, true, false], true]);
+  assert.deepStrictEqual(J(Z.noNewSections(mk(), {}).map((i) => i.include)), [true, true, true, false]); // padrão: cria
+  ok('importação de ZIP: "não criar seção nova" deixa desmarcado só o que não tem seção no book (padrão: cria)');
+}
+
 // ── ZIP do baseline da OCI: o que vem marcado segue as opções do usuário ──
 (async () => {
   const J = (x) => JSON.parse(JSON.stringify(x));
