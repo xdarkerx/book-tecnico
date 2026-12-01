@@ -40,6 +40,27 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   assert.deepStrictEqual(J([k.where, k.what]), ['OCI › Servidores', 'Indicador "Servidores" — instâncias']); ok('comparativo mensal: cada linha diz onde está, o que compara e quais itens entraram e saíram');
   const html = C.render({ data: { prev: { label: '10/2026', metrics: prev }, showChart: false } }, { state: book(['srv-a', 'srv-c', 'srv-d', 'srv-e']) });
   assert.ok(/Onde \/ o que compara/.test(html) && /Entraram \(2\): srv-d, srv-e/.test(html) && /Saíram \(1\): srv-b/.test(html)); ok('comparativo mensal: tabela do book com "Onde / o que compara" e a lista do que entrou e saiu');
+
+  // campos adicionais: contas sobre as planilhas, calculadas nos dois books
+  assert.deepStrictEqual(J(['100 GB', '2 TB', '1,5 TB', '512 MB', '42', '', 'abc'].map((x) => C.numOf(x))), [100, 2000, 1500, 0.512, 42, null, null]);
+  const vms = (list) => ({ groups: [{ title: 'OCI', sections: [{ title: 'Servidores', blocks: [{ type: 'table', data: { title: 'VMs', columns: [{ name: 'Hostname' }, { name: 'Status' }, { name: 'SO' }, { name: 'Disco' }, { name: 'Compartimento' }],
+    rows: list } }] }] }] });
+  const nov = vms([['a', 'Ligado', 'Windows Server 2019', '100 GB', 'PRD'], ['b', 'Desligado', 'Oracle Linux 9', '1 TB', 'DEV']]);
+  const dez = vms([['a', 'Ligado', 'Windows Server 2022', '100 GB', 'PRD'], ['b', 'Desligado', 'Oracle Linux 9', '1 TB', 'DEV'], ['c', 'Desligado', 'Windows Server 2022', '50 GB', 'HML']]);
+  const tk = C.tablesOf(dez)[0].key;
+  const custom = [
+    { id: 'f1', label: '', table: tk, op: 'countIf', col: 'Status', match: 'eq', value: 'desligado' },
+    { id: 'f2', label: 'VMs Windows', table: tk, op: 'countIf', col: 'SO', match: 'contains', value: 'windows' },
+    { id: 'f3', label: '', table: tk, op: 'sum', col: 'Disco' },
+    { id: 'f4', label: '', table: tk, op: 'distinct', col: 'Compartimento' },
+    { id: 'f5', label: '', table: 'nao/existe/x', op: 'count' }];
+  const d = { prev: { label: '11/2026', metrics: C.metricsOf(nov, custom) }, custom, selected: [] };
+  const cr = C.rowsOf(d, dez).filter((r) => r.custom);
+  assert.deepStrictEqual(J(cr.map((r) => [r.label, r.prev, r.cur, r.diff])), [['Status = desligado', 1, 2, 1], ['VMs Windows', 1, 2, 1], ['Total de Disco', 1100, 1150, 50], ['Compartimento (diferentes)', 2, 3, 1]]);
+  assert.deepStrictEqual(J([cr[2].where, cr[2].what]), ['OCI › Servidores', 'Campo adicional: soma de Disco (em GB) na planilha "VMs"']);
+  // removido do bloco: some também do mês anterior
+  assert.deepStrictEqual(J(C.rowsOf(Object.assign({}, d, { custom: custom.slice(1) }), dez).filter((r) => r.custom).map((r) => r.id)), ['cus:f2', 'cus:f3', 'cus:f4']);
+  ok('comparativo mensal: campos adicionais (contar com condição, somar com GB/TB, valores diferentes) nos dois meses, mesmo com as métricas automáticas desmarcadas');
 }
 
 // ── ZIP do baseline da OCI (CSVs do export) → mesmas planilhas da sincronização ──

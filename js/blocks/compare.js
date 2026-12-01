@@ -19,9 +19,67 @@
 
   // coluna que identifica cada linha de uma planilha (para dizer o que entrou e o que saiu)
   const KEY_COL = /^(hostname|host|servidor|server|nome|name|display name|vm|item|rede|vcn name|vpc|recurso|resource_name|bucket|volume|instancia|instância)$/i;
+
+  // ── Campos adicionais: o usuário escolhe a planilha e a conta (calculada nos dois books) ──
+  // d.custom = [{ id, label, table (chave da planilha), op: 'count'|'countIf'|'sum'|'distinct', col, match: 'eq'|'contains', value }]
+  const OPS = [['count', 'Quantidade de linhas'], ['countIf', 'Linhas em que a coluna…'], ['sum', 'Soma da coluna'], ['distinct', 'Valores diferentes da coluna']];
+  const colName = (c) => String((c && c.name) || c || '');
+  /** Planilhas do book: [{ key, label, where, title, cols, rows }] (a chave é a mesma das métricas automáticas) */
+  function tablesOf(state) {
+    const out = [];
+    (state.groups || []).forEach((g) => g.sections.forEach((s) => s.blocks.forEach((b, bi) => {
+      if (b.type !== 'table' || b.include === false) return;
+      const where = g.title === s.title ? s.title : `${g.title} › ${s.title}`;
+      out.push({ key: `${g.title}/${s.title}/${b.data.title || bi}`, where, title: b.data.title || '', label: `${where}${b.data.title ? ' › ' + b.data.title : ''}`,
+        cols: (b.data.columns || []).map(colName), rows: (b.data.rows || []).filter((r) => r.some((v) => String(v || '').trim())) });
+    })));
+    return out;
+  }
+  // "100 GB", "2 TB", "1,5 TB", "512 MB" → GB; números sem unidade ficam como estão
+  const UNIT = { kb: 1 / 1e6, mb: 1 / 1000, gb: 1, tb: 1000, pb: 1e6 };
+  function numOf(v) {
+    const s = String(v ?? '').trim(); if (!s) return NaN;
+    const m = s.match(/^(-?[\d.,]+)\s*([kmgtp]i?b)\b/i);
+    if (m) { const n = num(m[1]); return isNaN(n) ? NaN : n * (UNIT[m[2].toLowerCase().replace('i', '')] || 1); }
+    return isNum(s) ? num(s) : NaN;
+  }
+  const hasUnit = (rows, ci) => rows.some((r) => /^\s*-?[\d.,]+\s*[kmgtp]i?b\b/i.test(String(r[ci] ?? '')));
+  const norm = (v) => String(v ?? '').trim().toLowerCase();
+  /** Valor de um campo adicional num book (null = a planilha ou a coluna não existe nesse book) */
+  function customValue(state, c, tables = tablesOf(state)) {
+    const t = tables.find((x) => x.key === c.table); if (!t) return null;
+    const ci = t.cols.findIndex((x) => norm(x) === norm(c.col));
+    const tname = t.title ? `"${t.title}"` : 'da seção';
+    if (c.op === 'count' || !c.op) return { value: t.rows.length, where: t.where, what: `Campo adicional: linhas da planilha ${tname}` };
+    if (ci < 0) return null;
+    if (c.op === 'countIf') {
+      const want = norm(c.value);
+      const n = t.rows.filter((r) => (c.match === 'contains' ? norm(r[ci]).includes(want) : norm(r[ci]) === want)).length;
+      return { value: n, where: t.where, what: `Campo adicional: linhas da planilha ${tname} com ${t.cols[ci]} ${c.match === 'contains' ? 'contendo' : '='} "${c.value || ''}"` };
+    }
+    if (c.op === 'sum') {
+      const unit = hasUnit(t.rows, ci);
+      const total = t.rows.reduce((a, r) => { const n = numOf(r[ci]); return isNaN(n) ? a : a + n; }, 0);
+      return { value: Math.round(total * 100) / 100, where: t.where, what: `Campo adicional: soma de ${t.cols[ci]}${unit ? ' (em GB)' : ''} na planilha ${tname}` };
+    }
+    if (c.op === 'distinct') {
+      return { value: new Set(t.rows.map((r) => norm(r[ci])).filter(Boolean)).size, where: t.where, what: `Campo adicional: valores diferentes de ${t.cols[ci]} na planilha ${tname}` };
+    }
+    return null;
+  }
+  /** Nome padrão de um campo adicional (quando o usuário não dá nome) */
+  function customLabel(c) {
+    if (c.label) return c.label;
+    if (c.op === 'countIf') return `${c.col || 'coluna'} ${c.match === 'contains' ? 'contém' : '='} ${c.value || '…'}`;
+    if (c.op === 'sum') return `Total de ${c.col || 'coluna'}`;
+    if (c.op === 'distinct') return `${c.col || 'coluna'} (diferentes)`;
+    return 'Quantidade de linhas';
+  }
+
   /** Extrai as métricas comparáveis de um estado de book.
-   *  Cada métrica: { label, value, where (menu › seção), what (o que é contado), keys? (itens da planilha) } */
-  function metricsOf(state) {
+   *  Cada métrica: { label, value, where (menu › seção), what (o que é contado), keys? (itens da planilha) }
+   *  custom = campos adicionais do bloco (calculados neste book) */
+  function metricsOf(state, custom) {
     const out = {};
     (state.groups || []).forEach((g) => g.sections.forEach((s) => s.blocks.forEach((b, bi) => {
       if (b.include === false) return;
@@ -41,6 +99,11 @@
         if (z.totalAlerts != null) out[`zbx:alerts:${s.title}`] = { label: 'Alertas no período', value: num(z.totalAlerts), where, what: 'Zabbix — alertas no período' };
       }
     })));
+    // campos adicionais (depois das automáticas)
+    if (Array.isArray(custom) && custom.length) {
+      const tables = tablesOf(state);
+      custom.forEach((c) => { const v = c && c.table ? customValue(state, c, tables) : null; if (v) out['cus:' + c.id] = Object.assign({ label: customLabel(c), custom: true }, v); });
+    }
     return out;
   }
 
@@ -61,7 +124,7 @@
     const k = targetKey(d); if (!k) throw new Error('Abra um book para comparar.');
     const st = await BT.api.getBook(k);
     if (!st) { d.prev = { label: label(k.mes, k.ano), key: BT.api.keyOf(k).id, missing: true, fetchedAt: Date.now(), metrics: {} }; return false; }
-    d.prev = { label: label(k.mes, k.ano), key: BT.api.keyOf(k).id, fetchedAt: Date.now(), metrics: metricsOf(st) };
+    d.prev = { label: label(k.mes, k.ano), key: BT.api.keyOf(k).id, fetchedAt: Date.now(), metrics: metricsOf(st, d.custom) };
     return true;
   }
 
@@ -85,8 +148,11 @@
 
   /** Linhas do comparativo: [{id,label,prev,cur,diff}] */
   function rowsOf(d, state) {
-    const cur = metricsOf(state || BT.store.state);
-    const prev = (d.prev && d.prev.metrics) || {};
+    const cur = metricsOf(state || BT.store.state, d.custom);
+    const prev = Object.assign({}, (d.prev && d.prev.metrics) || {});
+    // campos adicionais: só os que ainda existem no bloco (um removido some também do mês anterior)
+    const live = new Set((d.custom || []).map((c) => 'cus:' + c.id));
+    Object.keys(prev).forEach((id) => { if (id.startsWith('cus:') && !live.has(id)) delete prev[id]; });
     const ids = [...new Set([...Object.keys(prev), ...Object.keys(cur)])];
     let rows = ids.map((id) => {
       const c = cur[id] || {}, p = prev[id] || {};
@@ -95,7 +161,12 @@
       if (Array.isArray(c.keys) && Array.isArray(p.keys)) { const pk = new Set(p.keys), ck = new Set(c.keys); r.added = c.keys.filter((k) => !pk.has(k)); r.removed = p.keys.filter((k) => !ck.has(k)); }
       return r;
     });
-    if (d.selected) rows = rows.filter((r) => d.selected.includes(r.id));
+    // ordem: automáticas, campos adicionais (na ordem do bloco), linhas manuais
+    const order = (d.custom || []).map((c) => 'cus:' + c.id);
+    rows = rows.filter((r) => !r.id.startsWith('cus:')).concat(order.map((id) => rows.find((r) => r.id === id)).filter(Boolean));
+    rows.forEach((r) => { if (r.id.startsWith('cus:')) { r.custom = true; const c = (d.custom || []).find((x) => 'cus:' + x.id === r.id); if (c) r.label = customLabel(c); } });
+    // a escolha de métricas vale para as automáticas; campos adicionais sempre entram (para tirar, remova o campo)
+    if (d.selected) rows = rows.filter((r) => r.custom || d.selected.includes(r.id));
     rows = rows.concat((d.manual || []).filter((m) => m.label).map((m, i) => ({ id: 'man:' + i, label: m.label, prev: num(m.prev), cur: num(m.cur), manual: true })));
     rows.forEach((r) => (r.diff = Math.round((r.cur - r.prev) * 100) / 100));
     return rows;
@@ -142,7 +213,7 @@
       if (!rows.length) return true;
       return !!d.hideIfNoDiff && rows.every((r) => r.diff === 0);
     },
-    metricsOf, rowsOf, autoRefresh,
+    metricsOf, rowsOf, autoRefresh, tablesOf, customValue, numOf,
 
     editor(block, ctx) {
       const d = block.data;
@@ -186,12 +257,41 @@
 
       // ── métricas ──
       const metricsBox = h('div', { class: 'cmp-metrics' });
+      const customBox = h('div', { class: 'cmp-manual cmp-custom' });
       const manualBox = h('div', { class: 'cmp-manual' });
+      d.custom = d.custom || [];
+      // mudou um campo adicional: recalcula no mês de comparação (a foto do outro book é refeita)
+      const reloadPrev = BT.core.utils.debounce(() => { if (d.enabled !== false) load(true); else redraw(); }, 600);
+      function drawCustom() {
+        customBox.innerHTML = '';
+        const tables = tablesOf(ctx.state);
+        customBox.appendChild(h('div', { class: 'cmp-mhead' }, [h('span', {}, 'Campos adicionais'), h('small', {}, 'contas sobre as planilhas do book (calculadas neste mês e no de comparação)')]));
+        d.custom.forEach((c, i) => {
+          const t = tables.find((x) => x.key === c.table);
+          const ch = (fn) => (e) => { fn(e.target.value); ctx.save(); drawCustom(); reloadPrev(); };
+          const v = customValue(ctx.state, c, tables);
+          customBox.appendChild(h('div', { class: 'cmp-crow' }, [
+            h('input', { class: 'inp inp-sm', placeholder: customLabel(Object.assign({}, c, { label: '' })), value: c.label || '', title: 'Nome do campo no book (vazio = nome automático)', oninput: (e) => { c.label = e.target.value; ctx.save(); drawPreview(); } }),
+            h('select', { class: 'inp inp-sm', title: 'Planilha', onchange: ch((x) => { c.table = x; c.col = ''; }) }, [h('option', { value: '' }, '— planilha —'), ...tables.map((x) => h('option', { value: x.key, selected: x.key === c.table }, `${x.label} (${x.rows.length})`)),
+              c.table && !t ? h('option', { value: c.table, selected: true }, `${c.table} (não está neste book)`) : null]),
+            h('select', { class: 'inp inp-sm', title: 'Conta', onchange: ch((x) => (c.op = x)) }, OPS.map(([k, l]) => h('option', { value: k, selected: (c.op || 'count') === k }, l))),
+            c.op && c.op !== 'count' ? h('select', { class: 'inp inp-sm', title: 'Coluna', onchange: ch((x) => (c.col = x)) }, [h('option', { value: '' }, '— coluna —'), ...((t && t.cols) || []).map((x) => h('option', { value: x, selected: norm(x) === norm(c.col) }, x))]) : null,
+            c.op === 'countIf' ? h('select', { class: 'inp inp-sm', onchange: ch((x) => (c.match = x)) }, [['eq', '='], ['contains', 'contém']].map(([k, l]) => h('option', { value: k, selected: (c.match || 'eq') === k }, l))) : null,
+            c.op === 'countIf' ? h('input', { class: 'inp inp-sm', placeholder: 'valor (ex.: Desligado)', value: c.value || '', oninput: (e) => { c.value = e.target.value; ctx.save(); drawPreview(); reloadPrev(); } }) : null,
+            h('span', { class: 'cmp-mv', title: 'Valor neste book' }, v ? `= ${v.value}` : '—'),
+            h('button', { class: 'mini-btn', title: 'Remover', onclick: () => { d.custom.splice(i, 1); ctx.save(); drawCustom(); drawPreview(); } }, '✕')
+          ]));
+        });
+        customBox.appendChild(h('button', { class: 'btn-dashed', disabled: !tables.length, title: tables.length ? '' : 'Este book não tem planilhas', onclick: () => {
+          d.custom.push({ id: BT.uid('cf'), label: '', table: (tables[0] && tables[0].key) || '', op: 'count', col: '', match: 'eq', value: '' }); ctx.save(); drawCustom(); reloadPrev();
+        } }, '＋ Campo adicional'));
+      }
       const preview = h('div', { class: 'cmp-preview' });
 
       function redraw() {
         status.innerHTML = d.prev ? (d.prev.missing ? `⚠ sem book em <b>${BT.esc(d.prev.label)}</b>` : `comparando <b>${BT.esc(d.prev.label)}</b> → <b>${BT.esc(curLabel(ctx.state))}</b> · atualizado ${new Date(d.prev.fetchedAt).toLocaleString('pt-BR')}`) : 'ainda não carregado';
-        const all = rowsOf(Object.assign({}, d, { selected: null, manual: [] }), ctx.state);
+        const all = rowsOf(Object.assign({}, d, { selected: null, manual: [], custom: [] }), ctx.state).filter((r) => !r.id.startsWith('cus:'));
+        drawCustom();
         metricsBox.innerHTML = '';
         if (!all.length) metricsBox.appendChild(h('div', { class: 'set-help' }, 'Nenhuma métrica automática (planilhas, indicadores ou Zabbix) nos dois books.'));
         else {
@@ -218,7 +318,7 @@
         BT.blocks.titleInput(block, ctx),
         h('div', { class: 'img-opts' }, [h('span', { class: 'lbl' }, 'Comparar com'), auto, monthSel, yearIn, btn]),
         h('div', { class: 'cmp-st' }, status),
-        opts, metricsBox, manualBox, h('div', { class: 'lbl', style: { marginTop: '12px' } }, 'Prévia'), preview
+        opts, metricsBox, customBox, manualBox, h('div', { class: 'lbl', style: { marginTop: '12px' } }, 'Prévia'), preview
       ]);
       fillMonth();
       if (d.enabled !== false) load(false); else redraw();
