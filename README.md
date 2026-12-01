@@ -460,6 +460,18 @@ Antes de aplicar, uma **tela de revisão** mostra cada arquivo com tipo, provedo
 (substituir, acrescentar ou nova planilha). O botão **✎** escolhe as **linhas e colunas** de cada arquivo.
 O app aceita também uma pasta-raiz dentro do ZIP e ignora `__MACOSX`, `LEIA-ME` e arquivos ocultos.
 
+**ZIP do baseline da OCI** (CSVs do export, como `TENANCY_compute.csv`, `TENANCY_network_vcn.csv` e `TENANCY_all_resources.csv`):
+o app reconhece o export e monta o book **igual à sincronização pela API**:
+- Geral › Tenant;
+- Servidores, com o painel por compartimento e os nós OKE à parte;
+- Storage: volumes e buckets;
+- Networking: VCNs e topologia com DRG, IPSec e FastConnect;
+- Backup: políticas e/ou backups do mês, conforme a importação padrão;
+- Baseline Geral.
+
+Os CSVs que a sincronização não usa (identidade, limites, rotas, security lists, políticas…) aparecem **desmarcados**
+na revisão. Marque um deles se quiser incluí-lo.
+
 > Para ler `.xlsx`, o app carrega a biblioteca SheetJS da internet (CDN). Sem internet, salve a
 > planilha como CSV, porque o CSV tem leitor próprio e funciona offline.
 
@@ -614,6 +626,10 @@ exemplo 10/2026 → 11/2026):
 - **Ativar comparativo neste book:** liga ou desliga. Desligado, o bloco não aparece no book.
 - **Métricas automáticas:** quantidade de itens de cada planilha (VMs, discos, redes…), valores dos indicadores e
   totais do Zabbix. Escolha quais entram (**☑ Tudo / ☐ Nenhum / Só as que mudaram**).
+- **Onde / o que compara:** cada linha mostra o menu e a seção de onde vem o número e o que ele conta. Exemplos:
+  "Linhas da planilha (por Hostname)" ou "Indicador Servidores".
+- **O que entrou e saiu:** nas planilhas, a linha lista os itens que entraram e os que saíram em relação ao outro mês,
+  por exemplo "Entraram (2): srv-d, srv-e · Saíram (1): srv-b". Para esconder essa lista, desmarque **Listar o que entrou e saiu**.
 - **Linhas manuais:** para números que não estão nas planilhas (ex.: custo).
 - **Exibição:** gráfico (colunas, barras ou linha) com os dois meses lado a lado e tabela com a variação (▲ ▼ =).
 - **Ocultar itens sem mudança** e **Não mostrar no book se nada mudou**, para os meses sem diferença.

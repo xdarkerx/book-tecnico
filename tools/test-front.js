@@ -24,6 +24,56 @@ load('topology.js');
 BT.editor = {}; BT.data = BT.data || {};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 'transfer.js'), 'utf8'), { window: Object.assign({ BT }, { crypto: globalThis.crypto }), crypto: globalThis.crypto, btoa, atob, TextEncoder, TextDecoder, Uint8Array });
 
+// ── Comparativo mensal: onde está cada métrica, o que compara e o que entrou/saiu ──
+{
+  const J = (x) => JSON.parse(JSON.stringify(x));
+  load('compare.js');
+  const C = defs.compare;
+  const book = (hosts) => ({ groups: [{ title: 'OCI', sections: [{ title: 'Servidores', blocks: [
+    { type: 'kpi', data: { items: [{ label: 'Servidores', value: String(hosts.length), sub: 'instâncias' }] } },
+    { type: 'table', data: { title: '', columns: [{ name: 'Hostname' }, { name: 'IP' }], rows: hosts.map((x) => [x, '10.0.0.1']) } }] }] }] });
+  const prev = C.metricsOf(book(['srv-a', 'srv-b', 'srv-c']));
+  const rows = C.rowsOf({ prev: { metrics: prev } }, book(['srv-a', 'srv-c', 'srv-d', 'srv-e']));
+  const t = rows.find((r) => r.id.startsWith('tbl:'));
+  assert.deepStrictEqual(J([t.where, /Linhas da planilha \(por Hostname\)/.test(t.what), t.added, t.removed, t.diff]), ['OCI › Servidores', true, ['srv-d', 'srv-e'], ['srv-b'], 1]);
+  const k = rows.find((r) => r.id.startsWith('kpi:'));
+  assert.deepStrictEqual(J([k.where, k.what]), ['OCI › Servidores', 'Indicador "Servidores" — instâncias']); ok('comparativo mensal: cada linha diz onde está, o que compara e quais itens entraram e saíram');
+  const html = C.render({ data: { prev: { label: '10/2026', metrics: prev }, showChart: false } }, { state: book(['srv-a', 'srv-c', 'srv-d', 'srv-e']) });
+  assert.ok(/Onde \/ o que compara/.test(html) && /Entraram \(2\): srv-d, srv-e/.test(html) && /Saíram \(1\): srv-b/.test(html)); ok('comparativo mensal: tabela do book com "Onde / o que compara" e a lista do que entrou e saiu');
+}
+
+// ── ZIP do baseline da OCI (CSVs do export) → mesmas planilhas da sincronização ──
+{
+  const J = (x) => JSON.parse(JSON.stringify(x));
+  BT.importer = BT.importer || {}; load('oci-export.js', 'import');
+  const X = BT.importer.ociExport;
+  assert.deepStrictEqual(J([X.partOf('TEN_compute.csv'), X.partOf('TEN_network_drgs.csv'), X.partOf('pasta/TEN_X_block_volumes_backups.csv'), X.partOf('servidores.csv')]), [['TEN', 'compute'], ['TEN', 'network_drgs'], ['TEN_X', 'block_volumes_backups'], null]);
+  const T0 = { tenant_name: 'ten', tenant_id: 'ocid1.tenancy.x', region_name: 'r1' };
+  const csv = {
+    compute: [Object.assign({ server_name: 'vm1', status: 'RUNNING', image: 'Oracle Linux 9', shape: 'VM.E4', ocpus: '2.0', memory_gb: '16.0', private_ips: '10.0.0.5, 10.0.1.5', compartment_path: 'PRD', time_created: '2026-01-02 10:00', boot_volume_b_policy: 'gold ' }, T0),
+      Object.assign({ server_name: 'oke-node-1', status: 'RUNNING', compartment_path: 'K8S' }, T0)],
+    block_volumes: [Object.assign({ display_name: 'dados (Block Volume)', size: '100', backup_policy: 'silver ', compartment_path: 'PRD' }, T0), Object.assign({ display_name: 'vm1 (Boot Volume)', size: '47', backup_policy: 'gold ', instance_name: 'vm1', compartment_path: 'PRD' }, T0)],
+    object_storage_buckets: [Object.assign({ bucket_name: 'b1', size_gb: '2048', compartment_path: 'PRD' }, T0)],
+    network_vcn: [Object.assign({ name: 'vcn1', cidrs: '10.0.0.0/16', vcn_id: 'v1', compartment_path: 'NET', internet_gateway: 'igw1', drg: 'DRG-1 + IPSEC (1)' }, T0)],
+    network_subnet: [Object.assign({ vcn_id: 'v1', subnet_name: 'pub', subnet_cidr: '10.0.1.0/24', public_private: 'Public' }, T0)],
+    network_drgs: [Object.assign({ name: 'DRG-1', id: 'd1' }, T0)],
+    network_drg_ipsec_tunnels: [Object.assign({ ipsec_name: 'vpn1', drg_id: 'd1' }, T0), Object.assign({ ipsec_name: 'vpn1', drg_id: 'd1' }, T0)],
+    block_volumes_backups: [Object.assign({ source_name: 'dados (Block Volume)', backup_type: 'INCREMENTAL', schedule_type: 'SCHEDULED', time_created: '2026-11-05 03:00', expiration_time: '2026-12-05 03:00', compartment_path: 'PRD' }, T0),
+      Object.assign({ source_name: 'velho', time_created: '2026-09-05 03:00' }, T0)],
+    all_resources: [Object.assign({ resource_type: 'Instance', resource_name: 'vm1', compartment_path: 'PRD' }, T0)]
+  };
+  const res = X.toResults(csv, { from: '2026-11-01', to: '2026-11-30', backupMode: 'both' });
+  const by = (k) => res.find((r) => r.kind === k);
+  assert.deepStrictEqual(J(res.map((r) => r.kind)), ['tenant', 'servers', 'storage', 'network', 'topology', 'backup', 'baseline']);
+  assert.deepStrictEqual(J([by('tenant').rows[0].Tenancy, by('servers').rows[0]['Private IP'], by('servers').rows[0].OCPUs, by('servers').rows[1]['Gerenciado por']]), ['ten', '10.0.0.5', '2', 'Cluster OKE']);
+  assert.deepStrictEqual(J(by('storage').rows.map((r) => [r['Display Name'], r['Volume Type'], r['Size in GBs']])), [['dados', 'Block Volume', '100 GB'], ['vm1', 'Boot Volume', '47 GB'], ['b1', 'Object Storage', '2 TB']]);
+  const tp = by('topology').topology;
+  assert.deepStrictEqual(J([tp.networks[0].subnets[0].public, tp.hubs[0].name, tp.links.map((l) => l.type).sort()]), [true, 'DRG-1', ['attach', 'internet', 'vpn']]);
+  const bk = by('backup').rows;
+  assert.deepStrictEqual(J(bk.map((r) => r.Item)), ['Silver (padrão Oracle)', 'Gold (padrão Oracle)', 'dados (Block Volume)']); ok('ZIP do baseline da OCI: CSVs viram as planilhas da sincronização (tenant, servidores, storage, redes + topologia, backup do mês, baseline)');
+  assert.deepStrictEqual(J(X.toResults(csv, { backupMode: 'policies' }).find((r) => r.kind === 'backup').rows.length), 2); ok('ZIP do baseline da OCI: backup segue a escolha de "só políticas" (padrão da sincronização)');
+}
+
 // ── Capacidade (Zabbix): hosts escolhidos e hosts sem média no período ──
 {
   load('providers.js', 'data'); load('badges.js', 'data'); load('table.js'); load('monitor.js');

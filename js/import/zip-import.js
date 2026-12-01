@@ -245,7 +245,11 @@
     if (!T) return BT.ui.toast('Abra ou crie um book primeiro.', { type: 'err' });
     const loading = BT.ui.modal.open({ title: '📦 Lendo ZIP…', body: h('div', { class: 'muted' }, `Analisando ${entries.length} arquivo(s) de ${file.name}…`), dismissable: false });
     let items;
-    try { items = await analyze(entries, T); } finally { loading.close(); }
+    try {
+      items = await analyze(entries, T);
+      // ZIP do baseline da OCI (CSVs do export): vira o mesmo que a sincronização pela API
+      if (BT.importer.ociExport) items = await BT.importer.ociExport.convert(items, T);
+    } finally { loading.close(); }
 
     const project = items.find((i) => i.kind === 'project');
     if (project && await BT.ui.modal.confirm(`O ZIP contém um projeto completo (${project.path}). Usar esse projeto como base (menus, seções e conteúdo) e aplicar os demais arquivos por cima?`, { okText: 'Usar projeto' })) {
