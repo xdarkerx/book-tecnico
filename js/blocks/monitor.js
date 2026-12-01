@@ -2,7 +2,8 @@
  * Preenchido pela sincronização com o Zabbix (servidor). Visual igual ao book de referência:
  * KPIs, Resumo executivo, Top 5 hosts com mais alertas (CPU/MEM/DISCO), Top CPU, Top Memória
  * e filesystems em alerta. O resumo executivo e as partes exibidas são editáveis.
- * data = { title, origin:'zabbix-capacity', z:{…resumo do servidor…}, resumo, show:{kpis,resumo,top5,cpu,mem,disk} }
+ * data = { title, origin:'zabbix-capacity', z:{…resumo do servidor…}, resumo, show:{kpis,resumo,top5,cpu,mem,disk},
+ *         hidden:[hosts ocultos], showNoAvg (lista hosts sem média no período; padrão: não) }
  */
 (function (BT) {
   const h = BT.h;
@@ -10,8 +11,42 @@
   const pct = (v) => (v == null || isNaN(v) ? '—' : Number(v).toFixed(1) + '%');
   const SHOW = [['kpis', 'Indicadores'], ['resumo', 'Resumo executivo'], ['top5', 'Top 5 hosts com mais alertas'], ['cpu', 'CPU — top hosts'], ['mem', 'Memória — top hosts'], ['disk', 'Disco — filesystems em alerta']];
 
+  /** Os dados que o bloco exibe: sem os hosts ocultos (d.hidden) e, salvo d.showNoAvg, sem os hosts que não
+   *  têm média no período nas listas de CPU/memória (pararam de coletar e só têm a última coleta). */
+  function view(d) {
+    const z = d.z || {}; const hid = new Set(d.hidden || []);
+    const vis = (r) => !hid.has(r.host);
+    const avgOk = (r) => d.showNoAvg || r.avg != null;
+    const v = Object.assign({}, z);
+    if (Array.isArray(z.hosts)) {
+      const hs = z.hosts.filter(vis);
+      const cap = (k) => hs.filter((r) => r[k] && (r[k].avg != null || r[k].cur != null))
+        .map((r) => ({ host: r.host, avg: r[k].avg, peak: r[k].peak, cur: r[k].cur, count: (r.alerts || {})[k] || 0 })).filter(avgOk)
+        .sort((a, b) => (b.avg ?? b.cur ?? 0) - (a.avg ?? a.cur ?? 0)).slice(0, 10);
+      v.topCpu = cap('cpu'); v.topMem = cap('mem');
+      if (hid.size) {
+        v.totalHosts = hs.length;
+        if (z.totalAlerts != null) v.totalAlerts = Math.max(0, z.totalAlerts - z.hosts.filter((r) => !vis(r)).reduce((s, r) => s + (r.total || 0), 0));
+        v.cpuHigh = hs.filter((r) => (r.cpu && r.cpu.cur || 0) >= 80).length;
+      }
+    } else {
+      v.topCpu = (z.topCpu || []).filter(vis).filter(avgOk); v.topMem = (z.topMem || []).filter(vis).filter(avgOk);
+    }
+    v.top5 = (z.topAlerts || z.top5 || []).filter(vis).slice(0, 5);
+    v.diskIssues = (z.diskIssues || []).filter(vis);
+    return v;
+  }
+  /** Nomes de todos os hosts do relatório (para escolher quais exibir) e se cada um tem média no período. */
+  function hostList(z) {
+    if (Array.isArray(z.hosts)) return z.hosts.map((r) => ({ host: r.host, noAvg: !(r.cpu && r.cpu.avg != null) && !(r.mem && r.mem.avg != null) }));
+    const m = new Map();
+    [...(z.topCpu || []), ...(z.topMem || [])].forEach((r) => m.set(r.host, (m.has(r.host) ? m.get(r.host) : true) && r.avg == null));
+    [...(z.top5 || []), ...(z.diskIssues || [])].forEach((r) => { if (!m.has(r.host)) m.set(r.host, false); });
+    return [...m].map(([host, noAvg]) => ({ host, noAvg }));
+  }
+
   function html(d) {
-    const z = d.z || {}; const show = Object.assign({ kpis: true, resumo: true, top5: true, cpu: true, mem: true, disk: true }, d.show);
+    const z = view(d); const show = Object.assign({ kpis: true, resumo: true, top5: true, cpu: true, mem: true, disk: true }, d.show);
     let out = '';
     if (show.kpis) {
       const card = (val, label, color) => `<div class="bmon-card" style="flex:1;background:${color}0d;border:1px solid ${color}33;border-radius:10px;padding:12px 14px;text-align:center">
@@ -62,7 +97,7 @@
 
   /** Versão Word: barras e cards viram tabelas (o Word não entende flexbox). */
   function word(d) {
-    const z = d.z || {}; const show = Object.assign({ kpis: true, resumo: true, top5: true, cpu: true, mem: true, disk: true }, d.show);
+    const z = view(d); const show = Object.assign({ kpis: true, resumo: true, top5: true, cpu: true, mem: true, disk: true }, d.show);
     const bar = (v, color) => `<table width="100%" cellspacing="0" cellpadding="0"><tr><td width="${Math.max(1, Math.min(100, v || 0))}%" height="5" style="background:${color};font-size:2pt;line-height:2pt;height:4pt;mso-line-height-rule:exactly">&nbsp;</td><td height="5" style="background:#eeeef8;font-size:2pt;line-height:2pt;height:4pt;mso-line-height-rule:exactly">&nbsp;</td></tr></table>`;
     const t2 = (s) => `<p style="font-family:Consolas,monospace;font-size:9pt;font-weight:bold;color:#5E3FE1;text-transform:uppercase;margin:12pt 0 5pt">${s}</p>`;
     let out = '';
@@ -86,9 +121,38 @@
     return out;
   }
 
+  /** Escolha dos hosts exibidos + "mostrar hosts sem média no período" (desligado por padrão). */
+  function hostPicker(d, ctx, redraw) {
+    if (!d.z) return null;
+    const list = hostList(d.z).sort((a, b) => a.host.localeCompare(b.host));
+    const hid = new Set(d.hidden || []);
+    const count = h('span', { class: 'hint' });
+    const upd = () => { const n = list.filter((x) => !hid.has(x.host)).length; count.textContent = `(${n} de ${list.length})`; };
+    const set = () => { d.hidden = list.map((x) => x.host).filter((n) => hid.has(n)); upd(); ctx.save(); redraw(); };
+    const boxes = list.map((x) => {
+      const inp = h('input', { type: 'checkbox', checked: !hid.has(x.host), onchange: (e) => { if (e.target.checked) hid.delete(x.host); else hid.add(x.host); set(); } });
+      return { x, inp, el: h('label', { class: 'cp', title: x.noAvg ? 'Sem média no período (só a última coleta)' : '' }, [inp, x.host, x.noAvg ? h('span', { class: 'hint', style: { marginLeft: '4px' } }, '· sem média') : null]) };
+    });
+    const all = (on) => { boxes.forEach((b) => { b.inp.checked = on; if (on) hid.delete(b.x.host); else hid.add(b.x.host); }); set(); };
+    const noAvg = h('label', { class: 'switch', style: { margin: '6px 0' } }, [
+      h('input', { type: 'checkbox', checked: !!d.showNoAvg, onchange: (e) => { d.showNoAvg = e.target.checked; ctx.save(); redraw(); } }),
+      'Listar em CPU/Memória os hosts sem média no período (só com a última coleta)'
+    ]);
+    upd();
+    return h('details', { class: 'mon-hosts', style: { margin: '0 0 10px' } }, [
+      h('summary', { style: { cursor: 'pointer', fontWeight: '600' } }, ['Hosts exibidos ', count]),
+      noAvg,
+      list.length ? h('div', { style: { display: 'flex', gap: '6px', margin: '4px 0' } }, [
+        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => all(true) }, 'Marcar todos'),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => all(false) }, 'Desmarcar todos')
+      ]) : null,
+      h('div', { class: 'cprow', style: { maxHeight: '220px', overflow: 'auto' } }, boxes.map((b) => b.el))
+    ]);
+  }
+
   BT.blocks.register('monitor', {
     label: 'Relatório de capacidade', icon: '📡', desc: 'Zabbix: KPIs, resumo, top hosts CPU/memória/disco', order: 60,
-    create: () => ({ title: '', origin: 'zabbix-capacity', z: null, resumo: '', show: {} }),
+    create: () => ({ title: '', origin: 'zabbix-capacity', z: null, resumo: '', show: {}, hidden: [], showNoAvg: false }),
     isEmpty: (b) => !b.data.z,
     editor(block, ctx) {
       const d = block.data; d.show = Object.assign({ kpis: true, resumo: true, top5: true, cpu: true, mem: true, disk: true }, d.show);
@@ -101,6 +165,7 @@
         BT.blocks.titleInput(block, ctx),
         h('div', { class: 'mon-meta' }, d.z ? [h('span', {}, ['Grupo: ', h('b', {}, z.group || '—')]), h('span', {}, ['Período: ', h('b', {}, z.periodLabel || '—')]), h('span', {}, ['Coletado: ', h('b', {}, z.fetchedAt || '—')])] : []),
         h('div', { class: 'cprow', style: { marginBottom: '10px' } }, SHOW.map(([k, l]) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: d.show[k] !== false, onchange: (e) => { d.show[k] = e.target.checked; ctx.save(); redraw(); } }), l]))),
+        hostPicker(d, ctx, redraw),
         h('div', { class: 'fd' }, [h('label', {}, 'Resumo executivo'), resumo]),
         h('div', { style: { display: 'flex', gap: '8px', marginTop: '8px' } }, [h('button', { class: 'btn btn-ghost btn-xs', onclick: () => BT.importer.cloud.sync({ providers: ['zabbix'] }) }, '🔄 Atualizar do Zabbix')]),
         prev
@@ -109,4 +174,5 @@
     render: (b, ctx) => BT.blocks.titleHtml(b, ctx) + `<div class="bmon">${html(b.data)}</div>`,
     word: (b, ctx) => BT.blocks.titleHtml(b, ctx) + word(b.data)
   });
+  BT.blocks.monitorView = view;
 })(window.BT);

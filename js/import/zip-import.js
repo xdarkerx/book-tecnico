@@ -403,6 +403,8 @@
             fresh.forEach((b) => { if (b.type === 'score' && prev && prev.type === 'score') ['show', 'compareWith', 'note'].forEach((k) => { if (prev.data[k] !== undefined) b.data[k] = prev.data[k]; }); });
             // painéis: mantém o que foi ajustado no bloco anterior (partes exibidas, título, resumo, aviso de firmware)
             fresh.forEach((b) => { if (PANELS.includes(b.type) && prev && prev.type === b.type) ['show', 'title', 'resumo', 'firmwareNote'].forEach((k) => { if (prev.data[k] !== undefined && prev.data[k] !== '' && !(k === 'show' && !Object.keys(prev.data[k] || {}).length)) b.data[k] = prev.data[k]; }); });
+            // capacidade (Zabbix): mantém as partes exibidas, o título e os hosts escolhidos
+            fresh.forEach((b) => { if (b.type === 'monitor' && prev && prev.type === 'monitor') ['show', 'title', 'hidden', 'showNoAvg'].forEach((k) => { if (prev.data[k] !== undefined && prev.data[k] !== '') b.data[k] = prev.data[k]; }); });
             // bloco novo sem anterior: opções padrão da equipe
             fresh.forEach((b) => { if (b.type === 'score' && !b.data.show && BT.data.defaults) BT.data.defaults.applyToBlock(b); });
             fresh.forEach((b) => { if (b.type === 'topology' && prev && prev.type === 'topology') ['title', 'hidden', ...(prev.data.styleByUser ? ['style', 'styleByUser', 'showSubnets', 'showGateways'] : [])].forEach((k) => { if (prev.data[k] !== undefined) b.data[k] = prev.data[k]; }); });
