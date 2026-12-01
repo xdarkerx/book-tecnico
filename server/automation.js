@@ -59,6 +59,8 @@ async function saveProfile(cliente, p = {}) {
   const prof = {
     sources: Array.isArray(p.sources) ? p.sources.map(String).slice(0, 50) : [], kinds: Array.isArray(p.kinds) ? p.kinds.map(String).slice(0, 20) : [],
     newOnly: !!p.newOnly, backupMode: ['jobs', 'policies', 'both'].includes(p.backupMode) ? p.backupMode : 'both',
+    managed: p.managed === 'list' ? 'list' : 'split', // auto scaling e clusters: resumo à parte ou junto com as VMs
+    vulns: { severities: Array.isArray(p.vulns && p.vulns.severities) ? p.vulns.severities.filter((s) => ['Crítica', 'Alta', 'Média', 'Baixa', 'Informativa'].includes(s)) : ['Crítica', 'Alta'] },
     zabbix: { severities: Array.isArray(p.zabbix && p.zabbix.severities) ? p.zabbix.severities.map(Number).filter((n) => n >= 0 && n <= 5) : [0, 1, 2, 3, 4, 5], onlyWithAlerts: !!(p.zabbix && p.zabbix.onlyWithAlerts) },
     risks: Array.isArray(p.risks) ? p.risks.filter((r) => ['critica', 'alta', 'media', 'baixa', 'info'].includes(r)) : undefined, savedAt: Date.now()
   };

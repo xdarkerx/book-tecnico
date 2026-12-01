@@ -74,6 +74,15 @@ async function test(cfg) {
 
 const period = (opts = {}) => ({ from: opts.from ? new Date(opts.from + 'T00:00:00Z') : new Date(Date.now() - 31 * 86400000), to: opts.to ? new Date(opts.to + 'T23:59:59Z') : new Date() });
 const inPeriod = (d, p) => { const t = new Date(d); return t >= p.from && t <= p.to; };
+/** Nó de cluster GKE (rótulo goog-gke-node / metadado cluster-name) ou VM de grupo gerenciado (MIG, metadado created-by). */
+function managedOf(i) {
+  const md = {}; for (const x of (i.metadata && i.metadata.items) || []) md[x.key] = x.value;
+  const lb = i.labels || {};
+  const pool = lb['goog-k8s-node-pool-name'] || lb['cloud.google.com/gke-nodepool'] || '';
+  if ('goog-gke-node' in lb || md['cluster-name'] || lb['goog-k8s-cluster-name']) return ['Cluster GKE', (md['cluster-name'] || lb['goog-k8s-cluster-name'] || 'GKE') + (pool ? ' / ' + pool : '')];
+  if (/instanceGroupManagers\//.test(md['created-by'] || '')) return ['Grupo gerenciado (MIG)', String(md['created-by']).split('/').pop()];
+  return null;
+}
 async function pull(cfg, kind, opts = {}) {
   const rows = [];
   const topo = require('./topology').model();
@@ -95,7 +104,7 @@ async function pull(cfg, kind, opts = {}) {
       for (const i of aggregated(await get(cfg, `${C}${p}/aggregated/instances`), 'instances')) {
         if (kind === 'baseline') { rows.push({ resource_type: 'Compute Instance', project: p }); continue; }
         const lic = (i.disks || []).flatMap((d) => d.licenses || []).map(U.last)[0] || '';
-        rows.push({ 'Name': i.name, 'Internal IP': i.networkInterfaces?.[0]?.networkIP || '', 'Operating System': lic, 'Status': i.status, 'Zone': U.last(i.zone), 'Project': p, 'Machine Type': U.last(i.machineType), 'Labels': Object.entries(i.labels || {}).map(([k, v]) => `${k}=${v}`).join(' '), 'Criado em': String(i.creationTimestamp || '').slice(0, 10) });
+        rows.push({ 'Name': i.name, 'Internal IP': i.networkInterfaces?.[0]?.networkIP || '', 'Operating System': lic, 'Status': i.status, 'Zone': U.last(i.zone), 'Project': p, 'Machine Type': U.last(i.machineType), 'Labels': Object.entries(i.labels || {}).map(([k, v]) => `${k}=${v}`).join(' '), 'Criado em': String(i.creationTimestamp || '').slice(0, 10) , ...U.managedCols(managedOf(i)) });
       }
     }
     if (kind === 'storage' || kind === 'baseline') {

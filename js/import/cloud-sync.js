@@ -21,6 +21,34 @@
       return [host, name || '', community || '', local || '', vendor || ''].join(' ; ').replace(/(\s;\s)+$/, '').replace(/\s;$/, '');
     }).join('\n');
   }
+  // ── Auto scaling e clusters (colunas "Gerenciado por" / "Grupo gerenciado" que o servidor coloca na planilha de servidores) ──
+  const MANAGED_TITLE = 'Auto scaling e clusters';
+  const MANAGED_FIELDS = ['Tipo', 'Grupo / cluster', 'VMs', 'Ligadas', 'Tamanhos', 'Sistema operacional', 'Local'];
+  const firstOf = (r, keys) => { for (const k of keys) if (r[k] != null && String(r[k]).trim() !== '') return String(r[k]).trim(); return ''; };
+  const isOnState = (s) => { s = String(s || '').toLowerCase(); return !/inativ|inactive|stop|deallocat|termin|off|deslig|suspend/.test(s) && /run|ativo|active|available|on\b|ligad|vm running|started/.test(s); };
+  /** planilha de servidores → { fixed: planilha só com as VMs fixas, managed: linhas separadas, summary: uma linha por grupo/cluster } */
+  function splitManaged(sh) {
+    const isM = (r) => String(r['Gerenciado por'] || '').trim() !== '';
+    const managed = sh.rows.filter(isM);
+    const drop = ['Gerenciado por', 'Grupo gerenciado'];
+    const fixed = Object.assign({}, sh, { fields: sh.fields.filter((f) => !drop.includes(f)), rows: sh.rows.filter((r) => !isM(r)).map((r) => { const o = Object.assign({}, r); drop.forEach((f) => delete o[f]); return o; }) });
+    const groups = new Map();
+    managed.forEach((r) => {
+      const k = r['Gerenciado por'] + '|' + (r['Grupo gerenciado'] || '');
+      if (!groups.has(k)) groups.set(k, { tipo: r['Gerenciado por'], nome: r['Grupo gerenciado'] || '—', rows: [] });
+      groups.get(k).rows.push(r);
+    });
+    const uniq = (rows, keys) => [...new Set(rows.map((r) => firstOf(r, keys)).filter(Boolean))].join(', ');
+    const summary = [...groups.values()]
+      .sort((a, b) => (/^cluster/i.test(b.tipo) - /^cluster/i.test(a.tipo)) || a.nome.localeCompare(b.nome, 'pt-BR'))
+      .map((g) => ({ 'Tipo': g.tipo, 'Grupo / cluster': g.nome, 'VMs': String(g.rows.length),
+        'Ligadas': String(g.rows.filter((r) => isOnState(firstOf(r, ['Lifecycle State', 'Instance State', 'Power State', 'Status', 'State']))).length),
+        'Tamanhos': uniq(g.rows, ['Shape', 'Instance Type', 'VM Size', 'Machine Type', 'Size']),
+        'Sistema operacional': uniq(g.rows, ['Image', 'Platform Details', 'OS Name', 'Operating System', 'OS']),
+        'Local': uniq(g.rows, ['compartment_path', 'Resource Group', 'Project', 'VPC ID', 'Region', 'Location', 'Zone', 'Availability Zone']) }));
+    return { fixed, managed, summary };
+  }
+
   const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'snmp', 'zabbix', 'glpi', 'wazuh', 'defender'];
 
   const FORMS = {
@@ -408,6 +436,18 @@
                 parsed: { name: sh.name, sheets: [{ name: sh.name, fields: sh.fields, rows: sh.rows, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
               return;
             }
+            let after = null; // item que entra depois da planilha principal desta fonte
+            if (sh.kind === 'servers' && pf.managed !== 'list') {
+              // VMs de auto scaling e nós de cluster (EKS, OKE, AKS, GKE): a configuração muda o tempo todo, então
+              // saem da lista de servidores e do painel e viram um resumo por grupo/cluster na mesma seção
+              const sp = splitManaged(sh);
+              if (sp.managed.length) {
+                sh = sp.fixed;
+                after = ({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · Auto scaling e clusters (${sp.summary.length} grupo${sp.summary.length !== 1 ? 's' : ''}, ${sp.managed.length} VM${sp.managed.length !== 1 ? 's' : ''} fora da lista de servidores)`,
+                  tokens: [p, 'servidores'], entry: { name: 'Servidores', path: '' }, destTitle: 'Servidores', newTitleHint: 'Servidores', forceMapper: 'raw', tableTitle: MANAGED_TITLE,
+                  parsed: { name: MANAGED_TITLE, sheets: [{ name: MANAGED_TITLE, fields: MANAGED_FIELDS, rows: sp.summary, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
+              }
+            }
             if (sh.kind === 'servers') {
               // painel "Servidores / VMs por compartimento" (ligadas, CPU/memória, SO, ambientes, compartimentos) acima da planilha
               let vm = null; try { vm = BT.blocks.infra.vms(BT.importer.mappers.servers.map(sh, p), p, key); } catch (e) { /* sem painel */ }
@@ -429,6 +469,7 @@
             const onprem = p === 'ovm' && ONPREM_DEST[sh.kind] ? { destTitle: ONPREM_DEST[sh.kind][0], newTitleHint: ONPREM_DEST[sh.kind][0], forceMapper: ONPREM_DEST[sh.kind][1] } : {};
             items.push({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · ${sh.name}`, tokens: [p, kind[2]], entry: { name: kind[1].replace(/^\S+\s/, ''), path: '' }, ...onprem,
               parsed: { name: sh.name, sheets: [{ name: sh.name, fields: sh.fields, rows: sh.rows, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
+            if (after) items.push(after);
           });
         } catch (e) { errors.push(`${label}: ${e.message}`); }
       }
@@ -478,6 +519,10 @@
     let newOnly = !!defs.newOnly;
     const scope = h('div', { class: 'cprow', role: 'radiogroup', 'aria-label': 'Quais recursos' }, [[false, 'Todos os recursos'], [true, 'Só os criados no mês']].map(([v, l]) =>
       h('label', { class: 'cp' }, [h('input', { type: 'radio', name: 'sync-scope', checked: newOnly === v, onchange: () => (newOnly = v) }), l])));
+    // VMs de auto scaling e nós de cluster (EKS, OKE, AKS, GKE): resumo por grupo à parte (padrão) ou junto com as VMs
+    let managedMode = defs.managed === 'list' ? 'list' : 'split';
+    const mgScope = h('div', { class: 'cprow', role: 'radiogroup', 'aria-label': 'Auto scaling e clusters' }, [['split', 'Separar (resumo por grupo / cluster)'], ['list', 'Listar junto com as VMs']].map(([v, l]) =>
+      h('label', { class: 'cp' }, [h('input', { type: 'radio', name: 'sync-managed', checked: managedMode === v, onchange: () => (managedMode = v) }), l])));
     // backup: o que foi feito no mês, as políticas de agendamento ou os dois
     let backupMode = defs.backupMode || 'policies';
     const bkScope = h('div', { class: 'cprow', role: 'radiogroup', 'aria-label': 'O que trazer de backup' }, [['policies', 'Só as políticas / agendamentos'], ['jobs', 'Só os backups feitos no mês'], ['both', 'Backups feitos e políticas']].map(([v, l]) =>
@@ -501,7 +546,7 @@
       if (!zbxBox.hidden && !zbxSev.size) return BT.ui.toast('Escolha ao menos uma severidade do Zabbix.', { type: 'err' });
       if (!vulnBox.hidden && !vulnSev.size) return BT.ui.toast('Escolha ao menos uma severidade das vulnerabilidades.', { type: 'err' });
       btn.disabled = true; lock(true);
-      const pf = { sources: [...selP], kinds: [...selK], newOnly, backupMode, zabbix: { severities: [...zbxSev].map(Number), onlyWithAlerts: !zbxAll.checked }, vulns: { severities: [...vulnSev] }, period: per };
+      const pf = { sources: [...selP], kinds: [...selK], newOnly, backupMode, managed: managedMode, zabbix: { severities: [...zbxSev].map(Number), onlyWithAlerts: !zbxAll.checked }, vulns: { severities: [...vulnSev] }, period: per };
       let res;
       try { res = await collect(key, pf, onStatus); }
       catch (e) { btn.disabled = false; lock(false); bar.hidden = true; statusTxt.textContent = ''; return BT.ui.toast('Não foi possível sincronizar: ' + e.message, { type: 'err', ms: 10000 }); }
@@ -517,6 +562,8 @@
     const btn = h('button', { class: 'btn btn-primary btn-sm', onclick: go }, '🔄 Buscar dados');
     kindsBox.append(h('div', { class: 'lbl', style: { margin: '16px 0 8px' } }, 'O que buscar nas clouds'), h('div', { class: 'cprow' }, KINDS.map(([k, l]) => chk(selK, k, l, refresh))),
       h('div', { class: 'lbl', style: { margin: '14px 0 8px' } }, 'Servidores, storage e redes'), scope,
+      h('div', { class: 'lbl', style: { margin: '14px 0 8px' } }, 'Auto scaling e clusters (EKS, OKE, AKS, GKE)'), mgScope,
+      h('div', { class: 'cx-help', style: { marginTop: '6px' } }, 'VMs de Auto Scaling, instance pool, scale set e nós de Kubernetes mudam o tempo todo: por padrão saem da lista de servidores e entram numa tabela "Auto scaling e clusters" com um resumo por grupo.'),
       h('div', { class: 'lbl', style: { margin: '14px 0 8px' } }, 'Backup'), bkScope,
       h('div', { class: 'cx-help', style: { marginTop: '6px' } }, 'Busca em todos os compartimentos/grupos/projetos. Os backups feitos são só os do mês do book.'));
     periodBox.append(h('div', { class: 'lbl', style: { margin: '16px 0 8px' } }, 'Período (Zabbix / GLPI)'), h('div', { class: 'fg fg2', style: { maxWidth: '360px' } }, [
@@ -533,5 +580,5 @@
     });
   }
 
-  BT.importer.cloud = { connections, sync, collect, parseKeyFile, toolItems, vulnItems };
+  BT.importer.cloud = { connections, sync, collect, parseKeyFile, toolItems, vulnItems, splitManaged };
 })(window.BT);

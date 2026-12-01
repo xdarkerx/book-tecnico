@@ -16,12 +16,13 @@
     const allHosts = h('input', { type: 'checkbox', checked: d.zabbixAllHosts !== false });
     let newOnly = !!d.newOnly;
     let backupMode = d.backupMode || 'policies';
+    let managed = d.managed === 'list' ? 'list' : 'split';
     const msg = h('div');
     const save = async () => {
       msg.innerHTML = '';
       if (!sev.size) return msg.appendChild(h('div', { class: 'db-result err' }, 'Escolha ao menos uma severidade do Zabbix.'));
       try {
-        await BT.auth.saveImportDefaults({ zabbixSeverities: [...sev], risks: [...risks], newOnly, zabbixAllHosts: allHosts.checked, backupMode });
+        await BT.auth.saveImportDefaults({ zabbixSeverities: [...sev], risks: [...risks], newOnly, zabbixAllHosts: allHosts.checked, backupMode, managed });
         BT.ui.toast(BT.auth.user ? 'Padrões de importação salvos no seu usuário ✓' : 'Padrões de importação salvos neste navegador ✓', { type: 'ok' });
         render(); // mostra que agora são os seus
       } catch (e) { msg.appendChild(h('div', { class: 'db-result err' }, e.message)); }
@@ -43,7 +44,10 @@
         h('div', { class: 'lbl', style: { margin: '18px 0 8px' } }, '🗄️ Backup'),
         h('div', { class: 'cprow', role: 'radiogroup' }, [['policies', 'Só as políticas / agendamentos'], ['jobs', 'Só os backups feitos no mês'], ['both', 'Backups feitos e políticas']].map(([v, l]) =>
           h('label', { class: 'cp' }, [h('input', { type: 'radio', name: 'imp-bk', checked: backupMode === v, onchange: () => (backupMode = v) }), l]))),
-        h('div', { class: 'set-help', style: { marginTop: '8px' } }, 'Os backups feitos são sempre só os do mês do book.')
+        h('div', { class: 'set-help', style: { marginTop: '8px' } }, 'Os backups feitos são sempre só os do mês do book.'),
+        h('div', { class: 'lbl', style: { margin: '18px 0 8px' } }, '⚙️ Auto scaling e clusters (EKS, OKE, AKS, GKE)'),
+        h('div', { class: 'cprow', role: 'radiogroup' }, [['split', 'Separar (resumo por grupo / cluster)'], ['list', 'Listar junto com as VMs']].map(([v, l]) =>
+          h('label', { class: 'cp' }, [h('input', { type: 'radio', name: 'imp-mg', checked: managed === v, onchange: () => (managed = v) }), l])))
       ]),
       h('div', { class: 'set-actions' }, [msg,
         // redefinir: apaga os seus padrões e volta a usar o padrão da equipe (definido pelo administrador)

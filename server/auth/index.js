@@ -385,6 +385,7 @@ async function savePrefs(req, body = {}) {
     if (d.newOnly != null) out.newOnly = !!d.newOnly;
     if (d.zabbixAllHosts != null) out.zabbixAllHosts = !!d.zabbixAllHosts;
     if (['jobs', 'policies', 'both'].includes(d.backupMode)) out.backupMode = d.backupMode;
+    if (['split', 'list'].includes(d.managed)) out.managed = d.managed;
     if (Array.isArray(d.vulnSeverities)) out.vulnSeverities = d.vulnSeverities.filter((s) => ['Crítica', 'Alta', 'Média', 'Baixa', 'Informativa'].includes(s));
     prefs.importDefaults = out;
   }

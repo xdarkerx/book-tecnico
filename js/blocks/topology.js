@@ -324,8 +324,16 @@
       const drawStyle = () => { subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; styleRow.innerHTML = ''; [['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']].forEach(([k, l]) => styleRow.appendChild(h('button', { class: styleOf(d) === k ? 'on' : '', onclick: () => { d.style = k; d.styleByUser = true; subChk.checked = subOn(); drawStyle(); save(); } }, l))); };
       drawStyle();
       redraw();
+      // de qual cloud vem o desenho + "🔄 Atualizar pela sincronização" (só Redes dessa cloud; preenche este bloco)
+      const clouds = Object.values((BT.data && BT.data.providers) || {}).filter((p) => !p.tool && p.key !== 'generic');
+      const provSel = h('select', { class: 'inp inp-sm', style: { maxWidth: '220px' }, onchange: (e) => { d.provider = e.target.value; ctx.save(); } },
+        [h('option', { value: '' }, '— qualquer cloud —'), ...clouds.map((p) => h('option', { value: p.key, selected: d.provider === p.key }, p.label))]);
+      const syncRow = h('div', { class: 'cprow', style: { margin: '8px 0', alignItems: 'center' } }, [
+        h('span', { class: 'lbl' }, 'Cloud'), provSel,
+        h('button', { class: 'btn btn-ghost btn-xs', title: 'Busca só as Redes dessa cloud e atualiza este desenho (as redes ocultas e o estilo continuam)', onclick: () => BT.importer.cloud.sync({ providers: d.provider ? [d.provider] : [], kinds: ['network'] }) }, '🔄 Atualizar pela sincronização')]);
       return h('div', {}, [
         BT.blocks.titleInput(block, ctx),
+        syncRow,
         nets.length ? null : h('div', { class: 'muted', style: { margin: '6px 0' } }, 'Preenchido ao sincronizar "🌐 Redes" desta cloud (Sincronizar dados).'),
         styleRow,
         h('div', { class: 'img-opts', style: { marginTop: '8px' } }, [
