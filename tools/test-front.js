@@ -60,11 +60,13 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
     network_drg_ipsec_tunnels: [Object.assign({ ipsec_name: 'vpn1', drg_id: 'd1' }, T0), Object.assign({ ipsec_name: 'vpn1', drg_id: 'd1' }, T0)],
     block_volumes_backups: [Object.assign({ source_name: 'dados (Block Volume)', backup_type: 'INCREMENTAL', schedule_type: 'SCHEDULED', time_created: '2026-11-05 03:00', expiration_time: '2026-12-05 03:00', compartment_path: 'PRD' }, T0),
       Object.assign({ source_name: 'velho', time_created: '2026-09-05 03:00' }, T0)],
+    security_cloud_guards: [Object.assign({ name: 'alvo-root', target_resource_type: 'COMPARTMENT', target_resource_name: 'root', target_detector_recipes: 'OCI Configuration Detector Recipe', lifecycle_state: 'ACTIVE', compartment_path: '/', time_created: '2025-03-01 10:00' }, T0)],
     all_resources: [Object.assign({ resource_type: 'Instance', resource_name: 'vm1', compartment_path: 'PRD' }, T0)]
   };
   const res = X.toResults(csv, { from: '2026-11-01', to: '2026-11-30', backupMode: 'both' });
   const by = (k) => res.find((r) => r.kind === k);
-  assert.deepStrictEqual(J(res.map((r) => r.kind)), ['tenant', 'servers', 'storage', 'network', 'topology', 'backup', 'baseline']);
+  assert.deepStrictEqual(J(res.map((r) => r.kind)), ['tenant', 'servers', 'storage', 'network', 'topology', 'backup', 'security', 'baseline']);
+  assert.deepStrictEqual(J([by('security').rows[0]['Alvo'], by('security').rows[0]['Tipo do alvo'], by('security').rows[0]['Estado'], by('security').rows[0]['Criado em']]), ['alvo-root', 'COMPARTMENT', 'ACTIVE', '2025-03-01']); ok('ZIP do baseline da OCI: Cloud Guard (alvos) vira planilha da seção Segurança');
   assert.deepStrictEqual(J([by('tenant').rows[0].Tenancy, by('servers').rows[0]['Private IP'], by('servers').rows[0].OCPUs, by('servers').rows[1]['Gerenciado por']]), ['ten', '10.0.0.5', '2', 'Cluster OKE']);
   assert.deepStrictEqual(J(by('storage').rows.map((r) => [r['Display Name'], r['Volume Type'], r['Size in GBs']])), [['dados', 'Block Volume', '100 GB'], ['vm1', 'Boot Volume', '47 GB'], ['b1', 'Object Storage', '2 TB']]);
   const tp = by('topology').topology;

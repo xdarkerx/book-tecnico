@@ -466,10 +466,12 @@ o app reconhece o export e monta o book **igual à sincronização pela API**:
 - Servidores, com o painel por compartimento e os nós OKE à parte;
 - Storage: volumes e buckets;
 - Networking: VCNs e topologia com DRG, IPSec e FastConnect;
-- Backup: políticas e/ou backups do mês, conforme a importação padrão;
+- Backup: as políticas e, quando o ZIP traz `block_volumes_backups`, também os backups feitos no mês do book;
+- Segurança: os alvos do Cloud Guard (`security_cloud_guards`: o que é monitorado, receitas e estado);
 - Baseline Geral.
 
-Os CSVs que a sincronização não usa (identidade, limites, rotas, security lists, políticas…) aparecem **desmarcados**
+Vêm **marcados** por padrão os dados de: VCN, all_resources, compute, block volumes, buckets, backups de block volume
+e Cloud Guard. Os outros CSVs (identidade, limites, rotas, security lists, políticas…) aparecem **desmarcados**
 na revisão. Marque um deles se quiser incluí-lo.
 
 > Para ler `.xlsx`, o app carrega a biblioteca SheetJS da internet (CDN). Sem internet, salve a
