@@ -304,8 +304,9 @@ async function score(cfg) {
     const it = items.find((x) => x && x.securityScore != null);
     if (it) {
       let risk = '';
-      try { const rs = ((await call(c, 'POST', `${CG}/riskScores?compartmentId=${c.tenancy}`, '')).data?.items || []).find((x) => x && x.riskScore != null); if (rs) risk = ` · risk score ${rs.riskScore}`; } catch (e) { /* opcional */ }
-      out.push(U.sheet('score', 'Cloud Guard (API)', [{ 'Fonte': 'OCI Cloud Guard', 'Escopo': 'Tenancy', 'Pontuação': it.securityScore, 'Máximo': 100, 'Classificação': (RATING[it.securityRating] || it.securityRating || '') + risk }]));
+      try { const rs = ((await call(c, 'POST', `${CG}/riskScores?compartmentId=${c.tenancy}`, '')).data?.items || []).find((x) => x && x.riskScore != null); if (rs) risk = String(rs.riskScore); } catch (e) { /* opcional */ }
+      // classificação (descrição) e risk score em colunas separadas: viram os campos "Descrição" e "Risk score" do bloco
+      out.push(U.sheet('score', 'Cloud Guard (API)', [{ 'Fonte': 'OCI Cloud Guard', 'Escopo': 'Tenancy', 'Pontuação': it.securityScore, 'Máximo': 100, 'Classificação': RATING[it.securityRating] || it.securityRating || '', 'Risk score': risk }]));
     } else scoreMsg = 'o Cloud Guard ainda não calculou a pontuação desta tenancy (a lista veio vazia)';
   } catch (e) { scoreMsg = e.message; }
   if (scoreMsg) errs.push(scoreMsg);
