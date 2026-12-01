@@ -15,7 +15,9 @@
   function tablesOf(state) {
     const out = [];
     (state.groups || []).forEach((g) => g.sections.forEach((s) => s.blocks.forEach((b) => {
-      if (b.type === 'table') out.push({ block: b, label: `${g.title} › ${s.title}${b.data.title ? ' › ' + b.data.title : ''} (${(b.data.columns || []).slice(0, 3).map((c) => c.name).join(', ')}…)` });
+      if (b.type !== 'table') return;
+      const n = (b.data.rows || []).filter((r) => r.some((v) => String(v || '').trim())).length;
+      out.push({ block: b, rows: n, label: `${g.title} › ${s.title}${b.data.title ? ' › ' + b.data.title : ''} (${n} linha${n === 1 ? '' : 's'} · ${(b.data.columns || []).slice(0, 3).map((c) => c.name).join(', ')}…)` });
     })));
     return out;
   }
@@ -78,8 +80,9 @@
       function drawPanel() {
         panel.innerHTML = '';
         if (d.source === 'table') {
-          const tables = tablesOf(BT.store.state);
-          if (!tables.length) { panel.appendChild(h('div', { class: 'muted' }, 'Nenhuma planilha no book ainda.')); return; }
+          // só planilhas com dados (e a já escolhida, mesmo que tenha ficado vazia)
+          const tables = tablesOf(BT.store.state).filter((x) => x.rows || x.block.id === d.table.blockId);
+          if (!tables.length) { panel.appendChild(h('div', { class: 'muted' }, 'Nenhuma planilha com dados no book ainda.')); return; }
           if (!tables.some((t) => t.block.id === d.table.blockId)) d.table.blockId = tables[0].block.id;
           const t = findTable(BT.store.state, d.table.blockId);
           const cols = (t.data.columns || []).map((c, i) => [i, c.name]);

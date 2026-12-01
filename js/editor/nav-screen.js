@@ -287,7 +287,10 @@
       if (t) tplId = t.id;
       pre.area = (t && t.area) || a || pre.area;
     }
-    const F = { cliente: pre.cliente || '', ano: pre.ano || String(now.getFullYear()), mes: pre.mes || String(now.getMonth() + 1).padStart(2, '0'), area: pre.area || '', tpl: tplId, areaTouched: !!pre.area, copyFrom: '', copyMode: 'structure', sync: false };
+    // mês padrão: o anterior (em dezembro o book é o de novembro; em janeiro, dezembro do ano passado)
+    const prev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+    const prevAno = !pre.mes && (!pre.ano || String(pre.ano) === String(now.getFullYear())) ? String(prev.getFullYear()) : pre.ano;
+    const F = { cliente: pre.cliente || '', ano: prevAno || String(prev.getFullYear()), mes: pre.mes || String(prev.getMonth() + 1).padStart(2, '0'), area: pre.area || '', tpl: tplId, areaTouched: !!pre.area, copyFrom: '', copyMode: 'structure', sync: false };
     if (!clientBooks.length && F.cliente) clientBooks = await BT.api.listBooks({ cliente: F.cliente });
     let conns = null;
     if (BT.api.mode === 'server' && F.cliente) { try { conns = await BT.api.getConnections(F.cliente); } catch (e) {} }

@@ -38,6 +38,12 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   assert.deepStrictEqual(J([t.where, /Linhas da planilha \(por Hostname\)/.test(t.what), t.added, t.removed, t.diff]), ['OCI › Servidores', true, ['srv-d', 'srv-e'], ['srv-b'], 1]);
   const k = rows.find((r) => r.id.startsWith('kpi:'));
   assert.deepStrictEqual(J([k.where, k.what]), ['OCI › Servidores', 'Indicador "Servidores" — instâncias']); ok('comparativo mensal: cada linha diz onde está, o que compara e quais itens entraram e saíram');
+  {
+    const vazio = { groups: [{ title: 'AWS', sections: [{ title: 'Storage', blocks: [{ type: 'table', data: { title: '', columns: [{ name: 'Nome' }], rows: [['', ''], []] } }] }] }] };
+    assert.deepStrictEqual(Object.keys(C.metricsOf(vazio)), []);
+    const sumiu = C.rowsOf({ prev: { metrics: C.metricsOf(book(['a', 'b'])) } }, vazio).find((r) => r.id.startsWith('tbl:'));
+    assert.deepStrictEqual(J([sumiu.prev, sumiu.cur]), [2, 0]); ok('comparativo mensal: planilha vazia nos dois meses não aparece para escolher (a que ficou vazia ainda compara)');
+  }
   const html = C.render({ data: { prev: { label: '10/2026', metrics: prev }, showChart: false } }, { state: book(['srv-a', 'srv-c', 'srv-d', 'srv-e']) });
   assert.ok(/Onde \/ o que compara/.test(html) && /Entraram \(2\): srv-d, srv-e/.test(html) && /Saíram \(1\): srv-b/.test(html)); ok('comparativo mensal: tabela do book com "Onde / o que compara" e a lista do que entrou e saiu');
 
@@ -484,10 +490,17 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   assert.strictEqual((await T._unseal(box, 'senha-forte-1')).providers.aws.secretAccessKey, 'S3GR3D0');
   await assert.rejects(() => T._unseal(box, 'errada'), /Senha do arquivo incorreta/);
   ok('transferir books: senhas das conexões cifradas no arquivo (AES-GCM) e senha errada não abre');
-  assert.throws(() => T._validate({ format: 'outro' }), /não é uma transferência/);
+  assert.throws(() => T._validate({ format: 'outro' }), /não é um book do Book Técnico/);
   assert.throws(() => T._validate({ format: 'book-tecnico-transfer', version: 9 }), /versão mais nova/);
   const vf = T._validate({ format: 'book-tecnico-transfer', version: 1, cliente: { nome: 'Acme' }, books: [{ ano: '2026', mes: '11', area: 'InfraCloud', state: { meta: {} } }, { ano: 'x', mes: '11', area: 'a', state: {} }, { ano: '2026', mes: '10', area: 'Infra' }] });
   assert.strictEqual(vf.books.length, 1); ok('transferir books: arquivo de outro tipo ou versão é recusado; books inválidos ficam de fora');
+  {
+    // projeto salvo no editor (Arquivo › Salvar projeto) também entra pela importação de books
+    const pf = T._validate({ app: 'book-tecnico', savedAt: '2026-11-30T10:00:00Z', meta: { cliente: 'Acme', ano: '2026', mes: '11', area: 'InfraCloud' }, groups: [{ id: 'g', title: 'OCI', sections: [] }] });
+    assert.deepStrictEqual(JSON.parse(JSON.stringify([pf.project, pf.cliente.nome, pf.books.length, pf.books[0].ano, pf.books[0].mes, pf.books[0].area, pf.books[0].state.groups[0].title, 'app' in pf.books[0].state])), [true, 'Acme', 1, '2026', '11', 'InfraCloud', 'OCI', false]);
+    assert.ok(T.isProject({ meta: {}, groups: [] }) && !T.isProject({ format: 'book-tecnico-transfer', meta: {}, groups: [] }));
+    ok('importar books: aceita o projeto salvo (.book.json) como um book');
+  }
 
   // 📄 sessão do book original (GERAR-BOOK "sessao-<cliente>.json") → itens da revisão + relatório
   BT.uid = ((n) => (p) => p + (++n))(0); BT.session = { MONTHS: ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'] };

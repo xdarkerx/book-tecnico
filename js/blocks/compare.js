@@ -87,6 +87,7 @@
       const where = g.title === s.title ? s.title : `${g.title} › ${s.title}`;
       if (b.type === 'table') {
         const rows = (b.data.rows || []).filter((r) => r.some((v) => String(v || '').trim()));
+        if (!rows.length) return; // planilha vazia não vira métrica (só aparece o que existe)
         const id = `tbl:${g.title}/${s.title}/${b.data.title || bi}`;
         const cols = (b.data.columns || []).map((c) => String((c && c.name) || c || ''));
         let ki = cols.findIndex((c) => KEY_COL.test(c.trim())); if (ki < 0) ki = 0;
@@ -278,6 +279,7 @@
       function drawCustom() {
         customBox.innerHTML = '';
         const tables = tablesOf(ctx.state);
+        const withData = tables.filter((x) => x.rows.length);
         customBox.appendChild(h('div', { class: 'cmp-mhead' }, [h('span', {}, 'Campos adicionais'), h('small', {}, 'contas sobre as planilhas do book (calculadas neste mês e no de comparação)')]));
         d.custom.forEach((c, i) => {
           const t = tables.find((x) => x.key === c.table);
@@ -285,7 +287,7 @@
           const v = customValue(ctx.state, c, tables);
           customBox.appendChild(h('div', { class: 'cmp-crow' }, [
             h('input', { class: 'inp inp-sm', placeholder: customLabel(Object.assign({}, c, { label: '' })), value: c.label || '', title: 'Nome do campo no book (vazio = nome automático)', oninput: (e) => { c.label = e.target.value; ctx.save(); drawPreview(); } }),
-            h('select', { class: 'inp inp-sm', title: 'Planilha', onchange: ch((x) => { c.table = x; c.col = ''; }) }, [h('option', { value: '' }, '— planilha —'), ...tables.map((x) => h('option', { value: x.key, selected: x.key === c.table }, `${x.label} (${x.rows.length})`)),
+            h('select', { class: 'inp inp-sm', title: 'Planilha', onchange: ch((x) => { c.table = x; c.col = ''; }) }, [h('option', { value: '' }, '— planilha —'), ...tables.filter((x) => x.rows.length || x.key === c.table).map((x) => h('option', { value: x.key, selected: x.key === c.table }, `${x.label} (${x.rows.length})`)),
               c.table && !t ? h('option', { value: c.table, selected: true }, `${c.table} (não está neste book)`) : null]),
             h('select', { class: 'inp inp-sm', title: 'Conta', onchange: ch((x) => (c.op = x)) }, OPS.map(([k, l]) => h('option', { value: k, selected: (c.op || 'count') === k }, l))),
             c.op && c.op !== 'count' ? h('select', { class: 'inp inp-sm', title: 'Coluna', onchange: ch((x) => (c.col = x)) }, [h('option', { value: '' }, '— coluna —'), ...((t && t.cols) || []).map((x) => h('option', { value: x, selected: norm(x) === norm(c.col) }, x))]) : null,
@@ -295,8 +297,8 @@
             h('button', { class: 'mini-btn', title: 'Remover', onclick: () => { d.custom.splice(i, 1); ctx.save(); drawCustom(); drawPreview(); } }, '✕')
           ]));
         });
-        customBox.appendChild(h('button', { class: 'btn-dashed', disabled: !tables.length, title: tables.length ? '' : 'Este book não tem planilhas', onclick: () => {
-          d.custom.push({ id: BT.uid('cf'), label: '', table: (tables[0] && tables[0].key) || '', op: 'count', col: '', match: 'eq', value: '' }); ctx.save(); drawCustom(); reloadPrev();
+        customBox.appendChild(h('button', { class: 'btn-dashed', disabled: !withData.length, title: withData.length ? '' : 'Este book não tem planilhas com dados', onclick: () => {
+          d.custom.push({ id: BT.uid('cf'), label: '', table: (withData[0] && withData[0].key) || '', op: 'count', col: '', match: 'eq', value: '' }); ctx.save(); drawCustom(); reloadPrev();
         } }, '＋ Campo adicional'));
       }
       const preview = h('div', { class: 'cmp-preview' });
