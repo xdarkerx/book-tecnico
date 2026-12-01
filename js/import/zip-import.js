@@ -148,7 +148,7 @@
     return all.find((x) => norm(x.section.title) === t) || all.find((x) => norm(x.section.title).includes(t)) || null;
   }
 
-  const PANELS = ['storage-health', 'vm-panel', 'object-storage', 'backup-panel'];
+  const PANELS = ['storage-health', 'vm-panel', 'object-storage', 'backup-panel', 'topology'];
   /** Bloco de painel do mesmo tipo já no book: o da mesma origem (sincronização anterior) ou um vazio
    *  adicionado à mão (sem cloud ou da mesma cloud). Painel preenchido pela planilha fica como está. */
   function panelInBook(it, T) {

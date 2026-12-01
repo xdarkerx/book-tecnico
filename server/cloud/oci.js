@@ -56,6 +56,38 @@ async function listAll(c, url, max = 100) {
 }
 
 const iaas = (r) => `https://iaas.${r}.oraclecloud.com/20160918`;
+const { managedCols } = U;
+/** VMs que não são "fixas": nós de cluster OKE (node pools) e instâncias de instance pool (autoscaling).
+ *  → { instanceId: ['Cluster OKE' | 'Instance pool', 'cluster / node pool' | 'pool'] }. Sem permissão: segue sem marcar. */
+async function managedInstances(c, r, comps) {
+  const out = {};
+  const CE = `https://containerengine.${r}.oraclecloud.com/20180222`;
+  await U.pool(comps, 4, async (comp) => {
+    try {
+      const clusters = {}; (await listAll(c, `${CE}/clusters?compartmentId=${comp.id}&limit=1000`)).forEach((k) => (clusters[k.id] = k.name));
+      for (const np of await listAll(c, `${CE}/nodePools?compartmentId=${comp.id}&limit=1000`)) {
+        try {
+          const d = (await call(c, 'GET', `${CE}/nodePools/${np.id}`)).data || {};
+          const name = (clusters[d.clusterId || np.clusterId] || 'OKE') + ' / ' + (d.name || np.name);
+          (d.nodes || []).forEach((n) => { if (n.id) out[n.id] = ['Cluster OKE', name]; });
+        } catch (e) { /* node pool sem detalhe */ }
+      }
+    } catch (e) { /* sem OKE ou sem permissão */ }
+    try {
+      for (const p of await listAll(c, `${iaas(r)}/instancePools?compartmentId=${comp.id}&limit=1000`)) {
+        if (p.lifecycleState === 'TERMINATED') continue;
+        try { (await listAll(c, `${iaas(r)}/instancePools/${p.id}/instances?compartmentId=${comp.id}&limit=1000`)).forEach((x) => { if (!out[x.id]) out[x.id] = ['Instance pool', p.displayName]; }); } catch (e) { /* pool sem lista */ }
+      }
+    } catch (e) { /* sem instance pools ou sem permissão */ }
+  });
+  return out;
+}
+/** Nó OKE reconhecido pelos metadados da instância (quando a API do OKE não respondeu). */
+function okeByMetadata(i) {
+  const m = Object.assign({}, i.metadata || {}, i.extendedMetadata || {});
+  if (!Object.keys(m).some((k) => /^oke-/.test(k)) && !/^oke-/.test(i.displayName || '')) return null;
+  return ['Cluster OKE', m['oke-cluster-display-name'] || m['oke-cluster-label'] || 'OKE'];
+}
 
 /** Compartimentos ativos com caminho legível (ex.: "prod/db"). */
 async function compartments(c) {
@@ -109,6 +141,7 @@ async function pull(cfg, kind, opts = {}) {
   for (const r of c.regionList) {
     if (kind === 'servers') {
       const images = {};
+      const managed = await managedInstances(c, r, comps);
       await U.pool(comps, 4, async (comp) => {
         const insts = (await listAll(c, `${iaas(r)}/instances?compartmentId=${comp.id}&limit=1000`)).filter((i) => i.lifecycleState !== 'TERMINATED');
         await U.pool(insts, 6, async (i) => {
@@ -123,7 +156,8 @@ async function pull(cfg, kind, opts = {}) {
             try { const im = (await call(c, 'GET', `${iaas(r)}/images/${i.imageId}`)).data || {}; images[i.imageId] = [im.operatingSystem, im.operatingSystemVersion].filter((x) => x && !/^custom$/i.test(x)).join(' ') || im.displayName || ''; } catch (e) {}
           }
           rows.push({ 'Display Name': i.displayName, 'Private IP': ip, 'Image': images[i.imageId] || '', 'Lifecycle State': i.lifecycleState, 'Region': i.region || r,
-            'compartment_path': comp.path, 'Shape': i.shape, 'OCPUs': i.shapeConfig?.ocpus ?? '', 'Memory (GB)': i.shapeConfig?.memoryInGBs ?? '', 'Availability Domain': i.availabilityDomain, 'Criado em': day(i.timeCreated) });
+            'compartment_path': comp.path, 'Shape': i.shape, 'OCPUs': i.shapeConfig?.ocpus ?? '', 'Memory (GB)': i.shapeConfig?.memoryInGBs ?? '', 'Availability Domain': i.availabilityDomain, 'Criado em': day(i.timeCreated),
+            ...managedCols(managed[i.id] || okeByMetadata(i)) });
         });
       });
     }

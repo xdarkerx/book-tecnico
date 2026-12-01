@@ -21,6 +21,7 @@
       risks: ['critica', 'alta'], // riscos das recomendações e alertas de segurança
       newOnly: false,
       backupMode: 'policies',     // só as políticas / agendamentos
+      managed: 'split',           // VMs de auto scaling e nós de cluster: resumo à parte (não entram na lista de servidores)
       vulnSeverities: ['Crítica', 'Alta']
     }
   };

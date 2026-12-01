@@ -75,6 +75,16 @@ async function query(creds, service, region, action, params = {}, version = '201
   return pages;
 }
 const tag = (item, key) => { for (const t of U.all(item, 'tagSet/item')) if (U.text(t, 'key') === key) return U.text(t, 'value'); return ''; };
+/** Nó de cluster (EKS / Kubernetes) ou VM de Auto Scaling Group, pelas tags que a AWS coloca na instância. */
+function managedOf(item) {
+  const t = {}; for (const x of U.all(item, 'tagSet/item')) t[U.text(x, 'key')] = U.text(x, 'value');
+  const k8s = Object.keys(t).find((k) => k.startsWith('kubernetes.io/cluster/'));
+  const eks = t['eks:cluster-name'] || t['aws:eks:cluster-name'] || (k8s ? k8s.slice('kubernetes.io/cluster/'.length) : '');
+  const pool = t['eks:nodegroup-name'] || t['karpenter.sh/nodepool'] || '';
+  if (eks) return ['Cluster EKS', eks + (pool ? ' / ' + pool : '')];
+  if (t['aws:autoscaling:groupName']) return ['Auto Scaling (ASG)', t['aws:autoscaling:groupName']];
+  return null;
+}
 
 async function test(cfg) {
   const creds = credentials(cfg);
@@ -87,7 +97,11 @@ const inPeriod = (d, p) => { const t = new Date(d); return t >= p.from && t <= p
 async function pull(cfg, kind, opts = {}) {
   const creds = credentials(cfg);
   const regs = await regionsOf(creds, cfg);
-  if (kind === 'backup') return [U.sheet('backup', 'Backup AWS (API)', [...(wantPolicies(opts) ? await backupPlans(creds, regs) : []), ...(wantJobs(opts) ? [...await backupJobs(creds, regs, period(opts)), ...await snapshots(creds, regs, period(opts), { skipAwsBackup: true })] : [])])];
+  if (kind === 'backup') {
+    const warn = [];
+    const rows = [...(wantPolicies(opts) ? await backupPlans(creds, regs, warn) : []), ...(wantJobs(opts) ? [...await backupJobs(creds, regs, period(opts), warn), ...await snapshots(creds, regs, period(opts), { skipAwsBackup: true })] : [])];
+    return [U.sheet('backup', 'Backup AWS (API)', rows), ...warn.map((message) => ({ kind: 'warning', message }))];
+  }
   if (kind === 'servers') {
     const rows = [];
     for (const r of regs) {
@@ -109,7 +123,8 @@ async function pull(cfg, kind, opts = {}) {
           'Name': tag(inst, 'Name') || U.text(inst, 'instanceId'), 'Instance ID': U.text(inst, 'instanceId'),
           'Private IP Address': U.text(inst, 'privateIpAddress'), 'Platform Details': (os && os.length <= 80 ? os : '') || U.text(inst, 'platformDetails') || U.text(inst, 'platform') || 'Linux/UNIX',
           'Instance State': U.text(inst, 'instanceState/name'), 'Availability Zone': U.text(inst, 'placement/availabilityZone'),
-          'VPC ID': U.text(inst, 'vpcId'), 'Instance Type': U.text(inst, 'instanceType'), 'Tag:Environment': tag(inst, 'Environment') || tag(inst, 'env'), 'Criado em': U.text(inst, 'launchTime').slice(0, 10)
+          'VPC ID': U.text(inst, 'vpcId'), 'Instance Type': U.text(inst, 'instanceType'), 'Tag:Environment': tag(inst, 'Environment') || tag(inst, 'env'), 'Criado em': U.text(inst, 'launchTime').slice(0, 10),
+          ...U.managedCols(managedOf(inst))
         });
       }
     }
@@ -258,7 +273,8 @@ async function restGet(creds, service, r, path, query = {}) {
   return (await U.request(`https://${host}${path}${canonicalQuery ? '?' + canonicalQuery : ''}`, { headers })).json();
 }
 /** Backups feitos no período pelo AWS Backup (EC2, EBS, RDS, EFS, DynamoDB…). */
-async function backupJobs(creds, regs, p) {
+async function backupJobs(creds, regs, p, warn = []) {
+  const fails = {};
   const rows = [];
   const ST = { COMPLETED: 'OK', FAILED: 'Falha', ABORTED: 'Abortado', EXPIRED: 'Expirado', RUNNING: 'Em andamento', CREATED: 'Em andamento', PENDING: 'Em andamento', PARTIAL: 'Parcial' };
   for (const r of regs) {
@@ -274,8 +290,9 @@ async function backupJobs(creds, regs, p) {
         }
         token = j.NextToken;
       } while (token && ++n < 20);
-    } catch (e) { /* sem AWS Backup na região ou sem permissão backup:ListBackupJobs */ }
+    } catch (e) { if (e.status !== 404) { const k = 'AWS Backup (backups do período): ' + String(e.message || e).replace(/ em [^:]+:/, ':').slice(0, 160); (fails[k] = fails[k] || []).push(r); } }
   }
+  Object.entries(fails).forEach(([m, rs]) => warn.push(`${m} (${rs.length > 3 ? rs.length + ' regiões' : rs.join(', ')})`));
   return rows;
 }
 /** bytes → "12,3 GB" (ou MB/TB) */
@@ -294,23 +311,32 @@ async function s3Size(creds, region, bucket) {
   return total;
 }
 const cronTxt = (e) => { const m = String(e || '').match(/cron\((\S+) (\S+) (\S+) (\S+) (\S+) (\S+)\)/); if (!m) return String(e || ''); const [, mi, hr, dom, , dow] = m; return `${dow !== '?' && dow !== '*' ? 'Semanal (' + dow + ')' : dom !== '*' && dom !== '?' ? 'Mensal (dia ' + dom + ')' : 'Diário'} ${hr.padStart(2, '0')}:${mi.padStart(2, '0')} UTC`; };
-/** Políticas: planos do AWS Backup (regras com agenda e retenção) e políticas do Data Lifecycle Manager. */
-async function backupPlans(creds, regs) {
-  const rows = [];
+/** Políticas de backup: planos do AWS Backup (regras com agendamento e retenção) e políticas do Data Lifecycle Manager.
+ *  Erros (ex.: sem permissão backup:ListBackupPlans / dlm:GetLifecyclePolicies) voltam em warn — antes sumiam em silêncio. */
+async function backupPlans(creds, regs, warn = []) {
+  const rows = []; const fails = {};
+  const fail = (what, r, e) => { if (e && e.status === 404) return; const k = `${what}: ${String(e.message || e).replace(/ em [^:]+:/, ':').slice(0, 160)}`; (fails[k] = fails[k] || []).push(r); };
   for (const r of regs) {
     try {
-      for (const p of (await restGet(creds, 'backup', r, '/backup/plans/')).BackupPlansList || []) {
-        const plan = (await restGet(creds, 'backup', r, `/backup/plans/${p.BackupPlanId}/`)).BackupPlan || {};
-        const rules = plan.Rules || [];
-        rows.push({ 'Item': p.BackupPlanName, 'Situação': 'Política ativa', 'Ferramenta': 'Plano do AWS Backup', 'Frequência': rules.map((x) => `${x.RuleName}: ${cronTxt(x.ScheduleExpression)}`).join('; ') || '—',
-          'Retenção': [...new Set(rules.map((x) => (x.Lifecycle && x.Lifecycle.DeleteAfterDays ? x.Lifecycle.DeleteAfterDays + ' dias' : '')).filter(Boolean))].join(' / ') || '—', 'Criado em': '', 'Região': r });
-      }
-    } catch (e) { /* sem AWS Backup na região ou sem permissão backup:ListBackupPlans */ }
+      let token = null; let n = 0;
+      do {
+        const j = await restGet(creds, 'backup', r, '/backup/plans/', token ? { nextToken: token } : {});
+        for (const p of j.BackupPlansList || []) {
+          let plan = {};
+          try { plan = (await restGet(creds, 'backup', r, `/backup/plans/${encodeURIComponent(p.BackupPlanId)}/`)).BackupPlan || {}; } catch (e) { fail('AWS Backup (detalhe do plano)', r, e); }
+          const rules = plan.Rules || [];
+          rows.push({ 'Item': p.BackupPlanName, 'Situação': 'Política ativa', 'Ferramenta': 'Plano do AWS Backup', 'Frequência': rules.map((x) => `${x.RuleName}: ${cronTxt(x.ScheduleExpression)}`).join('; ') || '—',
+            'Retenção': [...new Set(rules.map((x) => (x.Lifecycle && x.Lifecycle.DeleteAfterDays ? x.Lifecycle.DeleteAfterDays + ' dias' : '')).filter(Boolean))].join(' / ') || '—', 'Criado em': p.CreationDate ? new Date(typeof p.CreationDate === 'number' ? p.CreationDate * 1000 : p.CreationDate).toISOString().slice(0, 10) : '', 'Região': r });
+        }
+        token = j.NextToken || null;
+      } while (token && ++n < 20);
+    } catch (e) { fail('AWS Backup (planos)', r, e); }
     try {
       for (const p of (await restGet(creds, 'dlm', r, '/policies')).Policies || [])
         rows.push({ 'Item': p.Description || p.PolicyId, 'Situação': p.State === 'ENABLED' ? 'Política ativa' : 'Política ' + String(p.State || '').toLowerCase(), 'Ferramenta': 'Data Lifecycle Manager', 'Frequência': p.PolicyType || '—', 'Retenção': '—', 'Criado em': '', 'Região': r });
-    } catch (e) { /* sem DLM ou sem permissão dlm:GetLifecyclePolicies */ }
+    } catch (e) { fail('Data Lifecycle Manager (políticas)', r, e); }
   }
+  Object.entries(fails).forEach(([m, rs]) => warn.push(`${m} (${rs.length > 3 ? rs.length + ' regiões' : rs.join(', ')})`));
   return rows;
 }
 /** Backup do período: snapshots EBS (manuais, AWS Backup e Data Lifecycle Manager). */

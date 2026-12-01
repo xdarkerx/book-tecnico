@@ -47,6 +47,14 @@ async function test(cfg) {
 
 const period = (opts = {}) => ({ from: opts.from ? new Date(opts.from + 'T00:00:00Z') : new Date(Date.now() - 31 * 86400000), to: opts.to ? new Date(opts.to + 'T23:59:59Z') : new Date() });
 const inPeriod = (d, p) => { const t = new Date(d); return t >= p.from && t <= p.to; };
+/** Nó de cluster AKS (grupo MC_… ou tags aks-managed-*) ou VM de scale set (VMSS flexível aparece na lista de VMs). */
+function managedOf(v) {
+  const t = v.tags || {}; const g = rg(v.id) || '';
+  const ss = v.properties?.virtualMachineScaleSet?.id ? String(v.properties.virtualMachineScaleSet.id).split('/').pop() : '';
+  if (t['aks-managed-cluster-name'] || t['aks-managed-poolName'] || /^MC_/i.test(g)) return ['Cluster AKS', (t['aks-managed-cluster-name'] || g.split('_').slice(2, -1).join('_') || g) + (t['aks-managed-poolName'] ? ' / ' + t['aks-managed-poolName'] : '')];
+  if (ss) return ['Scale set (VMSS)', ss];
+  return null;
+}
 async function pull(cfg, kind, opts = {}) {
   const rows = [];
   const topo = require('./topology').model();
@@ -65,7 +73,8 @@ async function pull(cfg, kind, opts = {}) {
       for (const v of vms) {
         const p = v.properties || {}; const img = p.storageProfile?.imageReference || {};
         rows.push({ 'Name': v.name, 'Private IP Address': ipByVm[v.id.toLowerCase()] || '', 'OS Name': [p.storageProfile?.osDisk?.osType, img.offer, img.sku].filter(Boolean).join(' '),
-          'Power State': powerById[v.id.toLowerCase()] || '', 'Location': v.location, 'Resource Group': rg(v.id), 'VM Size': p.hardwareProfile?.vmSize || '', 'Environment': v.tags?.Environment || v.tags?.environment || v.tags?.env || '', 'Criado em': String(p.timeCreated || '').slice(0, 10) });
+          'Power State': powerById[v.id.toLowerCase()] || '', 'Location': v.location, 'Resource Group': rg(v.id), 'VM Size': p.hardwareProfile?.vmSize || '', 'Environment': v.tags?.Environment || v.tags?.environment || v.tags?.env || '', 'Criado em': String(p.timeCreated || '').slice(0, 10),
+          ...U.managedCols(managedOf(v)) });
       }
     }
     if (kind === 'storage') {

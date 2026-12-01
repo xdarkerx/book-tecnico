@@ -108,4 +108,8 @@ function sheet(kind, name, rows) {
   return { kind, name, fields, rows: rows.map((r) => Object.fromEntries(fields.map((f) => [f, r[f] === undefined || r[f] === null ? '' : String(r[f])]))) };
 }
 
-module.exports = { errText, request, sleep, pool, readIni, expand, readFile, list, last, parseXml, child, all, text, find, sheet };
+/** VM de auto scaling ou nó de cluster (Kubernetes): colunas "Gerenciado por" e "Grupo gerenciado" na planilha de servidores.
+ *  m = [tipo, nome] ou null. O book separa essas VMs da lista (a configuração delas muda o tempo todo). */
+const managedCols = (m) => (m ? { 'Gerenciado por': m[0], 'Grupo gerenciado': m[1] || '' } : {});
+
+module.exports = { errText, request, sleep, pool, readIni, expand, readFile, list, last, parseXml, child, all, text, find, sheet, managedCols };

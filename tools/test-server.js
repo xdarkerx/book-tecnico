@@ -361,7 +361,7 @@ async function main() {
   mock((url, o) => {
     assert.ok(/AWS4-HMAC-SHA256 Credential=AK\//.test(o.headers.Authorization));
     const body = String(o.body || '');
-    if (body.includes('DescribeInstances')) return `<DescribeInstancesResponse><reservationSet><item><instancesSet><item><instanceId>i-1</instanceId><privateIpAddress>10.0.0.5</privateIpAddress><platformDetails>Windows</platformDetails><instanceState><name>running</name></instanceState><placement><availabilityZone>sa-east-1a</availabilityZone></placement><vpcId>vpc-1</vpcId><instanceType>t3.large</instanceType><tagSet><item><key>Name</key><value>srv-web01</value></item></tagSet></item></instancesSet></item></reservationSet></DescribeInstancesResponse>`;
+    if (body.includes('DescribeInstances')) return `<DescribeInstancesResponse><reservationSet><item><instancesSet><item><instanceId>i-1</instanceId><privateIpAddress>10.0.0.5</privateIpAddress><platformDetails>Windows</platformDetails><instanceState><name>running</name></instanceState><placement><availabilityZone>sa-east-1a</availabilityZone></placement><vpcId>vpc-1</vpcId><instanceType>t3.large</instanceType><tagSet><item><key>Name</key><value>srv-web01</value></item></tagSet></item><item><instanceId>i-2</instanceId><instanceState><name>running</name></instanceState><instanceType>t3.medium</instanceType><tagSet><item><key>aws:autoscaling:groupName</key><value>asg-web</value></item></tagSet></item><item><instanceId>i-3</instanceId><instanceState><name>running</name></instanceState><instanceType>m5.large</instanceType><tagSet><item><key>aws:autoscaling:groupName</key><value>eks-ng-1</value></item><item><key>kubernetes.io/cluster/eks-prd</key><value>owned</value></item><item><key>eks:nodegroup-name</key><value>ng-1</value></item></tagSet></item></instancesSet></item></reservationSet></DescribeInstancesResponse>`;
     if (body.includes('DescribeVpcs')) return `<DescribeVpcsResponse><vpcSet><item><vpcId>vpc-1</vpcId><cidrBlock>10.0.0.0/16</cidrBlock><ownerId>123</ownerId></item></vpcSet></DescribeVpcsResponse>`;
     if (body.includes('DescribeSubnets')) return `<DescribeSubnetsResponse><subnetSet><item><subnetId>sub-1</subnetId><vpcId>vpc-1</vpcId><cidrBlock>10.0.1.0/24</cidrBlock></item></subnetSet></DescribeSubnetsResponse>`;
     return '<x/>';
@@ -369,8 +369,23 @@ async function main() {
   const aws = require('../server/cloud/aws');
   const [srv] = await aws.pull({ accessKeyId: 'AK', secretAccessKey: 'S', regions: 'sa-east-1' }, 'servers');
   assert.deepStrictEqual([srv.rows[0].Name, srv.rows[0]['Private IP Address'], srv.rows[0]['Instance State']], ['srv-web01', '10.0.0.5', 'running']); ok('AWS servidores (XML EC2)');
+  assert.deepStrictEqual(srv.rows.map((r) => [r['Gerenciado por'], r['Grupo gerenciado']]), [['', ''], ['Auto Scaling (ASG)', 'asg-web'], ['Cluster EKS', 'eks-prd / ng-1']]); ok('AWS: VMs de Auto Scaling e nós do EKS marcados ("Gerenciado por")');
   const [net] = await aws.pull({ accessKeyId: 'AK', secretAccessKey: 'S', regions: 'sa-east-1' }, 'network');
   assert.strictEqual(net.rows[0].Subnets, 'sub-1 (10.0.1.0/24)'); ok('AWS VPCs + subnets');
+  // AWS Backup: planos em 2 páginas (NextToken) e DLM sem permissão → aviso na sincronização (antes sumia em silêncio)
+  global.fetch = async (url) => {
+    const u = new URL(String(url)); const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st });
+    if (u.host.startsWith('backup.') && u.pathname === '/backup/plans/') return u.searchParams.get('nextToken') ? J({ BackupPlansList: [{ BackupPlanId: 'p2', BackupPlanName: 'plano-semanal' }] }) : J({ BackupPlansList: [{ BackupPlanId: 'p1', BackupPlanName: 'plano-diario', CreationDate: 1767225600 }], NextToken: 'pg2' });
+    if (u.host.startsWith('backup.') && u.pathname === '/backup/plans/p1/') return J({ BackupPlan: { Rules: [{ RuleName: 'diario', ScheduleExpression: 'cron(0 5 ? * * *)', Lifecycle: { DeleteAfterDays: 35 } }] } });
+    if (u.host.startsWith('backup.') && u.pathname === '/backup/plans/p2/') return J({ BackupPlan: { Rules: [{ RuleName: 'semanal', ScheduleExpression: 'cron(0 3 ? * SUN *)' }] } });
+    if (u.host.startsWith('dlm.')) return J({ message: 'User is not authorized to perform: dlm:GetLifecyclePolicies' }, 403);
+    return J({});
+  };
+  const bkA = await aws.pull({ accessKeyId: 'AK', secretAccessKey: 'S', regions: 'sa-east-1' }, 'backup', { backupMode: 'policies' });
+  assert.deepStrictEqual(bkA[0].rows.map((r) => [r.Item, r['Situação'], r['Região']]), [['plano-diario', 'Política ativa', 'sa-east-1'], ['plano-semanal', 'Política ativa', 'sa-east-1']]);
+  assert.ok(/^diario: /.test(bkA[0].rows[0]['Frequência']) && bkA[0].rows[0]['Retenção'] === '35 dias' && bkA[0].rows[0]['Criado em'] === '2026-01-01');
+  assert.ok(bkA[1] && bkA[1].kind === 'warning' && /Data Lifecycle Manager .*403|Data Lifecycle Manager \(políticas\): .*not authorized/.test(bkA[1].message) && /sa-east-1/.test(bkA[1].message), JSON.stringify(bkA[1]));
+  ok('AWS Backup: planos com várias páginas e aviso quando falta permissão (DLM)');
 
   // OCI (verifica a assinatura com a chave pública)
   const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -381,7 +396,12 @@ async function main() {
     const signing = m[1].split(' ').map((n) => (n === '(request-target)' ? `(request-target): ${(o.method || 'GET').toLowerCase()} ${u.pathname}${u.search}` : `${n}: ${o.headers[n]}`)).join('\n');
     assert.ok(crypto.verify('sha256', Buffer.from(signing), publicKey, Buffer.from(m[2], 'base64')), 'assinatura OCI inválida');
     if (u.pathname.endsWith('/compartments')) return [{ id: 'c1', name: 'prod', compartmentId: 'ten' }];
-    if (u.pathname.endsWith('/instances')) return u.search.includes('c1') ? [{ id: 'i1', displayName: 'srv-db01', lifecycleState: 'RUNNING', shape: 'VM.Standard.E4.Flex', shapeConfig: { ocpus: 2, memoryInGBs: 32 }, imageId: 'img1', availabilityDomain: 'AD-1' }] : [];
+    // OKE (node pool com os nós) e instance pool: essas VMs ficam marcadas como "Gerenciado por"
+    if (u.host.startsWith('containerengine.')) { if (u.pathname.endsWith('/clusters')) return [{ id: 'k1', name: 'oke-prd' }]; if (u.pathname.endsWith('/nodePools')) return u.search.includes('c1') ? [{ id: 'np1', name: 'pool1', clusterId: 'k1' }] : []; if (u.pathname.endsWith('/nodePools/np1')) return { name: 'pool1', clusterId: 'k1', nodes: [{ id: 'i2' }] }; }
+    if (u.pathname.endsWith('/instancePools')) return u.search.includes('c1') ? [{ id: 'ip1', displayName: 'pool-web', lifecycleState: 'RUNNING' }] : [];
+    if (u.pathname.endsWith('/instancePools/ip1/instances')) return [{ id: 'i3' }];
+    if (u.pathname.endsWith('/instances')) return u.search.includes('c1') ? [{ id: 'i1', displayName: 'srv-db01', lifecycleState: 'RUNNING', shape: 'VM.Standard.E4.Flex', shapeConfig: { ocpus: 2, memoryInGBs: 32 }, imageId: 'img1', availabilityDomain: 'AD-1' },
+      { id: 'i2', displayName: 'oke-node-1', lifecycleState: 'RUNNING' }, { id: 'i3', displayName: 'inst-web-1', lifecycleState: 'RUNNING' }, { id: 'i4', displayName: 'node-x', lifecycleState: 'RUNNING', metadata: { 'oke-cluster-display-name': 'oke-dev' } }] : [];
     if (u.pathname.endsWith('/vnicAttachments')) return [{ vnicId: 'v1', lifecycleState: 'ATTACHED' }];
     if (u.pathname.includes('/vnics/')) return { privateIp: '10.0.1.10' };
     if (u.pathname.includes('/images/')) return { displayName: 'Oracle-Linux-8.7-2023.09.26-0' };
@@ -391,7 +411,10 @@ async function main() {
   const oci = require('../server/cloud/oci');
   const ocfg = { tenancy: 'ten', user: 'usr', fingerprint: 'aa:bb', region: 'sa-saopaulo-1', keyPem: pem };
   const [oi] = await oci.pull(ocfg, 'servers');
-  assert.deepStrictEqual([oi.rows[0]['Display Name'], oi.rows[0]['Private IP'], oi.rows[0].compartment_path, oi.rows[0].Image], ['srv-db01', '10.0.1.10', 'prod', 'Oracle-Linux-8.7-2023.09.26-0']); ok('OCI instâncias + IP + compartimento (assinatura verificada)');
+  const oi0 = oi.rows.find((r) => r['Display Name'] === 'srv-db01');
+  assert.deepStrictEqual([oi0['Display Name'], oi0['Private IP'], oi0.compartment_path, oi0.Image], ['srv-db01', '10.0.1.10', 'prod', 'Oracle-Linux-8.7-2023.09.26-0']); ok('OCI instâncias + IP + compartimento (assinatura verificada)');
+  const mOf = (n) => { const r = oi.rows.find((x) => x['Display Name'] === n); return [r['Gerenciado por'], r['Grupo gerenciado']]; };
+  assert.deepStrictEqual(['srv-db01', 'oke-node-1', 'inst-web-1', 'node-x'].map(mOf), [['', ''], ['Cluster OKE', 'oke-prd / pool1'], ['Instance pool', 'pool-web'], ['Cluster OKE', 'oke-dev']]); ok('OCI: nós do OKE (node pool ou metadados) e VMs de instance pool marcados');
   const [ob] = await oci.pull(ocfg, 'baseline');
   assert.strictEqual(ob.rows.length, 2); ok('OCI baseline (Resource Search, POST assinado)');
   // OCI Cloud Guard: recomendações vieram, pontuação não → aviso na sincronização (não some em silêncio)
@@ -462,24 +485,30 @@ async function main() {
     if (url.includes('login.microsoftonline.com')) return { access_token: 'TK', expires_in: 3600 };
     assert.strictEqual(o.headers.authorization, 'Bearer TK');
     if (url.includes('statusOnly')) return { value: [{ id: '/subscriptions/s1/resourceGroups/RG-PROD/providers/Microsoft.Compute/virtualMachines/vm1', properties: { instanceView: { statuses: [{ code: 'PowerState/running', displayStatus: 'VM running' }] } } }] };
-    if (url.includes('virtualMachines')) return { value: [{ id: '/subscriptions/s1/resourceGroups/RG-PROD/providers/Microsoft.Compute/virtualMachines/vm1', name: 'vm1', location: 'brazilsouth', properties: { hardwareProfile: { vmSize: 'Standard_D2s_v3' }, storageProfile: { osDisk: { osType: 'Windows' }, imageReference: { offer: 'WindowsServer', sku: '2019-Datacenter' } } } }] };
+    if (url.includes('virtualMachines')) return { value: [{ id: '/subscriptions/s1/resourceGroups/RG-PROD/providers/Microsoft.Compute/virtualMachines/vm1', name: 'vm1', location: 'brazilsouth', properties: { hardwareProfile: { vmSize: 'Standard_D2s_v3' }, storageProfile: { osDisk: { osType: 'Windows' }, imageReference: { offer: 'WindowsServer', sku: '2019-Datacenter' } } } },
+      { id: '/subscriptions/s1/resourceGroups/MC_rg-k8s_aks-prd_brazilsouth/providers/Microsoft.Compute/virtualMachines/aks-np1-1', name: 'aks-np1-1', location: 'brazilsouth', tags: { 'aks-managed-poolName': 'np1' }, properties: {} },
+      { id: '/subscriptions/s1/resourceGroups/RG-PROD/providers/Microsoft.Compute/virtualMachines/ss-1', name: 'ss-1', location: 'brazilsouth', properties: { virtualMachineScaleSet: { id: '/subscriptions/s1/resourceGroups/RG-PROD/providers/Microsoft.Compute/virtualMachineScaleSets/vmss-web' } } }] };
     if (url.includes('networkInterfaces')) return { value: [{ properties: { virtualMachine: { id: '/subscriptions/s1/resourceGroups/RG-PROD/providers/Microsoft.Compute/virtualMachines/vm1' }, ipConfigurations: [{ properties: { privateIPAddress: '172.16.0.4' } }] } }] };
     return { value: [] };
   });
   const az = require('../server/cloud/azure');
   const [av] = await az.pull({ tenantId: 't', clientId: 'c', clientSecret: 's', subscriptionIds: 's1' }, 'servers');
   assert.deepStrictEqual([av.rows[0].Name, av.rows[0]['Private IP Address'], av.rows[0]['Power State'], av.rows[0]['Resource Group']], ['vm1', '172.16.0.4', 'VM running', 'RG-PROD']); ok('Azure VMs + IP + power state');
+  assert.deepStrictEqual(av.rows.map((r) => [r['Gerenciado por'], r['Grupo gerenciado']]), [['', ''], ['Cluster AKS', 'aks-prd / np1'], ['Scale set (VMSS)', 'vmss-web']]); ok('Azure: nós do AKS e VMs de scale set marcados');
 
   // GCP
   const sa = { client_email: 'bot@p.iam.gserviceaccount.com', private_key: pem, project_id: 'proj-1' };
   mock((url, o) => {
     if (url.includes('oauth2')) { assert.ok(String(o.body).includes('jwt-bearer')); return { access_token: 'G', expires_in: 3600 }; }
-    if (url.includes('aggregated/instances')) return { items: { 'zones/southamerica-east1-a': { instances: [{ name: 'gce-app01', status: 'RUNNING', zone: '.../zones/southamerica-east1-a', machineType: '.../e2-medium', networkInterfaces: [{ networkIP: '10.10.0.2' }], disks: [{ licenses: ['.../debian-12-bookworm'] }] }] } } };
+    if (url.includes('aggregated/instances')) return { items: { 'zones/southamerica-east1-a': { instances: [{ name: 'gce-app01', status: 'RUNNING', zone: '.../zones/southamerica-east1-a', machineType: '.../e2-medium', networkInterfaces: [{ networkIP: '10.10.0.2' }], disks: [{ licenses: ['.../debian-12-bookworm'] }] },
+      { name: 'gke-prd-pool-1-abc', status: 'RUNNING', zone: '.../zones/southamerica-east1-a', labels: { 'goog-gke-node': '', 'goog-k8s-node-pool-name': 'pool-1' }, metadata: { items: [{ key: 'cluster-name', value: 'gke-prd' }] } },
+      { name: 'mig-web-x1', status: 'RUNNING', zone: '.../zones/southamerica-east1-a', metadata: { items: [{ key: 'created-by', value: 'projects/1/zones/southamerica-east1-a/instanceGroupManagers/mig-web' }] } }] } } };
     return {};
   });
   const gcp = require('../server/cloud/gcp');
   const [gi] = await gcp.pull({ serviceAccountJson: JSON.stringify(sa) }, 'servers');
   assert.deepStrictEqual([gi.rows[0].Name, gi.rows[0]['Internal IP'], gi.rows[0]['Operating System']], ['gce-app01', '10.10.0.2', 'debian-12-bookworm']); ok('GCP instâncias (JWT assinado)');
+  assert.deepStrictEqual(gi.rows.map((r) => [r['Gerenciado por'], r['Grupo gerenciado']]), [['', ''], ['Cluster GKE', 'gke-prd / pool-1'], ['Grupo gerenciado (MIG)', 'mig-web']]); ok('GCP: nós do GKE e VMs de grupo gerenciado marcados');
 
   // Zabbix (JSON-RPC)
   const ts = (d) => Math.floor(new Date(d).getTime() / 1000);
