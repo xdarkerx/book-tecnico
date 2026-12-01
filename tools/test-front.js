@@ -24,6 +24,26 @@ load('topology.js');
 BT.editor = {}; BT.data = BT.data || {};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 'transfer.js'), 'utf8'), { window: Object.assign({ BT }, { crypto: globalThis.crypto }), crypto: globalThis.crypto, btoa, atob, TextEncoder, TextDecoder, Uint8Array });
 
+// ── Capacidade (Zabbix): hosts escolhidos e hosts sem média no período ──
+{
+  load('providers.js', 'data'); load('badges.js', 'data'); load('table.js'); load('monitor.js');
+  const st = (avg, cur) => ({ avg, peak: avg, cur });
+  const z = { totalHosts: 3, totalAlerts: 10, cpuHigh: 0, periodLabel: 'Out/2026', top5: [], diskIssues: [{ host: 'b', fs: 'C:', val: 95 }], topCpu: [], topMem: [],
+    hosts: [{ host: 'a', cpu: st(50, 55), mem: st(70, 72), disk: null, alerts: { cpu: 1, mem: 0, disk: 0 }, total: 1 },
+      { host: 'b', cpu: st(30, 30), mem: st(40, 41), disk: 95, alerts: { cpu: 0, mem: 0, disk: 6 }, total: 6 },
+      { host: 'parou', cpu: st(null, 90), mem: st(null, 60), disk: null, alerts: { cpu: 3, mem: 0, disk: 0 }, total: 3 }] };
+  const V = B.monitorView;
+  let v = V({ z });
+  assert.deepStrictEqual(v.topCpu.map((r) => r.host), ['a', 'b']); ok('capacidade: por padrão oculta das listas de CPU/memória o host sem média no período');
+  v = V({ z, showNoAvg: true });
+  assert.deepStrictEqual(v.topCpu.map((r) => r.host), ['parou', 'a', 'b']); ok('capacidade: opção de listar também os hosts sem média (só com a última coleta)');
+  v = V({ z, hidden: ['b'] });
+  assert.deepStrictEqual([v.topMem.map((r) => r.host), v.diskIssues.length, v.totalHosts, v.totalAlerts], [['a'], 0, 2, 4]); ok('capacidade: hosts desmarcados saem das listas, do disco e dos indicadores');
+  const old = V({ z: { topCpu: [{ host: 'x', avg: null, cur: 5 }, { host: 'y', avg: 3, cur: 4 }], top5: [{ host: 'x' }], diskIssues: [] }, hidden: ['y'] });
+  assert.deepStrictEqual([old.topCpu.length, old.top5.length], [0, 1]); ok('capacidade: relatório antigo (sem a lista de hosts) também filtra');
+  assert.ok(!/parou/.test(defs.monitor.render({ data: { z } }, {}))); ok('capacidade: book não mostra o host sem média por padrão');
+}
+
 // ── Painéis de storage e backup (js/blocks/infra-panel.js) ──
 {
   load('providers.js', 'data'); load('badges.js', 'data'); load('table.js'); load('infra-panel.js');

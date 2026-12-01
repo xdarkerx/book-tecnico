@@ -542,6 +542,7 @@ async function main() {
   const [zr] = await zbx.pull({ url: 'https://zbx.local/zabbix', apiToken: 'TOK', hostGroups: 'cliente' }, 'zabbix', { from: '2026-09-01', to: '2026-09-30' });
   const zs = zr.summary;
   assert.deepStrictEqual([zs.totalHosts, zs.totalAlerts, zs.top5[0].host, zs.top5[0].alerts.mem, zs.top5[0].alerts.disk], [2, 4, 'CLIENTE.SRV-DB01', 2, 1]); ok('Zabbix: hosts, alertas e top 5 (falha de coleta não conta como recurso)');
+  assert.deepStrictEqual([zs.hosts.length, zs.hosts.every((r) => r.cpu && r.mem && 'total' in r), zs.topAlerts.length >= zs.top5.length], [2, true, true]); ok('Zabbix: lista de todos os hosts (para escolher os exibidos no bloco)');
   assert.strictEqual(zs.topMem[0].avg, 86.2); assert.strictEqual(zs.diskIssues[0].fs, 'D:'); ok('Zabbix: média de memória (trends) e disco D: 93,4%');
   const recs = zr.sheets.recommendations.rows;
   assert.ok(recs.some((r) => r.Recurso === 'Memória' && r.Prioridade === 'Média') && recs.some((r) => r.Recurso === 'Disco' && r.Prioridade === 'Alta')); ok('Zabbix: recomendações de RAM e disco geradas');

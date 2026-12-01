@@ -323,6 +323,9 @@ Configure-os nas mesmas **Conexões** do cliente. A sincronização usa o **per�
 
 Na sincronização do Zabbix dá para escolher as **severidades** que entram (Desastre, Alta, Média, Atenção,
 Informação, Não classificado). Também dá para **incluir ou não os servidores sem nenhum alerta** no período (planilha de Monitoramento).
+No bloco **Relatório de capacidade**, em **Hosts exibidos**, escolha quais hosts aparecem no book. Hosts **sem média no período**
+(pararam de coletar e só têm a última coleta) ficam fora das listas de CPU e memória, a não ser que você marque a opção para listá-los.
+As escolhas continuam valendo nas próximas sincronizações.
 As **recomendações** só aparecem para servidores com alerta no período: se o cliente pediu para não alertar um
 servidor, ele não entra, mesmo com uso alto.
 

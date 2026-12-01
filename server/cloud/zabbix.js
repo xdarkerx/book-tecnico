@@ -190,10 +190,12 @@ async function pull(cfg, kind, opts = {}) {
   const capRows = (key) => hostRows.filter((r) => r[key].avg != null || r[key].cur != null)
     .map((r) => ({ host: r.host, avg: r[key].avg, peak: r[key].peak, cur: r[key].cur, count: r.alerts[key] }))
     .sort((a, b) => (b.avg ?? b.cur ?? 0) - (a.avg ?? a.cur ?? 0)).slice(0, 10);
-  const top5 = hostRows.filter((r) => r.total > 0).sort((a, b) => b.total - a.total).slice(0, 5).map((r) => ({
+  // até 30 (o bloco tira os hosts ocultos e mostra 5)
+  const topAlerts = hostRows.filter((r) => r.total > 0).sort((a, b) => b.total - a.total).slice(0, 30).map((r) => ({
     host: r.host, cpuAvg: r.cpu.avg, memAvg: r.mem.avg, diskVal: r.disk ? r.disk.val : null, alerts: r.alerts,
     diskBreakdown: Object.entries(diskFs[r.host] || {}).map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count)
   }));
+  const top5 = topAlerts.slice(0, 5);
   const topCpu = capRows('cpu'), topMem = capRows('mem');
 
   // 8. recomendações (CPU / memória / disco)
@@ -236,7 +238,9 @@ async function pull(cfg, kind, opts = {}) {
     totalHosts: hosts.length, totalAlerts: events.length, bySeverity, severities: sevs,
     activeProblems: active.filter((p) => !p.r_eventid || p.r_eventid === '0').length,
     cpuHigh: hostRows.filter((r) => (r.cpu.cur ?? 0) >= cpuWarn).length,
-    diskIssues: diskIssues.slice(0, 25), top5, topCpu, topMem, perDay, summary: summary.trim(),
+    diskIssues: diskIssues.slice(0, 25), top5, topAlerts, topCpu, topMem, perDay, summary: summary.trim(),
+    // todos os hosts: o bloco escolhe quais exibir e se lista quem não tem média no período (parou de coletar)
+    hosts: hostRows.map((r) => ({ host: r.host, cpu: r.cpu, mem: r.mem, disk: r.disk ? r.disk.val : null, alerts: r.alerts, total: r.total })),
     fetchedAt: new Date().toLocaleString('pt-BR')
   };
   const pctTxt = (v) => (v == null ? '—' : v.toFixed(1) + '%');
