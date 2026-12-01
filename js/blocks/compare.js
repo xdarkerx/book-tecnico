@@ -165,7 +165,12 @@
     // ordem: automáticas, campos adicionais (na ordem do bloco), linhas manuais
     const order = (d.custom || []).map((c) => 'cus:' + c.id);
     rows = rows.filter((r) => !r.id.startsWith('cus:')).concat(order.map((id) => rows.find((r) => r.id === id)).filter(Boolean));
-    rows.forEach((r) => { if (r.id.startsWith('cus:')) { r.custom = true; const c = (d.custom || []).find((x) => 'cus:' + x.id === r.id); if (c) r.label = customLabel(c); } });
+    rows.forEach((r) => {
+      if (!r.id.startsWith('cus:')) return;
+      r.custom = true; const c = (d.custom || []).find((x) => 'cus:' + x.id === r.id); if (c) r.label = customLabel(c);
+      // o outro book não tem a planilha/coluna do campo: "—" (não é "0 → N", nem conta como mudança)
+      if (!prev[r.id] && d.prev && !d.prev.missing) { r.prevMissing = true; r.prev = r.cur; }
+    });
     // a escolha de métricas vale para as automáticas; campos adicionais sempre entram (para tirar, remova o campo)
     if (d.selected) rows = rows.filter((r) => r.custom || d.selected.includes(r.id));
     rows = rows.concat((d.manual || []).filter((m) => m.label).map((m, i) => ({ id: 'man:' + i, label: m.label, prev: num(m.prev), cur: num(m.cur), manual: true })));
@@ -175,7 +180,9 @@
   const visibleRows = (d, state) => rowsOf(d, state).filter((r) => !(d.hideUnchanged && r.diff === 0));
   const curLabel = (state) => { const m = (state || BT.store.state).meta || {}; return m.mes && m.ano ? label(m.mes, m.ano) : 'Atual'; };
 
+  const prevTxt = (r) => (r.prevMissing ? '—' : r.prev);
   function varBadge(r, word) {
+    if (r.prevMissing) return word ? '<span style="color:#7a7f9c">sem dado no mês anterior</span>' : '<span class="cmp-var" style="background:#f0f0f6;color:#7a7f9c">sem dado no mês anterior</span>';
     const pct = r.prev ? ` (${r.diff > 0 ? '+' : ''}${Math.round((r.diff / r.prev) * 1000) / 10}%)` : '';
     const [txt, bg, fg] = r.diff > 0 ? [`▲ +${r.diff}${pct}`, '#e6f4ee', '#0e7a50'] : r.diff < 0 ? [`▼ ${r.diff}${pct}`, '#fdecee', '#b5192a'] : ['= sem mudança', '#f0f0f6', '#7a7f9c'];
     return word ? `<span style="color:${fg};font-weight:bold">${txt}</span>` : `<span class="cmp-var" style="background:${bg};color:${fg}">${txt}</span>`;
@@ -194,7 +201,7 @@
 
   function chartSvg(d, rows, state, width = 640) {
     const r = rows.filter((x) => x.prev || x.cur).slice(0, 14);
-    return BT.charts.svg({ kind: d.chartKind || 'column', labels: r.map((x) => shortLabel(x)), series: [{ name: (d.prev && d.prev.label) || 'Anterior', values: r.map((x) => x.prev) }, { name: curLabel(state), values: r.map((x) => x.cur) }], width, height: Number(d.height) || 260, showValues: true, legend: true });
+    return BT.charts.svg({ kind: d.chartKind || 'column', labels: r.map((x) => shortLabel(x)), series: [{ name: (d.prev && d.prev.label) || 'Anterior', values: r.map((x) => (x.prevMissing ? 0 : x.prev)) }, { name: curLabel(state), values: r.map((x) => x.cur) }], width, height: Number(d.height) || 260, showValues: true, legend: true });
   }
 
   function summaryText(rows) {
@@ -299,7 +306,7 @@
           metricsBox.appendChild(h('div', { class: 'cmp-mhead' }, [h('span', {}, 'Métricas'), h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { d.selected = null; save(); } }, '☑ Tudo'), h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { d.selected = []; save(); } }, '☐ Nenhum'), h('button', { class: 'btn btn-ghost btn-xs', title: 'Só as que mudaram', onclick: () => { d.selected = all.filter((r) => r.diff !== 0).map((r) => r.id); save(); } }, 'Só as que mudaram')]));
           all.forEach((r) => metricsBox.appendChild(h('label', { class: 'chk cmp-m' }, [
             h('input', { type: 'checkbox', checked: !d.selected || d.selected.includes(r.id), onchange: (e) => { const sel = new Set(d.selected || all.map((x) => x.id)); e.target.checked ? sel.add(r.id) : sel.delete(r.id); d.selected = [...sel]; save(); } }),
-            h('span', { class: 'cmp-ml' }, [h('b', {}, shortLabel(r)), r.where ? h('small', { style: { display: 'block', color: 'var(--tx3)' } }, r.where + (r.what ? ' · ' + r.what : '')) : null, changesText(r) ? h('small', { style: { display: 'block', color: 'var(--tx3)' } }, changesText(r)) : null]), h('span', { class: 'cmp-mv' }, `${r.prev} → ${r.cur}`), h('span', { html: varBadge(r) })
+            h('span', { class: 'cmp-ml' }, [h('b', {}, shortLabel(r)), r.where ? h('small', { style: { display: 'block', color: 'var(--tx3)' } }, r.where + (r.what ? ' · ' + r.what : '')) : null, changesText(r) ? h('small', { style: { display: 'block', color: 'var(--tx3)' } }, changesText(r)) : null]), h('span', { class: 'cmp-mv' }, `${prevTxt(r)} → ${r.cur}`), h('span', { html: varBadge(r) })
           ])));
         }
         manualBox.innerHTML = '';
@@ -337,7 +344,7 @@
       if (d.showChart !== false) out += `<div class="bchart">${chartSvg(d, rows, ctx.state, 640)}</div>`;
       if (d.showTable !== false) out += `<table class="btbl compact cmp-tbl"><thead><tr><th>Métrica</th><th>Onde / o que compara</th><th>${pl}</th><th>${cl}</th><th>Variação</th></tr></thead><tbody>${rows.map((r) => {
         const ch = d.showChanges !== false ? changesText(r) : '';
-        return `<tr><td><b>${BT.esc(shortLabel(r))}</b></td><td><span class="cmp-where">${BT.esc(r.where || (r.manual ? 'Linha manual' : '—'))}</span>${r.what ? `<br><small class="cmp-what">${BT.esc(r.what)}</small>` : ''}${ch ? `<br><small class="cmp-ch">${BT.esc(ch)}</small>` : ''}</td><td>${r.prev}</td><td>${r.cur}</td><td>${varBadge(r)}</td></tr>`;
+        return `<tr><td><b>${BT.esc(shortLabel(r))}</b></td><td><span class="cmp-where">${BT.esc(r.where || (r.manual ? 'Linha manual' : '—'))}</span>${r.what ? `<br><small class="cmp-what">${BT.esc(r.what)}</small>` : ''}${ch ? `<br><small class="cmp-ch">${BT.esc(ch)}</small>` : ''}</td><td>${prevTxt(r)}</td><td>${r.cur}</td><td>${varBadge(r)}</td></tr>`;
       }).join('')}</tbody></table>`;
       return out;
     },
@@ -352,7 +359,7 @@
       if (d.showChart !== false) out += `<p style="margin:4pt 0 8pt"><img src="${BT.charts.dataUri(chartSvg(d, rows, ctx.state, 640))}" width="600"></p>`;
       if (d.showTable !== false) out += `<table width="100%" cellspacing="0" style="border-collapse:collapse"><tr><td ${th}>Métrica</td><td ${th}>Onde / o que compara</td><td ${th}>${pl}</td><td ${th}>${cl}</td><td ${th}>Variação</td></tr>${rows.map((r) => {
         const ch = d.showChanges !== false ? changesText(r) : '';
-        return `<tr><td ${td}><b>${BT.esc(shortLabel(r))}</b></td><td ${td}>${BT.esc(r.where || (r.manual ? 'Linha manual' : '—'))}${r.what ? `<br><span style="color:#7a7f9c;font-size:7.5pt">${BT.esc(r.what)}</span>` : ''}${ch ? `<br><span style="color:#5E3FE1;font-size:7.5pt">${BT.esc(ch)}</span>` : ''}</td><td ${td}>${r.prev}</td><td ${td}>${r.cur}</td><td ${td}>${varBadge(r, true)}</td></tr>`;
+        return `<tr><td ${td}><b>${BT.esc(shortLabel(r))}</b></td><td ${td}>${BT.esc(r.where || (r.manual ? 'Linha manual' : '—'))}${r.what ? `<br><span style="color:#7a7f9c;font-size:7.5pt">${BT.esc(r.what)}</span>` : ''}${ch ? `<br><span style="color:#5E3FE1;font-size:7.5pt">${BT.esc(ch)}</span>` : ''}</td><td ${td}>${prevTxt(r)}</td><td ${td}>${r.cur}</td><td ${td}>${varBadge(r, true)}</td></tr>`;
       }).join('')}</table>`;
       return out;
     }

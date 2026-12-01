@@ -212,7 +212,11 @@
           m.include = false; m.offByDefault = true; m.note = 'export da OCI: desmarcado nas suas opções (⚙️ Usuário › Importação padrão)'; made.push(m);
         });
       }
-      made.forEach((m) => { m.api = false; m.path = m.path.replace(label + ' · ', `${label} · ${prefix} · `).replace('(API)', '(export)'); });
+      made.forEach((m) => {
+        m.api = false; m.path = m.path.replace(label + ' · ', `${label} · ${prefix} · `).replace('(API)', '(export)');
+        // Cloud Guard na Segurança: planilha com título próprio (substitui só ela, nunca outra planilha da seção)
+        if (m.kind === 'data' && m.parsed && /^Cloud Guard/.test(m.parsed.name || '')) m.tableTitle = 'Cloud Guard — alvos';
+      });
       // usados = convertidos (saem da lista); os outros CSVs seguem "Outros CSVs do export"
       const used = new Set(list.filter((x) => USED.includes(x.part)).map((x) => x.it));
       const rest = new Set(list.filter((x) => !used.has(x.it)).map((x) => x.it));

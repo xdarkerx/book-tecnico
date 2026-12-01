@@ -60,6 +60,12 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   assert.deepStrictEqual(J([cr[2].where, cr[2].what]), ['OCI › Servidores', 'Campo adicional: soma de Disco (em GB) na planilha "VMs"']);
   // removido do bloco: some também do mês anterior
   assert.deepStrictEqual(J(C.rowsOf(Object.assign({}, d, { custom: custom.slice(1) }), dez).filter((r) => r.custom).map((r) => r.id)), ['cus:f2', 'cus:f3', 'cus:f4']);
+  // o mês anterior não tinha a planilha/coluna do campo: "—" e sem contar como mudança (não "0 → 3")
+  const pm = Object.assign({}, d.prev.metrics); delete pm['cus:f4'];
+  const d2 = Object.assign({}, d, { prev: { label: '11/2026', metrics: pm } });
+  const f4 = C.rowsOf(d2, dez).find((r) => r.id === 'cus:f4');
+  assert.deepStrictEqual(J([f4.prevMissing, f4.diff]), [true, 0]);
+  assert.ok(/sem dado no mês anterior/.test(C.render({ data: Object.assign({ showChart: false }, d2) }, { state: dez })));
   // no editor o ctx pode vir sem state: usa o book aberto
   const keep = BT.store; BT.store = Object.assign({}, keep, { state: dez });
   try { assert.deepStrictEqual(J(C.tablesOf(undefined).map((t) => [t.key, t.rows.length])), [[tk, 3]]); } finally { BT.store = keep; }
