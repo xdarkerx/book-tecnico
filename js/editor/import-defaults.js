@@ -20,13 +20,22 @@
     const OX = (BT.importer && BT.importer.ociExport) || { OPTIONS: [], FACTORY_PARTS: [] };
     const ociParts = new Set(Array.isArray(d.ociExportParts) ? d.ociExportParts : OX.FACTORY_PARTS);
     const ociOthers = h('input', { type: 'checkbox', checked: !!d.ociExportOthers });
+    let zipNew = d.zipNewSections !== false;
     const msg = h('div');
+    // cartão de escolha (ícone, título e explicação) para "criar seção nova ou não"
+    const choice = (name, cur, v, icon, title, help, set) => h('label', { class: 'zip-choice' }, [
+      h('input', { type: 'radio', name, checked: cur === v, onchange: () => set(v) }),
+      h('span', { class: 'zip-choice-ic' }, icon), h('span', {}, [h('b', {}, title), h('small', {}, help)])]);
+    // parte do export da OCI: liga/desliga + para onde vai no book
+    const part = ([v, l, dest]) => h('label', { class: 'zip-part' }, [
+      h('input', { type: 'checkbox', checked: ociParts.has(v), onchange: (e) => (e.target.checked ? ociParts.add(v) : ociParts.delete(v)) }),
+      h('span', {}, [h('b', {}, l), dest ? h('small', {}, '→ ' + dest) : null])]);
     const save = async () => {
       msg.innerHTML = '';
       if (!sev.size) return msg.appendChild(h('div', { class: 'db-result err' }, 'Escolha ao menos uma severidade do Zabbix.'));
       try {
         await BT.auth.saveImportDefaults({ zabbixSeverities: [...sev], risks: [...risks], newOnly, zabbixAllHosts: allHosts.checked, backupMode, managed,
-          ociExportParts: [...ociParts], ociExportOthers: ociOthers.checked });
+          ociExportParts: [...ociParts], ociExportOthers: ociOthers.checked, zipNewSections: zipNew });
         BT.ui.toast(BT.auth.user ? 'Padrões de importação salvos no seu usuário ✓' : 'Padrões de importação salvos neste navegador ✓', { type: 'ok' });
         render(); // mostra que agora são os seus
       } catch (e) { msg.appendChild(h('div', { class: 'db-result err' }, e.message)); }
@@ -51,9 +60,18 @@
         h('div', { class: 'set-help', style: { marginTop: '8px' } }, 'Os backups feitos são sempre só os do mês do book.'),
         h('div', { class: 'lbl', style: { margin: '18px 0 8px' } }, '⚙️ Auto scaling e clusters (EKS, OKE, AKS, GKE)'),
         h('div', { class: 'cprow', role: 'radiogroup' }, [['split', 'Separar (resumo por grupo / cluster)'], ['list', 'Listar junto com as VMs']].map(([v, l]) =>
-          h('label', { class: 'cp' }, [h('input', { type: 'radio', name: 'imp-mg', checked: managed === v, onchange: () => (managed = v) }), l]))),
-        h('div', { class: 'lbl', style: { margin: '18px 0 8px' } }, '🗜️ ZIP do baseline da OCI (export em CSV) — o que vem marcado'),
-        h('div', { class: 'cprow' }, OX.OPTIONS.map(([v, l]) => chk(ociParts, v, l))),
+          h('label', { class: 'cp' }, [h('input', { type: 'radio', name: 'imp-mg', checked: managed === v, onchange: () => (managed = v) }), l])))
+      ]),
+      // ── só para arquivos ZIP (⬆ Importar › ZIP): separado das opções de sincronização ──
+      h('div', { class: 'card set-card' }, [
+        h('div', { class: 'subt', style: { marginTop: 0 } }, '🗜️ Importação de ZIP'),
+        h('div', { class: 'set-help' }, 'Vale só para arquivos ZIP (planilhas, imagens e o export em CSV da OCI). A sincronização com a cloud não usa estas opções.'),
+        h('div', { class: 'lbl', style: { margin: '14px 0 8px' } }, '📂 Arquivo que não tem seção correspondente no book'),
+        h('div', { class: 'zip-choices', role: 'radiogroup' }, [
+          choice('imp-zipnew', zipNew, true, '➕', 'Criar seção nova', 'O arquivo entra numa seção nova, com o nome dele (ex.: "Load Balancers"). Bom para books que ainda estão sendo montados.', (v) => (zipNew = v)),
+          choice('imp-zipnew', zipNew, false, '🚫', 'Não criar seção nova', 'O book fica com as seções que já tem. O arquivo vem desmarcado na revisão: marque e escolha a seção na hora, se quiser.', (v) => (zipNew = v))]),
+        h('div', { class: 'lbl', style: { margin: '18px 0 8px' } }, '☁️ Export em CSV da OCI (baseline) — o que vem marcado'),
+        h('div', { class: 'zip-parts' }, OX.OPTIONS.map(part)),
         h('label', { class: 'switch', style: { marginTop: '10px' } }, [ociOthers, 'Outros CSVs do export (identidade, limites, rotas, security lists…)']),
         h('div', { class: 'set-help', style: { marginTop: '8px' } }, 'Os desmarcados continuam na revisão da importação, desmarcados: dá para marcar na hora.')
       ]),

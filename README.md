@@ -502,9 +502,14 @@ Vêm **marcados** por padrão os dados de: VCN, all_resources, compute, block vo
 e Cloud Guard. Os outros CSVs (identidade, limites, rotas, security lists, políticas…) aparecem **desmarcados**
 na revisão. Marque um deles se quiser incluí-lo.
 
-Para mudar o que vem marcado: **⚙️ Usuário › 📥 Importação padrão › 🗜️ ZIP do baseline da OCI** (só para você) ou
-**Padrões da equipe** (para todos). Um tipo desmarcado lá continua na revisão, desmarcado, como CSV.
-"Outros CSVs do export" faz os demais virem marcados.
+Para mudar o que vem marcado: **⚙️ Usuário › 🗜️ Importação de ZIP › Export em CSV da OCI** (só para você) ou
+**Padrões da equipe** (para todos). Um tipo desmarcado lá vem na revisão já convertido (igual à sincronização), só que
+desmarcado. "Outros CSVs do export" faz os demais virem marcados.
+
+**Arquivo sem seção no book** (mesmo cartão **🗜️ Importação de ZIP**, só para ZIP):
+- **Criar seção nova** (padrão): o arquivo entra numa seção nova, com o nome dele.
+- **Não criar seção nova**: o book fica com as seções que já tem; o arquivo vem desmarcado na revisão, e dá para
+  marcar e escolher a seção na hora.
 
 > Para ler `.xlsx`, o app carrega a biblioteca SheetJS da internet (CDN). Sem internet, salve a
 > planilha como CSV, porque o CSV tem leitor próprio e funciona offline.

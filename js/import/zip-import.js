@@ -258,7 +258,7 @@
     }
     items = items.filter((i) => i.kind !== 'project');
     if (!items.length) return BT.ui.toast('Nenhum arquivo aproveitável no ZIP (CSV, XLSX, imagens, textos ou manifest.json).', { type: 'err', ms: 7000 });
-    return review(items, ctx, T, `📦 Importar ZIP — ${file.name}`);
+    return review(items, ctx, T, `📦 Importar ZIP — ${file.name}`, { zip: true });
   }
 
   /** Planeja destino/mapeador de cada item; vários arquivos para a mesma planilha → o 2º em diante acrescenta. */
@@ -269,6 +269,18 @@
       const k = it.dest + '|' + it.mapper + '|' + norm(it.tableTitle || '');
       if (seenDest.has(k) && it.how === 'replace') it.how = 'append';
       seenDest.add(k);
+    });
+    return items;
+  }
+
+  /** ZIP com "não criar seções novas" (⚙️ Usuário › Importação padrão › Importação de ZIP): o que não tem seção
+   *  no book vem desmarcado na revisão (dá para marcar ou escolher outra seção na hora). */
+  function noNewSections(items, defs = (BT.auth && BT.auth.importDefaults ? BT.auth.importDefaults() : {})) {
+    if (defs.zipNewSections !== false) return items;
+    items.forEach((it) => {
+      if (it.dest !== '__new__' || !it.include || it.kind === 'manifest') return;
+      it.include = false; it.offByDefault = true;
+      it.note = 'sem seção correspondente no book: não cria seção nova (suas opções de importação de ZIP)';
     });
     return items;
   }
@@ -440,6 +452,7 @@
   function review(items, ctx, T, title, hooks = {}) {
     T = T || (ctx ? BT.store.migrate(ctx.base || BT.data.defaultTemplate()) : BT.store.state);
     prepare(items, T);
+    if (hooks.zip) noNewSections(items);
 
     const manifest = items.find((i) => i.kind === 'manifest');
     const meta = Object.assign({}, ctx ? ctx.meta : {}, {});
@@ -689,5 +702,5 @@
     U.download(BT.core.zip.write(files), 'modelo-book-tecnico.zip', 'application/zip');
   }
 
-  BT.importer.zip = { open, review, pick, downloadTemplate, prepare, applyItems, _analyze: analyze, _matchSection: matchSection };
+  BT.importer.zip = { open, review, pick, downloadTemplate, prepare, applyItems, noNewSections, _analyze: analyze, _matchSection: matchSection };
 })(window.BT);

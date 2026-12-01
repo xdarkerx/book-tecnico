@@ -25,7 +25,8 @@
       vulnSeverities: ['Crítica', 'Alta'],
       // ZIP do baseline da OCI (export em CSV): partes que entram marcadas; as outras vêm desmarcadas na revisão
       ociExportParts: ['network_vcn', 'all_resources', 'compute', 'block_volumes', 'object_storage_buckets', 'block_volumes_backups', 'security_cloud_guards'],
-      ociExportOthers: false      // demais CSVs do export (identidade, limites, rotas…)
+      ociExportOthers: false,     // demais CSVs do export (identidade, limites, rotas…)
+      zipNewSections: true        // ZIP: arquivo sem seção no book cria seção nova (false = vem desmarcado na revisão)
     }
   };
   const clone = (o) => JSON.parse(JSON.stringify(o));
