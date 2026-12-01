@@ -3,12 +3,14 @@
  * Agora os CSVs são convertidos nas MESMAS planilhas que a sincronização da OCI pela API devolve
  * (server/cloud/oci.js) e seguem o mesmo caminho: Geral › Tenant, Servidores (+ painel e auto scaling),
  * Storage (+ Object Storage), Networking (+ topologia), Backup (+ painel) e Baseline.
- * Os CSVs que a sincronização não usa (identidade, limites, rotas, security lists…) entram desmarcados na revisão.
+ * Marcados por padrão: VCN, all_resources, compute, block volumes, buckets, backups de block volume (os feitos no mês
+ * entram junto com as políticas) e Cloud Guard (alvos, na seção Segurança).
+ * Os outros CSVs (identidade, limites, rotas, security lists…) entram desmarcados na revisão.
  */
 (function (BT) {
   // partes do export usadas na conversão
   const USED = ['all_resources', 'compute', 'block_volumes', 'block_volumes_backups', 'object_storage_buckets', 'network_vcn', 'network_subnet',
-    'network_drgs', 'network_drg_ipsec_tunnels', 'network_drg_virtual_circuits'];
+    'network_drgs', 'network_drg_ipsec_tunnels', 'network_drg_virtual_circuits', 'security_cloud_guards'];
   const KEY = ['compute', 'network_vcn', 'all_resources'];
   // nome do arquivo → [prefixo (tenancy), parte]; a parte mais longa que casar ganha (network_drgs antes de network)
   const PARTS = [...USED, 'announcements', 'api_gateways', 'certificates', 'database', 'database_backups', 'database_db_all', 'database_db_pdbs', 'database_db_vm_bm',
@@ -118,6 +120,12 @@
     }
     if (bk.length) out.push(sheet('backup', 'Backups OCI (export)', bk.sort((a, b) => (a['Situação'] === 'Política ativa' ? 0 : 1) - (b['Situação'] === 'Política ativa' ? 0 : 1) || String(b['Criado em']).localeCompare(a['Criado em']))));
 
+    // Cloud Guard: alvos (o que é monitorado, receitas de detecção/resposta e estado) na seção Segurança
+    if (rowsOf('security_cloud_guards').length) out.push(sheet('security', 'Cloud Guard — alvos (export)', rowsOf('security_cloud_guards').map((r) => ({
+      'Alvo': v(r, 'name'), 'Tipo do alvo': v(r, 'target_resource_type'), 'Recurso monitorado': v(r, 'target_resource_name'),
+      'Receitas de detecção': v(r, 'target_detector_recipes'), 'Receitas de resposta': v(r, 'target_responder_recipes'),
+      'Estado': STATE[v(r, 'lifecycle_state')] || v(r, 'lifecycle_state'), 'Região': v(r, 'region_name'), 'Compartimento': pathOf(r), 'Criado em': day(v(r, 'time_created')) }))));
+
     // Baseline: todos os recursos
     if (csv.all_resources) out.push(sheet('baseline', 'Recursos OCI (export)', rowsOf('all_resources').map((r) => ({ resource_type: v(r, 'resource_type'), resource_name: v(r, 'resource_name'), region_name: v(r, 'region_name'), compartment_name: pathOf(r) }))));
     return out;
@@ -168,7 +176,9 @@
       const pad = (n) => String(n).padStart(2, '0');
       const per = y && mo ? { from: `${y}-${pad(mo)}-01`, to: `${y}-${pad(mo)}-${pad(new Date(y, mo, 0).getDate())}` } : {};
       const defs = (BT.auth && BT.auth.importDefaults && BT.auth.importDefaults()) || {};
-      const results = toResults(csv, Object.assign({ backupMode: defs.backupMode || 'policies' }, per));
+      // backups feitos: vêm marcados quando o ZIP traz block_volumes_backups (políticas + backups do mês), salvo "só feitos"
+      const backupMode = defs.backupMode === 'jobs' ? 'jobs' : csv.block_volumes_backups ? 'both' : (defs.backupMode || 'policies');
+      const results = toResults(csv, Object.assign({ backupMode }, per));
       const key = Object.assign({ mes: meta.mes, ano: meta.ano }, BT.store && BT.store.sessionId && BT.api && BT.api.keyOf ? BT.api.keyOf(BT.store.sessionId) : {});
       const label = BT.data.providers.oci.label;
       const made = await BT.importer.cloud.cloudItems('oci', results, { label, account: '', primary: true, k: 'oci', key, pf: { managed: defs.managed === 'list' ? 'list' : 'split' } });
