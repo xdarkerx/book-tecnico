@@ -176,8 +176,7 @@
 .ipn-fw{display:flex;gap:8px;align-items:center;max-width:230px;border:1px solid #d9d2fb;background:#f6f4ff;border-radius:10px;padding:8px 10px;font-size:9.5px;color:#3d4466;flex-shrink:0}
 .ipn-fw b{display:block;color:#5E3FE1;font-size:11px}
 .ipn-badge{display:flex;gap:6px;align-items:center;background:#f1eeff;color:#4a2ec8;border-radius:9px;padding:7px 12px;font-size:12px;font-weight:800;flex-shrink:0}
-.ipn-kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px}
-.ipn-kpis.k5{grid-template-columns:repeat(5,1fr)}
+.ipn-kpis{display:grid;grid-template-columns:repeat(var(--n,4),1fr);gap:10px;margin-bottom:12px}
 .ipn-kpi{display:flex;gap:10px;align-items:center;border:1px solid #e8e6f8;border-left:3px solid var(--c);border-radius:10px;padding:10px 12px;min-width:0}
 .ipn-ic{width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .ipn-l{font-size:8.5px;font-weight:700;color:#3d4466;text-transform:uppercase;letter-spacing:.6px}
