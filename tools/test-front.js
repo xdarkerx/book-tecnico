@@ -102,8 +102,11 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   const [o1, o2] = await Promise.all([p1, p2]);
   assert.deepStrictEqual(J([got[0].map((r) => r.kind).sort(), got[0].find((r) => r.kind === 'backup').rows.length, o1.filter((i) => i.entry).map((i) => [i.entry.name, i.include])]),
     [['backup', 'security', 'servers', 'tenant'], 1, [['TEN_limits.csv', false]]]);
-  assert.deepStrictEqual(J([got[1].map((r) => r.kind).sort(), o2.filter((i) => i.entry).map((i) => [i.entry.name, i.include]).sort()]),
-    [['servers', 'tenant'], [['TEN_block_volumes_backups.csv', false], ['TEN_limits.csv', true], ['TEN_security_cloud_guards.csv', false]]]);
+  // desmarcados nas opções: convertidos do mesmo jeito (planilha certa), mas desmarcados; o CSV cru sai da lista
+  assert.deepStrictEqual(J([got[1].map((r) => r.kind).sort(), o2.filter((i) => i.entry).map((i) => [i.entry.name, i.include]),
+    o2.filter((i) => !i.entry).map((i) => [i.path, i.include])]),
+  [['servers', 'tenant'], [['TEN_limits.csv', true]],
+    [['OCI · TEN · Tenancy OCI (export) (export)', true], ['OCI · TEN · Instâncias OCI (export) (export)', true], ['OCI · TEN · Backups OCI (export) (export)', false], ['OCI · TEN · Cloud Guard — alvos (export) (export)', false]]]);
   ok('ZIP do baseline da OCI: o que vem marcado segue ⚙️ Usuário › Importação padrão (padrão: VCN, recursos, compute, volumes, buckets, backups e Cloud Guard)');
 })().catch((e) => { console.error(e); process.exitCode = 1; });
 
