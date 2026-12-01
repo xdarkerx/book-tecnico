@@ -301,6 +301,16 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
 const items = B.scoreItemsFromSheet({ fields: ['Conta', 'Pontuação', 'Máximo', 'Fonte'], rows: [{ Conta: 'Produção', 'Pontuação': '28', 'Máximo': '45', Fonte: 'Defender' }, { Conta: 'HML', 'Pontuação': '72,5%', 'Máximo': '', Fonte: 'X' }, { Conta: 'Vazio', 'Pontuação': '', Fonte: 'X' }] }, 'Azure');
 assert.deepStrictEqual(items.map((i) => [i.label, i.value]), [['Azure · Produção', '62.2'], ['Azure · HML', '72.5']]); ok('score: converte "28 de 45" em 62,2%, aceita "72,5%" e ignora linha sem pontuação');
 assert.deepStrictEqual(B.scoreItemsFromSheet({ fields: ['Score'], rows: [{ Score: '150' }, { Score: '-3' }] }).map((i) => i.value), ['100', '0']); ok('score: limita a pontuação entre 0 e 100');
+{
+  const it = B.scoreItemsFromSheet({ fields: ['Fonte', 'Pontuação', 'Classificação', 'Risk score'], rows: [{ Fonte: 'OCI Cloud Guard', 'Pontuação': '92', 'Classificação': 'Excelente', 'Risk score': '2186' }] })[0];
+  assert.deepStrictEqual([it.desc, it.risk, it.detail], ['Excelente', '2186', '']); ok('score: classificação e risk score viram campos separados');
+  const old = B.scoreItemsFromSheet({ fields: ['Pontuação', 'Classificação'], rows: [{ 'Pontuação': '92', 'Classificação': 'Excelente · risk score 2186' }] })[0];
+  assert.deepStrictEqual([old.desc, old.risk], ['Excelente', '2186']); ok('score: texto antigo "Excelente · risk score N" é separado');
+  const hb = { data: Object.assign({ title: 'S', items: [{ label: 'T', value: '92', detail: 'Excelente · risk score 2186' }], note: '' }, B.scoreTables('oci')) };
+  const hh = defs.score.render(hb, { target: 'preview' });
+  assert.ok(/Descrição<\/small><b>Excelente/.test(hh) && /Risk score<\/small><b>2186/.test(hh) && !hh.includes('risk score 2186')); ok('score: cartão mostra descrição e risk score separados (book antigo também)');
+  assert.ok(defs.score.word(hb, { target: 'word' }).includes('Risk score: <b>2186</b>')); ok('score: Word mostra descrição e risk score');
+}
 
 // formatos por cloud
 assert.deepStrictEqual(Object.keys(B.SCORE_FORMATS), ['oci', 'aws', 'azure', 'gcp', 'generic']);

@@ -242,6 +242,10 @@
 .bsh-kick{font-family:var(--book-mono);font-size:9px;font-weight:700;color:#5E3FE1;text-transform:uppercase;letter-spacing:1.4px}
 .bsh-name{font-size:17px;font-weight:800;color:#171C37;line-height:1.2;margin-top:2px}
 .bsh-src{font-size:10.5px;color:#5f6788;margin-top:2px}
+.bsh-meta{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.bsh-meta span{display:flex;flex-direction:column;border:1px solid #e8e6f8;background:#fff;border-radius:8px;padding:4px 10px;min-width:84px}
+.bsh-meta small{font-family:var(--book-mono);font-size:8px;font-weight:700;color:#8890b0;text-transform:uppercase;letter-spacing:1px}
+.bsh-meta b{font-size:13px;font-weight:800;color:#171C37}
 .bsh-scale{margin-top:12px;max-width:640px}
 .bsh-track{position:relative;display:flex;height:8px;border-radius:4px;overflow:visible}
 .bsh-track span{display:block;height:100%}.bsh-track .z1{width:60%;background:#f6d4d4;border-radius:4px 0 0 4px}.bsh-track .z2{width:20%;background:#f8e6b8}.bsh-track .z3{width:10%;background:#c9eedf}.bsh-track .z4{width:10%;background:#a6dcc6;border-radius:0 4px 4px 0}

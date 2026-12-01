@@ -1,7 +1,7 @@
 /* ═══ Bloco: Cloud Security Score (pontuação, recomendações e alertas de segurança por cloud) ═══
  * Preenchido à mão, pela sincronização (OCI Cloud Guard, AWS Security Hub, Azure Defender for Cloud)
  * ou pelo ZIP: <cloud>/security-score.csv, security-recomendacoes.csv, security-alertas.csv.
- * data: { title, provider, items: [{ label, value (0–100), source, detail }],
+ * data: { title, provider, items: [{ label, value (0–100), source, detail, desc, risk }],
  *         recs: { columns, rows }, alerts: { columns, rows }, note }
  * As colunas de recomendações/alertas seguem o formato de cada cloud (FORMATS).
  */
@@ -13,6 +13,15 @@
   const level = (n) => { if (n == null) return { c: '#9098b8', t: '—' }; const l = LEVELS4.find(([min]) => n >= min); return { c: l[1], t: l[2] }; };
   const fmt = (n) => (n == null ? '—' : (Math.round(n * 10) / 10).toString().replace('.', ',') + '%');
   const filled = (b) => (b.data.items || []).filter((i) => num(i.value) != null);
+  /** Descrição e risk score do item. Books antigos tinham tudo no detalhe ("Excelente · risk score 2186"): separa aqui. */
+  function parts(i) {
+    let desc = String(i.desc || '').trim(), risk = String(i.risk || '').trim(), detail = String(i.detail || '').trim();
+    const RX = /^(.*?)\s*·?\s*risk score\s*([\d.,]+)\s*$/i;
+    let m = desc.match(RX); if (m) { if (!risk) risk = m[2]; desc = m[1].trim(); }
+    m = detail.match(RX); if (m) { if (!risk) risk = m[2]; detail = m[1].trim(); }
+    if (!desc && detail && /^(excelente|excellent|boa|bom|good|regular|fair|ruim|poor|bad)$/i.test(detail)) { desc = detail; detail = ''; }
+    return { desc, risk, detail };
+  }
   const rowsOf = (t) => ((t && t.rows) || []).filter((r) => r.some((c) => String(c).trim()));
 
   // formato de recomendações e alertas de cada cloud (mesmas colunas que a API devolve)
@@ -99,7 +108,7 @@
 
   /** Cartão largo de uma pontuação: medidor em anel, nível, escala 0–100 e o resumo de riscos (recomendações / problemas). */
   function hero(d, i, risk, sh) {
-    const n = num(i.value); const lv = level(n);
+    const n = num(i.value); const lv = level(n); const p = parts(i);
     const r = 46; const L = 2 * Math.PI * r; const len = ((n || 0) / 100) * L;
     const ring = `<svg width="132" height="132" viewBox="0 0 120 120" role="img" aria-label="${BT.esc(fmt(n))}"><circle cx="60" cy="60" r="${r}" fill="none" stroke="#eeedf7" stroke-width="11"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="${lv.c}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${len} ${L - len}" transform="rotate(-90 60 60)"/><text x="60" y="64" text-anchor="middle" font-size="24" font-weight="800" fill="${lv.c}" font-family="Poppins,Segoe UI,Arial">${BT.esc(fmt(n))}</text><text x="60" y="80" text-anchor="middle" font-size="8" fill="#5f6788" font-family="Poppins,Segoe UI,Arial">de 100</text></svg>`;
     const c = compare(d, i);
@@ -110,7 +119,8 @@
     return `<div class="bsh" style="--lv:${lv.c}">
       <div class="bsh-ring">${ring}<span class="bsh-lv" style="background:${lv.c}">${BT.esc(lv.t)}</span></div>
       <div class="bsh-info"><div class="bsh-kick">Cloud Security Score</div><div class="bsh-name">${BT.esc(i.label || 'Score')}</div>
-        ${i.source || i.detail ? `<div class="bsh-src">${BT.esc([i.source, i.detail].filter(Boolean).join(' · '))}</div>` : ''}
+        ${i.source || p.detail ? `<div class="bsh-src">${BT.esc([i.source, p.detail].filter(Boolean).join(' · '))}</div>` : ''}
+        ${p.desc || p.risk ? `<div class="bsh-meta">${p.desc ? `<span><small>Descrição</small><b>${BT.esc(p.desc)}</b></span>` : ''}${p.risk ? `<span><small>Risk score</small><b>${BT.esc(p.risk)}</b></span>` : ''}</div>` : ''}
         <div class="bsh-scale"><div class="bsh-track"><span class="z1"></span><span class="z2"></span><span class="z3"></span><span class="z4"></span><i style="left:${Math.max(0, Math.min(100, n || 0))}%"></i></div><div class="bsh-marks"><span>0</span><span style="left:60%">60</span><span style="left:80%">80</span><span style="left:90%">90</span><span style="left:100%">100</span></div><div class="bsh-legend"><span><b style="background:#d64545"></b>Bad &lt; 60</span><span><b style="background:#d99a00"></b>Fair 60–79</span><span><b style="background:#00a37a"></b>Good 80–89</span><span><b style="background:#1a7f5a"></b>Excellent ≥ 90</span></div></div>
         ${c ? `<div class="bsh-cmp" style="color:${c.color};border-color:${c.color}33;background:${c.color}0f">${BT.esc(c.text)}</div>` : ''}</div>
       ${tiles.length ? `<div class="bsh-risk">${tiles.map(([l, v, col]) => `<div style="--c:${col}"><b>${v}</b><span>${BT.esc(l)}</span></div>`).join('')}</div>` : ''}
@@ -156,7 +166,7 @@
 
   BT.blocks.register('score', {
     label: 'Cloud Security Score', icon: '🛡️', desc: 'Pontuação de segurança, recomendações e alertas por cloud', order: 55,
-    create: () => Object.assign({ title: 'Cloud Security Score', items: [{ label: '', value: '', source: '', detail: '' }], note: '' }, scoreTables('generic')),
+    create: () => Object.assign({ title: 'Cloud Security Score', items: [{ label: '', value: '', source: '', detail: '', desc: '', risk: '' }], note: '' }, scoreTables('generic')),
     isEmpty: (b) => { const sh = show(b.data); return !filled(b).length && !(sh.recs && rowsOf(b.data.recs).length) && !(sh.alerts && rowsOf(b.data.alerts).length); },
     editor(block, ctx) {
       const d = block.data;
@@ -165,6 +175,7 @@
       const draw = () => {
         list.innerHTML = '';
         d.items.forEach((it, i) => {
+          if (!it.desc && !it.risk) { const p = parts(it); if (p.desc || p.risk) Object.assign(it, p); } // detalhe antigo "Excelente · risk score N" vira os dois campos
           const set = (k) => (e) => { it[k] = e.target.value; ctx.save(); if (k === 'value') badge.replaceWith(badge = mk()); };
           const mk = () => { const n = num(it.value); const lv = level(n); return h('span', { class: 'score-badge', style: { background: lv.c } }, n == null ? '—' : lv.t); };
           let badge = mk();
@@ -173,11 +184,13 @@
             h('input', { class: 'inp score-val', value: it.value, placeholder: '0–100', inputmode: 'decimal', oninput: set('value') }),
             badge,
             h('input', { class: 'inp', value: it.source || '', placeholder: 'Fonte (ex.: Security Hub)', oninput: set('source') }),
+            h('input', { class: 'inp', value: it.desc || '', placeholder: 'Descrição (ex.: Excelente)', oninput: set('desc') }),
+            h('input', { class: 'inp score-risk', value: it.risk || '', placeholder: 'Risk score (ex.: 2186)', inputmode: 'decimal', oninput: set('risk') }),
             h('input', { class: 'inp', value: it.detail || '', placeholder: 'Detalhe (ex.: 120 de 150 controles)', oninput: set('detail') }),
             h('button', { class: 'btn-icon', title: 'Remover', onclick: () => { d.items.splice(i, 1); ctx.save(); draw(); } }, '✕')
           ]));
         });
-        list.appendChild(h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { d.items.push({ label: '', value: '', source: '', detail: '' }); ctx.save(); draw(); } }, '＋ Pontuação'));
+        list.appendChild(h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { d.items.push({ label: '', value: '', source: '', detail: '', desc: '', risk: '' }); ctx.save(); draw(); } }, '＋ Pontuação'));
       };
       draw();
       const grids = h('div');
@@ -232,11 +245,11 @@
     word(b, ctx) {
       const d = b.data; const f = fmtOf(d.provider); const sh = show(d);
       const rows = filled(b).map((i) => {
-        const n = num(i.value); const lv = level(n);
+        const n = num(i.value); const lv = level(n); const p = parts(i);
         return `<tr><td style="border:1px solid #e8e6f8;padding:6pt;font-family:Arial;font-size:9pt">${BT.esc(i.label || 'Score')}</td>
           <td style="border:1px solid #e8e6f8;padding:6pt;font-family:Arial;font-size:14pt;font-weight:bold;color:${lv.c};text-align:center">${fmt(n)}</td>
           <td style="border:1px solid #e8e6f8;padding:6pt;font-family:Arial;font-size:9pt;color:${lv.c}">${lv.t}${(() => { const c = compare(d, i); return c ? `<br><span style="font-size:7.5pt;color:${c.color}">${BT.esc(c.text)}</span>` : ''; })()}</td>
-          <td style="border:1px solid #e8e6f8;padding:6pt;font-family:Arial;font-size:8pt;color:#666">${BT.esc([i.source, i.detail].filter(Boolean).join(' · '))}</td></tr>`;
+          <td style="border:1px solid #e8e6f8;padding:6pt;font-family:Arial;font-size:8pt;color:#666">${BT.esc([i.source, p.detail].filter(Boolean).join(' · '))}${[p.desc && 'Descrição: <b>' + BT.esc(p.desc) + '</b>', p.risk && 'Risk score: <b>' + BT.esc(p.risk) + '</b>'].filter(Boolean).map((x) => '<br>' + x).join('')}</td></tr>`;
       }).join('');
       return BT.blocks.titleHtml(b, ctx) + (rows ? `<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;margin:6pt 0">${rows}</table>` : '') + extras(b, ctx)
         + (sh.recs ? tableHtml(d.recs, f.recsTitle, ctx) : '') + (sh.alerts ? tableHtml(d.alerts, f.alertsTitle, ctx) : '')
@@ -252,11 +265,15 @@
     const cMax = col(/^(maximo|max|max ?score)$/);
     const cLab = col(/^(cloud|conta|escopo|account|subscription|assinatura|tenant|tenancy|projeto|project|nome|name|regiao|region)$/);
     const cSrc = col(/^(fonte|source|ferramenta|tool)$/);
-    const cDet = col(/^(classificacao|detalhe|detalhes|rating|status|observacao)$/);
+    const cDesc = col(/^(descricao|description|classificacao|rating|classificacao do score)$/);
+    const cRisk = col(/^(risk ?score|pontuacao de risco|indice de risco)$/);
+    const cDet = col(/^(detalhe|detalhes|status|observacao)$/);
     return (sheet.rows || []).map((r) => {
       let v = num(r[cVal]); const mx = parseFloat(r[cMax]);
       if (v != null && isFinite(mx) && mx > 0 && mx !== 100) v = Math.round((parseFloat(String(r[cVal]).replace(',', '.')) / mx) * 1000) / 10;
-      return { label: [prefix, cLab ? r[cLab] : ''].filter(Boolean).join(' · '), value: v == null ? '' : String(v), source: cSrc ? r[cSrc] : '', detail: cDet ? r[cDet] : '' };
+      const it = { label: [prefix, cLab ? r[cLab] : ''].filter(Boolean).join(' · '), value: v == null ? '' : String(v), source: cSrc ? r[cSrc] : '', detail: cDet ? r[cDet] : '',
+        desc: cDesc ? String(r[cDesc] ?? '') : '', risk: cRisk ? String(r[cRisk] ?? '') : '' };
+      return Object.assign(it, parts(it));
     }).filter((i) => i.value !== '');
   }
   /** Bloco completo a partir das planilhas da API: score, score_recs, score_alerts. */

@@ -242,6 +242,8 @@ as **recomendações** e os **alertas**, com as colunas no formato de cada cloud
 O bloco também está na paleta. No editor, o seletor **Formato de recomendações e alertas** define as colunas
 (OCI, AWS, Azure, GCP ou Genérico), e as linhas podem ser editadas à mão. Cada pontuação mostra o percentual e uma
 barra colorida em 4 níveis: **Bad** (abaixo de 60), **Fair** (60–79), **Good** (80–89) e **Excellent** (90 ou mais).
+Cada pontuação tem também os campos **Descrição** (ex.: Excelente) e **Risk score** (ex.: 2186), mostrados separados no
+cartão e no Word; a sincronização da OCI preenche os dois (books antigos com "Excelente · risk score 2186" são separados sozinhos).
 No book, a severidade aparece como etiqueta colorida.
 Sincronizar de novo atualiza o bloco, sem duplicar.
 

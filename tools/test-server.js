@@ -440,7 +440,7 @@ async function main() {
   assert.deepStrictEqual([cg.results.map((r) => r.kind), cg.errors.length, /Pontuação do Cloud Guard não veio/.test(cg.errors[0].message)], [['score_recs', 'score_alerts'], 1, true]); ok('OCI: sem pontuação do Cloud Guard → recomendações entram e a tela avisa o motivo');
   cgMock(87); cgCalls.length = 0;
   const cg2 = await require('../server/cloud').pull('oci', ocfg, ['score']);
-  assert.deepStrictEqual([cg2.errors.length, cg2.results[0].rows[0]['Pontuação'], cg2.results[0].rows[0]['Classificação']], [0, '87', 'Boa · risk score 30']); ok('OCI: pontuação do Cloud Guard (POST /securityScores, API 20200131) com o risk score');
+  assert.deepStrictEqual([cg2.errors.length, cg2.results[0].rows[0]['Pontuação'], cg2.results[0].rows[0]['Classificação'], cg2.results[0].rows[0]['Risk score']], [0, '87', 'Boa', '30']); ok('OCI: pontuação do Cloud Guard (POST /securityScores, API 20200131) com classificação e risk score em colunas separadas');
   assert.ok(cgCalls.includes('POST /20200131/securityScores') && !cgCalls.some((c) => /securityScoreAggregations/.test(c))); ok('OCI: usa o endereço certo da pontuação (não o antigo securityScoreAggregations)');
   assert.ok(!cgCalls.some((c) => /summarizeTrend/.test(c)) && !cg2.results.some((r) => r.kind === 'score_trend')); ok('Cloud Guard: só a pontuação atual (sem histórico/comparativo mensal)');
   // Cloud Guard fora da região da conexão: acha a região de relatório pela configuração (home region)
