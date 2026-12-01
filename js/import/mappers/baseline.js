@@ -11,7 +11,17 @@
     'BootVolume': 'Boot Volumes', 'NetworkSecurityGroup': 'NSGs', 'SecurityList': 'Security Lists', 'AutonomousDatabase': 'Autonomous DB', 'PublicIp': 'IPs Públicos', 'Drg': 'DRGs', 'VolumeBackup': 'Backups de volume' };
   // vCenter e Oracle VM (sincronização): mesmas categorias do Baseline Geral
   const ONPREM = { 'Virtual Machine': 'Servidores', 'Host ESXi': 'Hosts ESXi', 'Cluster': 'Clusters', 'Datacenter': 'Datacenters', 'Oracle VM Server': 'Servidores OVS', 'Server Pool': 'Server Pools' };
-  const KNOWN = Object.assign({}, OCI, AZURE, OTHERS, ONPREM);
+  // Azure "Todos os recursos" exportado do portal em português (e tipos que faltavam em inglês)
+  const AZURE_MORE = { 'Máquina virtual': 'Servidores', 'Conjunto de escalas da máquina virtual': 'Scale Sets (VMSS)', 'Virtual machine scale set': 'Scale Sets (VMSS)', 'microsoft.compute/virtualmachinescalesets': 'Scale Sets (VMSS)',
+    'Serviço do Kubernetes': 'Kubernetes (AKS)', 'Kubernetes service': 'Kubernetes (AKS)', 'microsoft.containerservice/managedclusters': 'Kubernetes (AKS)',
+    'Disco': 'Discos Gerenciados', 'Conta de armazenamento': 'Storage Accounts', 'Banco de dados SQL': 'SQL Databases', 'SQL Server': 'SQL Servers',
+    'Balanceador de carga': 'Load Balancers', 'Rede virtual': 'VNets', 'Grupo de segurança de rede': 'NSGs', 'Endereço do IP público': 'IPs Públicos', 'Interface de rede': 'Network Interfaces',
+    'Tabela de roteamento': 'Route Tables', 'Route table': 'Route Tables', 'Gateway de rede virtual': 'VPN Gateways', 'Virtual network gateway': 'VPN Gateways', 'Firewall': 'Firewalls',
+    'Aplicativo de Funções': 'Function Apps', 'Function App': 'Function Apps', 'Serviço de Aplicativo': 'App Services', 'Plano do Serviço de Aplicativo': 'App Service Plans',
+    'Zona DNS': 'DNS Zones', 'Cofre dos Serviços de Recuperação': 'Recovery Vaults', 'Instantâneo': 'Snapshots', 'Cofre de chaves': 'Key Vaults',
+    'Container registry': 'Container Registry', 'Registro de contêiner': 'Container Registry', 'Serviço de Gerenciamento de API': 'API Management', 'API Management service': 'API Management',
+    'Workspace do Log Analytics': 'Log Analytics', 'Log Analytics workspace': 'Log Analytics' };
+  const KNOWN = Object.assign({}, OCI, AZURE, AZURE_MORE, OTHERS, ONPREM);
 
   function typeColumn(fields) {
     const pri = ['resource_type', 'Resource Type', 'TYPE', 'Type', 'ResourceType', 'Tipo', 'Kind', 'Service'];
