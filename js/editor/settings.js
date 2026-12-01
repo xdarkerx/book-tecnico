@@ -234,6 +234,9 @@
       radio(im, 'backupMode', 'td-bk', [['policies', 'Só as políticas / agendamentos'], ['jobs', 'Só os backups feitos no mês'], ['both', 'Backups feitos e políticas']]),
       h('div', { class: 'lbl', style: { margin: '12px 0 6px' } }, '⚙️ Auto scaling e clusters (EKS, OKE, AKS, GKE)'),
       radio(im, 'managed', 'td-mg', [['split', 'Separar (resumo por grupo / cluster)'], ['list', 'Listar junto com as VMs']]),
+      h('div', { class: 'lbl', style: { margin: '12px 0 6px' } }, '🗜️ ZIP do baseline da OCI (export em CSV) — o que vem marcado'),
+      h('div', { class: 'cprow' }, ((BT.importer && BT.importer.ociExport && BT.importer.ociExport.OPTIONS) || []).map(([v, l]) => inList(im.ociExportParts || (im.ociExportParts = []), v, l))),
+      h('div', { class: 'cprow', style: { marginTop: '6px' } }, [chk(im, 'ociExportOthers', 'Outros CSVs do export (identidade, limites, rotas, security lists…)')]),
       h('div', { class: 'cprow', style: { marginTop: '10px' } }, [h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { S.defaults.blockDefaults = JSON.parse(JSON.stringify(D.FACTORY.blocks)); S.defaults.importDefaults = JSON.parse(JSON.stringify(D.FACTORY.import)); drawTeamDefaults(); } }, '↺ Voltar ao padrão de fábrica')])
     );
   }

@@ -76,6 +76,37 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   assert.deepStrictEqual(J(X.toResults(csv, { backupMode: 'policies' }).find((r) => r.kind === 'backup').rows.length), 2); ok('ZIP do baseline da OCI: backup segue a escolha de "só políticas" (padrão da sincronização)');
 }
 
+// ── ZIP do baseline da OCI: o que vem marcado segue as opções do usuário ──
+(async () => {
+  const J = (x) => JSON.parse(JSON.stringify(x));
+  const X = BT.importer.ociExport;
+  const T0 = { tenant_name: 'ten', tenant_id: 'ocid1.tenancy.x', region_name: 'r1' };
+  const item = (part, rows) => ({ kind: 'data', include: true, entry: { name: `TEN_${part}.csv` }, parsed: { sheets: [{ fields: Object.keys(rows[0]), rows }] } });
+  const mk = () => [item('compute', [Object.assign({ server_name: 'vm1', status: 'RUNNING' }, T0)]), item('block_volumes_backups', [Object.assign({ source_name: 'v', time_created: '2026-11-05 03:00' }, T0)]),
+    item('security_cloud_guards', [Object.assign({ name: 'alvo' }, T0)]), item('limits', [Object.assign({ name: 'x' }, T0)])];
+  const old = { auth: BT.auth, cloud: BT.importer.cloud, providers: BT.data.providers };
+  const got = [];
+  // as duas conversões começam já (as opções e o cloudItems são lidos antes do primeiro await); o resto dos testes segue em paralelo
+  BT.importer.cloud = { cloudItems: async (p, results) => { got.push(results); return results.map((r) => ({ path: `OCI · ${r.name} (API)`, include: true })); } };
+  BT.data.providers = Object.assign({}, BT.data.providers, { oci: { label: 'OCI' } });
+  const T = { meta: { mes: '11', ano: '2026' } };
+  let p1, p2;
+  try {
+    // padrão de fábrica: compute, backups e Cloud Guard convertidos; limits fica desmarcado
+    BT.auth = { importDefaults: () => ({ backupMode: 'policies' }) };
+    p1 = X.convert(mk(), T);
+    // usuário desmarcou Cloud Guard e backups, e marcou "outros CSVs"
+    BT.auth = { importDefaults: () => ({ backupMode: 'policies', ociExportParts: ['compute'], ociExportOthers: true }) };
+    p2 = X.convert(mk(), T);
+  } finally { BT.auth = old.auth; BT.importer.cloud = old.cloud; BT.data.providers = old.providers; }
+  const [o1, o2] = await Promise.all([p1, p2]);
+  assert.deepStrictEqual(J([got[0].map((r) => r.kind).sort(), got[0].find((r) => r.kind === 'backup').rows.length, o1.filter((i) => i.entry).map((i) => [i.entry.name, i.include])]),
+    [['backup', 'security', 'servers', 'tenant'], 1, [['TEN_limits.csv', false]]]);
+  assert.deepStrictEqual(J([got[1].map((r) => r.kind).sort(), o2.filter((i) => i.entry).map((i) => [i.entry.name, i.include]).sort()]),
+    [['servers', 'tenant'], [['TEN_block_volumes_backups.csv', false], ['TEN_limits.csv', true], ['TEN_security_cloud_guards.csv', false]]]);
+  ok('ZIP do baseline da OCI: o que vem marcado segue ⚙️ Usuário › Importação padrão (padrão: VCN, recursos, compute, volumes, buckets, backups e Cloud Guard)');
+})().catch((e) => { console.error(e); process.exitCode = 1; });
+
 // ── Capacidade (Zabbix): hosts escolhidos e hosts sem média no período ──
 {
   load('providers.js', 'data'); load('badges.js', 'data'); load('table.js'); load('monitor.js');
