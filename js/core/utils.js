@@ -67,10 +67,19 @@
       const c = document.createElement('canvas');
       c.width = maxW; c.height = Math.round(img.height * (maxW / img.width));
       c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      resolve(/png/i.test(dataUrl) ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', quality));
+      const type = /^data:(image\/(?:png|webp))/i.exec(dataUrl); // png e webp guardam a transparência
+      resolve(type ? c.toDataURL(type[1].toLowerCase(), quality) : c.toDataURL('image/jpeg', quality));
     };
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
+  });
+
+  /** Blocos copiados com ids novos: gráficos, painéis e indicadores continuam ligados à planilha copiada. map: { idAntigo: idNovo } */
+  U.remapBlockRefs = (blocks, map) => blocks.forEach((b) => {
+    const d = b.data || {};
+    if (d.table && map[d.table.blockId]) d.table.blockId = map[d.table.blockId];
+    if (d.fromTable && map[d.fromTable.block]) d.fromTable.block = map[d.fromTable.block];
+    if (b.type === 'kpi') (d.items || []).forEach((i) => { if (i.sum && map[i.sum.block]) i.sum.block = map[i.sum.block]; });
   });
 
   /** Interpreta texto colado do Excel/Sheets (TSV) ou CSV simples. */

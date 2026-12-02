@@ -48,7 +48,7 @@
         ]),
         h('div', { class: 'subt' }, '🏷️ Logo do cliente (opcional)'),
         h('div', { style: { display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' } }, [
-          m.logoCliente ? h('img', { src: m.logoCliente, style: { height: '44px', background: '#fff', borderRadius: '6px', padding: '4px 8px' } }) : h('span', { class: 'muted' }, 'Nenhum logo enviado.'),
+          m.logoCliente ? h('span', { class: 'logo-prev', title: 'Como aparece na capa' }, h('img', { src: m.logoCliente })) : h('span', { class: 'muted' }, 'Nenhum logo enviado.'),
           h('button', { class: 'btn btn-ghost btn-sm', onclick: () => logoIn.click() }, m.logoCliente ? 'Trocar logo' : 'Enviar logo'),
           m.logoCliente ? h('button', { class: 'btn btn-danger btn-sm', onclick: () => { m.logoCliente = ''; BT.store.touch(); render(view); } }, 'Remover') : null,
           logoIn

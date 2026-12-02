@@ -23,7 +23,7 @@
 .bcov-edge{position:absolute;top:0;left:0;width:3px;height:100%;background:linear-gradient(180deg,#5E3FE1 0%,rgba(94,63,225,0) 100%);pointer-events:none}
 .blr{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:40px;position:relative}
 .blr img{height:30px;width:auto}
-.blr .client-logo{height:42px;max-width:180px;object-fit:contain;background:#fff;border-radius:6px;padding:4px 8px}
+.blr .client-logo{width:auto;height:auto;max-width:200px;max-height:64px;object-fit:contain;border-radius:4px}
 .bclbl{font-size:9px;color:rgba(255,255,255,.4);letter-spacing:5px;text-transform:uppercase;font-family:var(--book-mono);margin-bottom:10px;display:flex;align-items:center;gap:8px;position:relative}
 .bclbl::before{content:'';display:inline-block;width:24px;height:1px;background:rgba(94,63,225,.8)}
 .bcn{font-size:clamp(28px,4.5vw,46px);font-weight:800;color:#fff;line-height:1.05;letter-spacing:-1.5px;margin-top:4px;position:relative}

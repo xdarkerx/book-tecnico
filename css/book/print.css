@@ -36,6 +36,8 @@
   /* nada passa da largura da página (tabela larga, gráfico ou imagem cortavam o lado direito do PDF) */
   #print-root .book,#print-root .bbd,#print-root .bsec{max-width:100%!important;min-width:0!important}
   #print-root .bchart svg,#print-root img{max-width:100%!important;height:auto}
+  /* logo do cliente: a regra acima não pode soltar o tamanho máximo dela */
+  #print-root .client-logo{max-width:200px!important;max-height:64px!important;width:auto;height:auto}
   .btopo{break-inside:avoid;text-align:center}
   .btopo svg{max-width:100%;max-height:235mm;width:auto;height:auto}
 }
