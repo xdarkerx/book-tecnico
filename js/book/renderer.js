@@ -41,12 +41,9 @@
 
   // 'infraCloud' era o texto padrão antigo do campo (não foi digitado por ninguém): vale o time do book
   function coverTime(m) { const t = String(m.time || '').trim(); return t && t !== 'infraCloud' ? t : m.area || t; }
-  /** Capa: um campo só, "Área técnica/Time". Se um dos dois estiver vazio, aparece só o outro. → [rótulo, valor] */
+  /** Capa: Área técnica e Time, cada um no seu campo, nessa ordem; o que estiver vazio não aparece. → [[rótulo, valor]] */
   function coverTeam(M) {
-    const l = [['Área técnica', M.area], ['Time', M.time]].filter((x) => x[1]);
-    if (!l.length) return null;
-    const v = l.map((x) => x[1]);
-    return [l.map((x) => x[0]).join('/'), v.join('/')];
+    return [['Área técnica', M.area], ['Time', M.time]].filter((x) => x[1]);
   }
   function coverArea(m) { return m.areaTecnica === undefined || m.areaTecnica === null ? 'MSP' : String(m.areaTecnica).trim(); }
 
@@ -73,7 +70,7 @@
         <div class="bmi"><div class="bml">Referência</div><div class="bmv">${esc(M.mesRef)}</div></div>
         <div class="bmi"><div class="bml">Ambientes</div><div class="bmv">${esc(M.ambientes)}</div></div>
         <div class="bmi"><div class="bml">Responsável</div><div class="bmv">${esc(M.responsavel)}</div></div>
-        ${coverTeam(M) ? `<div class="bmi"><div class="bml">${coverTeam(M)[0]}</div><div class="bmv">${esc(coverTeam(M)[1])}</div></div>` : ''}
+        ${coverTeam(M).map(([l, v]) => `<div class="bmi"><div class="bml">${l}</div><div class="bmv">${esc(v)}</div></div>`).join('')}
       </div>
     </div><div class="bgbar"></div><div class="bbd">`);
 
