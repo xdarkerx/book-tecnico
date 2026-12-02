@@ -119,6 +119,11 @@ body.start-open{overflow:hidden}
 .fd textarea.inp{min-height:90px;font-family:var(--mono);font-size:10.5px}
 .sync-kinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .cx-sep{width:1px;background:var(--bd2);margin:4px 4px}
+.cx-mode{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.cx-ms{margin:14px 0;padding:12px 14px;border:1px solid var(--bd2);border-radius:var(--r);background:var(--sf2);font-size:12px;color:var(--tx2);display:flex;flex-direction:column;gap:8px}
+.cx-ms-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.cx-ms-on{color:var(--tx)}.cx-ms-on b{color:var(--ok)}
+.cx-code{font-family:var(--mono);font-size:15px;letter-spacing:2px;color:var(--tx-strong);user-select:all}
+.cx-link{color:var(--p-tx);text-decoration:underline}
 .cx-accounts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
 .cx-accounts .lbl{margin-right:4px}
 .cx-accounts .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bd2);margin-right:2px}

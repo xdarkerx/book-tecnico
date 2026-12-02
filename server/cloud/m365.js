@@ -3,6 +3,7 @@
  * App Registration com permissões de APLICATIVO do Microsoft Graph e consentimento de administrador:
  *   Directory.Read.All, Organization.Read.All, Reports.Read.All, Sites.Read.All, SecurityEvents.Read.All,
  *   ServiceHealth.Read.All, AuditLog.Read.All e UserAuthenticationMethod.Read.All.
+ * Ou authMode: 'user' → login com a conta da pessoa (ms-user.js), com as mesmas permissões delegadas.
  * Nada é alterado no tenant (nem a opção de ocultar nomes nos relatórios: se estiver ligada, só avisa).
  * As planilhas têm as mesmas colunas que js/import/m365.js usa para a planilha do assessment.
  */
@@ -12,6 +13,7 @@ const GRAPH = 'https://graph.microsoft.com/v1.0';
 const tokens = new Map();
 
 async function token(cfg) {
+  if (cfg.authMode === 'user') return U.userToken(cfg);
   ['tenantId', 'clientId', 'clientSecret'].forEach((k) => { if (!cfg[k]) throw new Error(`Configuração do Microsoft 365 incompleta: falta "${k}".`); });
   const key = cfg.tenantId + cfg.clientId;
   const t = tokens.get(key);
@@ -34,7 +36,7 @@ async function get(cfg, path, maxPages = 100) {
 /** Erro de permissão: diz qual permissão falta. */
 async function need(perm, fn) {
   try { return await fn(); }
-  catch (e) { if (e.status === 403 || e.status === 401) { const x = new Error(`sem acesso: confira a permissão de aplicativo ${perm} do Microsoft Graph e o consentimento de administrador.`); x.status = e.status; throw x; } throw e; }
+  catch (e) { if (e.status === 403 || e.status === 401) { const x = new Error(`sem acesso: confira a permissão ${perm} do Microsoft Graph e o consentimento de administrador. No login com a sua conta, ela também precisa de uma função que leia isto (ex.: Leitor Global).`); x.status = e.status; throw x; } throw e; }
 }
 
 /** CSV dos relatórios de uso (aspas e vírgulas dentro das aspas). */
@@ -90,7 +92,8 @@ async function storage(cfg) {
   // o relatório costuma vir sem a URL: completa pelo ID do site (Sites.Read.All); sem permissão, segue sem nome
   let byId = {};
   if (sites.some((r) => !r['Site URL'])) {
-    try { (await get(cfg, '/sites/getAllSites?$select=id,displayName,webUrl&$top=999')).forEach((s) => { const id = String(s.id).split(',')[1]; if (id) byId[id.toLowerCase()] = s; }); } catch (e) { byId = {}; }
+    // getAllSites só aceita aplicativo; com a conta da pessoa, a busca traz os sites que ela vê
+    try { (await get(cfg, cfg.authMode === 'user' ? '/sites?search=*&$select=id,displayName,webUrl&$top=200' : '/sites/getAllSites?$select=id,displayName,webUrl&$top=999')).forEach((s) => { const id = String(s.id).split(',')[1]; if (id) byId[id.toLowerCase()] = s; }); } catch (e) { byId = {}; }
   }
   const rows = sites.filter((r) => !/^true$/i.test(r['Is Deleted'])).map((r) => {
     const s = byId[String(r['Site Id'] || '').toLowerCase()] || {};

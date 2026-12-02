@@ -21,6 +21,7 @@ const LOCAL = localApp.LOCAL;
 const storage = require('./storage');
 const { httpError, clientIp } = require('./storage/common');
 const cloud = require('./cloud');
+const msUser = require('./cloud/ms-user'); // Azure e Microsoft 365 com a conta da pessoa
 const snmpConn = require('./cloud/snmp'); // comunidades por storage (mascarar/restaurar nas conexões)
 const pages = require('./html-include');
 const auth = require('./auth');
@@ -151,6 +152,14 @@ function mergeConnections(old, incoming) {
     }
   }
   return out;
+}
+
+/** Login com a conta Microsoft: de quem é a sessão. Sem login no app, vale só para quem está na própria máquina. */
+const sameMachine = (req) => /^(127\.|::1$|::ffff:127\.)/.test(String(req.socket.remoteAddress || '')) && !req.headers['x-forwarded-for'];
+const msWho = (req, me) => (auth.enabled() ? (me ? 'u:' + me.user.id : '') : sameMachine(req) ? 'local' : '');
+async function msConn(q, provider) {
+  if (!isProv(provider) || !msUser.supports(provType(provider))) throw httpError(400, 'Este provedor não tem login com a conta Microsoft.');
+  return (await storage.api.getConnections(q.cliente)).providers?.[provider];
 }
 
 // ── login e permissões ────────────────────────────────────
@@ -320,12 +329,33 @@ async function api(req, res, url) {
     case 'POST /api/cloud/test': {
       const { provider } = await readBody(req);
       const cfg = (await storage.api.getConnections(q.cliente)).providers?.[provider];
-      return send(res, 200, await cloud.test(provType(provider), cfg));
+      return send(res, 200, await cloud.test(provType(provider), msUser.attach(msWho(req, me), q.cliente, provider, provType(provider), cfg)));
+    }
+    // ── Azure e Microsoft 365 com a conta da pessoa (a sessão fica no servidor, nunca no navegador nem no banco) ──
+    case 'GET /api/cloud/ms/session': {
+      const who = msWho(req, me); const cfg = await msConn(q, q.provider);
+      return send(res, 200, { session: who ? await msUser.info(who, q.cliente, q.provider, provType(q.provider), cfg) : null, allowed: !!who, browser: sameMachine(req), keeps: !auth.enabled() && msUser.canKeep() });
+    }
+    case 'POST /api/cloud/ms/login': {
+      const { provider, mode } = await readBody(req);
+      const who = msWho(req, me);
+      if (!who) throw httpError(403, 'Para entrar com a sua conta Microsoft, abra o Book Técnico na própria máquina ou ligue o login do app.');
+      if (mode === 'browser' && !sameMachine(req)) throw httpError(400, 'Neste endereço, use "Entrar com código".');
+      const cfg = await msConn(q, provider);
+      const r = await msUser.start({ who, cliente: q.cliente, conn: provider, type: provType(provider), cfg, mode: mode === 'browser' ? 'browser' : 'code', keep: !auth.enabled() });
+      logs.audit('connections.ms-login', `Login com conta Microsoft iniciado (${provType(provider)}) para o cliente ${q.cliente}`);
+      return send(res, 200, r);
+    }
+    case 'GET /api/cloud/ms/login': return send(res, 200, msUser.status(q.id, msWho(req, me)));
+    case 'DELETE /api/cloud/ms/login': msUser.cancel(q.id, msWho(req, me)); return send(res, 200, { ok: true });
+    case 'DELETE /api/cloud/ms/session': {
+      const who = msWho(req, me); if (who) await msUser.logout(who, q.cliente, q.provider, await msConn(q, q.provider));
+      return send(res, 200, { ok: true });
     }
     case 'POST /api/cloud/pull': {
       const { provider, kinds, from, to, severities, onlyWithAlerts, newOnly, backupMode } = await readBody(req);
       const cfg = (await storage.api.getConnections(q.cliente)).providers?.[provider];
-      return send(res, 200, await cloud.pull(provType(provider), cfg, kinds, { from, to, severities, onlyWithAlerts: !!onlyWithAlerts, newOnly: !!newOnly, backupMode: ['jobs', 'policies', 'both'].includes(backupMode) ? backupMode : 'both' }));
+      return send(res, 200, await cloud.pull(provType(provider), msUser.attach(msWho(req, me), q.cliente, provider, provType(provider), cfg), kinds, { from, to, severities, onlyWithAlerts: !!onlyWithAlerts, newOnly: !!newOnly, backupMode: ['jobs', 'policies', 'both'].includes(backupMode) ? backupMode : 'both' }));
     }
   }
   throw httpError(404, 'Rota não encontrada: ' + route);

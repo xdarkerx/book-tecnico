@@ -105,6 +105,11 @@
     saveAutomation: (c, b) => http('PUT', '/api/automation?cliente=' + encodeURIComponent(slug(c)), b),
     runAutomation: (c, month) => http('POST', '/api/automation/run?cliente=' + encodeURIComponent(slug(c)), month || {}),
     saveSyncProfile: (c, p) => http('PUT', '/api/automation/profile?cliente=' + encodeURIComponent(slug(c)), p),
+    msSession: (c, p) => http('GET', `/api/cloud/ms/session?cliente=${encodeURIComponent(slug(c))}&provider=${encodeURIComponent(p)}`),
+    msLogin: (c, provider, mode) => http('POST', '/api/cloud/ms/login?cliente=' + encodeURIComponent(slug(c)), { provider, mode }),
+    msStatus: (id) => http('GET', '/api/cloud/ms/login?id=' + encodeURIComponent(id)),
+    msCancel: (id) => http('DELETE', '/api/cloud/ms/login?id=' + encodeURIComponent(id)),
+    msLogout: (c, p) => http('DELETE', `/api/cloud/ms/session?cliente=${encodeURIComponent(slug(c))}&provider=${encodeURIComponent(p)}`),
     cloudPull: (c, provider, kinds, extra = {}) => http('POST', '/api/cloud/pull?cliente=' + encodeURIComponent(slug(c)), Object.assign({ provider, kinds }, extra))
   };
 

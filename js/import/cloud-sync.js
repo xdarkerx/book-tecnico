@@ -51,6 +51,9 @@
 
   const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'm365', 'snmp', 'zabbix', 'glpi', 'wazuh', 'defender'];
 
+  const ADV = ['userClientId', 'userApproved']; // ficam depois do botão Entrar
+  const USER_TENANT = ['tenantId', 'Tenant do cliente (ID ou domínio)', 'vazio = o da sua conta'];
+  const USER_CLIENT = ['userClientId', 'Client ID próprio (opcional)', 'só se a empresa bloquear o padrão'];
   const FORMS = {
     oci: {
       help: 'Use o arquivo <code>~/.oci/config</code> do servidor (recomendado) <b>ou</b> preencha os dados da API key. Permissão mínima: <code>inspect all-resources</code> + <code>read instances, volumes, virtual-network-family, buckets</code>.',
@@ -63,7 +66,9 @@
     },
     azure: {
       help: 'Crie um <b>App Registration</b> (service principal) com a role <code>Reader</code> nas assinaturas. O JSON do <code>az ad sp create-for-rbac</code> pode ser importado direto.',
-      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['subscriptionIds', 'Subscription IDs (vazio = todas visíveis)', '']]
+      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['subscriptionIds', 'Subscription IDs (vazio = todas visíveis)', '']],
+      userHelp: 'Entre com a <b>sua conta Microsoft</b>. O book recebe só o que ela pode ver: a role <code>Reader</code> nas assinaturas basta.',
+      userFields: [USER_TENANT, ['subscriptionIds', 'Subscription IDs (vazio = todas visíveis)', ''], USER_CLIENT]
     },
     gcp: {
       help: 'Use uma <b>conta de serviço</b> com <code>roles/viewer</code>: importe o JSON da chave ou informe o caminho do arquivo no servidor.',
@@ -81,7 +86,9 @@
     },
     m365: {
       help: 'Preenche o menu <b>Microsoft 365</b> do book (tenant, licenças, SharePoint e OneDrive, Exchange, segurança e saúde dos serviços) e as <b>Melhorias</b>. Crie um <b>App Registration</b> no tenant do cliente com estas permissões de <b>aplicativo</b> do Microsoft Graph e o consentimento de administrador: <code>Directory.Read.All</code>, <code>Organization.Read.All</code>, <code>Reports.Read.All</code>, <code>Sites.Read.All</code>, <code>SecurityEvents.Read.All</code>, <code>ServiceHealth.Read.All</code>, <code>AuditLog.Read.All</code> e <code>UserAuthenticationMethod.Read.All</code>. Todas são só de leitura. <b>Sem o app?</b> Rode o script de assessment e envie a planilha .xlsx em <b>Importar arquivo</b> (as regras do Exchange só vêm por ela; a saúde dos serviços, só por esta conexão).',
-      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret']]
+      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret']],
+      userHelp: 'Entre com a <b>sua conta Microsoft</b>. Para trazer tudo, ela precisa da função <b>Leitor Global</b> no tenant do cliente. Na primeira vez, o tenant pode pedir a aprovação de um administrador para as permissões de leitura.',
+      userFields: [USER_TENANT, USER_CLIENT, ['userApproved', 'Usar só as permissões já aprovadas (se aparecer "Precisa de aprovação do administrador")', '', 'check']]
     },
     snmp: {
       help: 'Preenche o <b>Storage</b> do menu <b>On-Premises</b> com o painel <b>Saúde operacional e pontos de atenção</b> (localidades, saúde do parque, capacidade crítica e pontos críticos) e a planilha dos storages físicos. Fabricantes: <b>Dell</b> (PowerVault ME, EqualLogic, Compellent), <b>Seagate</b> (Exos/AssuredSAN), <b>Synology</b>, <b>QNAP</b> e <b>TrueNAS</b> — detectados sozinhos; o que o modelo não expõe por SNMP fica em branco. Habilite o <b>SNMP v2c</b> (somente leitura) em cada storage e libere a porta <b>UDP 161</b> a partir deste servidor.',
@@ -207,21 +214,80 @@
         h('div', { class: 'fd' }, [h('label', {}, 'Nome da conta (aparece no book)'), h('input', { class: 'inp', value: cfg.name || '', placeholder: 'ex.: PRD, HML', oninput: (e) => { cfg.name = e.target.value.trim(); const b = form.querySelector('.cx-accounts .btn-primary .acc-name'); if (b) b.textContent = accName(data.providers, curKey); const t = form.querySelector('.acc-on'); if (t) t.textContent = onLabel(); } })]),
         h('button', { class: 'btn btn-ghost btn-xs btn-del', title: 'Remover esta conta', onclick: removeAccount }, '🗑 Remover conta')
       ]));
+      const F = FORMS[cur]; const asUser = !!F.userFields && cfg.authMode === 'user';
       const on = h('input', { type: 'checkbox', checked: isOn(cfg), onchange: (e) => { cfg.enabled = e.target.checked; drawTabs(); } });
       const touch = () => { if (cfg.enabled === false || !on.checked) { cfg.enabled = true; on.checked = true; drawTabs(); } };
+      const fieldsBox = (list) => h('div', { class: 'fg fg2' }, list.map(([k, label, ph, type]) => {
+        if (type === 'check') return h('label', { class: 'switch span-all' }, [h('input', { type: 'checkbox', checked: !!cfg[k], onchange: (e) => { cfg[k] = e.target.checked; touch(); } }), label]);
+        return h('div', { class: 'fd' + (type === 'area' ? ' span-all' : '') }, [
+          h('label', {}, label),
+          type === 'area' ? h('textarea', { class: 'inp', placeholder: ph, oninput: (e) => { cfg[k] = e.target.value; touch(); } }, cfg[k] || '')
+            : h('input', { class: 'inp', type: type === 'secret' ? 'password' : 'text', value: cfg[k] || '', placeholder: ph, autocomplete: 'off', oninput: (e) => { cfg[k] = e.target.value; touch(); } })
+        ]);
+      }));
       form.append(
-        h('div', { class: 'cx-help', html: FORMS[cur].help }),
+        F.userFields ? h('div', { class: 'cx-mode', role: 'group', 'aria-label': 'Como conectar' }, [['', '🔑 App Registration'], ['user', '👤 Minha conta Microsoft']].map(([v, l]) =>
+          h('button', { class: 'btn btn-xs ' + ((cfg.authMode === 'user') === (v === 'user') ? 'btn-primary' : 'btn-sec'), 'aria-pressed': String((cfg.authMode === 'user') === (v === 'user')), onclick: () => { if (v) cfg.authMode = v; else delete cfg.authMode; drawForm(); } }, l))) : '',
+        h('div', { class: 'cx-help', html: asUser ? F.userHelp : F.help }),
         h('label', { class: 'switch', style: { marginBottom: '12px' } }, [on, h('span', { class: 'acc-on' }, onLabel())]),
-        h('div', { class: 'fg fg2' }, FORMS[cur].fields.map(([k, label, ph, type]) => {
-          if (type === 'check') return h('label', { class: 'switch span-all' }, [h('input', { type: 'checkbox', checked: !!cfg[k], onchange: (e) => { cfg[k] = e.target.checked; touch(); } }), label]);
-          return h('div', { class: 'fd' + (type === 'area' ? ' span-all' : '') }, [
-            h('label', {}, label),
-            type === 'area' ? h('textarea', { class: 'inp', placeholder: ph, oninput: (e) => { cfg[k] = e.target.value; touch(); } }, cfg[k] || '')
-              : h('input', { class: 'inp', type: type === 'secret' ? 'password' : 'text', value: cfg[k] || '', placeholder: ph, autocomplete: 'off', oninput: (e) => { cfg[k] = e.target.value; touch(); } })
-          ]);
-        }))
+        fieldsBox((asUser ? F.userFields : F.fields).filter(([k]) => !ADV.includes(k))),
+        asUser ? msBox(cfg, curKey, touch) : '',
+        asUser ? fieldsBox(F.userFields.filter(([k]) => ADV.includes(k))) : ''
       );
     };
+    /** "Minha conta Microsoft": entrar, quem está conectado e sair. A senha só é digitada na página da Microsoft. */
+    let msRun = null; // login em andamento
+    const stopMs = (cancel) => { if (!msRun) return; clearTimeout(msRun.timer); if (cancel) BT.api.msCancel(msRun.id).catch(() => {}); msRun = null; };
+    function msBox(cfg, key, touch) {
+      stopMs(true);
+      const box = h('div', { class: 'cx-ms', 'aria-live': 'polite' });
+      const alive = () => box.isConnected;
+      const show = (...kids) => { box.innerHTML = ''; box.append(...kids.filter(Boolean)); };
+      const fail = (msg) => { draw().then(() => alive() && box.append(h('div', { class: 'cx-result err' }, '✕ ' + msg))); };
+      const login = async (mode) => {
+        stopMs(true); touch();
+        cfg.msSession = cfg.msSession || Math.random().toString(36).slice(2, 12);
+        // a aba abre já no clique (depois da resposta o navegador bloquearia)
+        const tab = mode === 'browser' ? window.open('', '_blank') : null;
+        show(h('div', {}, 'Abrindo o login da Microsoft…'));
+        try {
+          await save();
+          const r = await BT.api.msLogin(clienteSlug, key, mode);
+          if (!alive()) { if (tab) tab.close(); BT.api.msCancel(r.id).catch(() => {}); return; }
+          if (tab) { try { tab.opener = null; } catch (e) { /* já separada */ } tab.location.href = r.url; }
+          const run = msRun = { id: r.id, timer: 0 };
+          show(
+            r.code ? h('div', {}, ['1. Copie o código: ', h('b', { class: 'cx-code' }, r.code), ' ', h('button', { class: 'btn btn-sec btn-xs', onclick: () => navigator.clipboard.writeText(r.code).then(() => BT.ui.toast('Código copiado ✓', { type: 'ok' }), () => {}) }, '📋 Copiar')]) : h('div', {}, 'Conclua o login na aba da Microsoft que abriu.'),
+            h('div', {}, [r.code ? '2. ' : 'Não abriu? ', h('a', { class: 'cx-link', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, r.code ? 'Abra a página da Microsoft e cole o código' : 'Abrir a página de login')]),
+            h('div', { class: 'cx-ms-row' }, [h('span', { class: 'muted' }, '⏳ Esperando o login…'), h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { stopMs(true); draw(); } }, 'Cancelar')]));
+          const tick = async () => {
+            if (msRun !== run) return;
+            if (!alive()) return stopMs(true);
+            let s; try { s = await BT.api.msStatus(r.id); } catch (e) { s = { status: 'pending' }; }
+            if (msRun !== run) return;
+            if (s.status === 'pending') { run.timer = setTimeout(tick, 2000); return; }
+            msRun = null;
+            if (s.status === 'ok') { draw(); BT.ui.toast(`Conectado como ${s.user} ✓`, { type: 'ok' }); } else fail(s.error);
+          };
+          run.timer = setTimeout(tick, 2000);
+        } catch (e) { if (tab) tab.close(); fail(e.message); }
+      };
+      const draw = async () => {
+        let s; try { s = await BT.api.msSession(clienteSlug, key); } catch (e) { s = { session: null, allowed: true, browser: false }; }
+        if (!s.allowed) return show(h('div', {}, 'Para entrar com a sua conta, abra o Book Técnico na própria máquina ou ligue o login do app.'));
+        const btns = [s.browser ? h('button', { class: 'btn btn-primary btn-sm', onclick: () => login('browser') }, s.session ? 'Trocar de conta' : 'Entrar com a Microsoft') : null,
+          h('button', { class: 'btn btn-sm ' + (s.browser ? 'btn-ghost' : 'btn-primary'), title: 'Para quando a aba de login não abre ou o navegador está em outra máquina', onclick: () => login('code') }, 'Entrar com código'),
+          s.session ? h('button', { class: 'btn btn-danger btn-sm', onclick: async () => { try { await BT.api.msLogout(clienteSlug, key); } catch (e) { BT.ui.toast(e.message, { type: 'err' }); } draw(); } }, 'Sair') : null].filter(Boolean);
+        show(
+          s.session ? h('div', { class: 'cx-ms-on' }, ['✓ Conectado como ', h('b', {}, s.session.user), h('span', { class: 'muted' }, ' · tenant ' + s.session.tenant)]) : h('div', {}, 'Você ainda não entrou nesta conexão.'),
+          h('div', { class: 'cx-ms-row' }, btns),
+          h('div', { class: 'cx-help', style: { margin: '8px 0 0' } }, s.keeps
+            ? '🔒 A senha só é digitada na página da Microsoft. A sessão fica neste computador, protegida pelo Windows, e não vai para o banco de books.'
+            : '🔒 A senha só é digitada na página da Microsoft. A sessão é só sua e vale até o servidor reiniciar. Os books automáticos não usam essa sessão.'));
+      };
+      draw();
+      return box;
+    }
     const fileIn = h('input', { type: 'file', multiple: true, hidden: true, accept: '.json,.csv,.pem,.txt,.ini,.config,*', onchange: async (e) => {
       const got = [];
       for (const f of e.target.files) {
