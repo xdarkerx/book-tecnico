@@ -38,8 +38,8 @@
           field('Nome do cliente (como aparece na capa)', 'cliente', { placeholder: 'ex.: ACME, Empresa X…' }),
           h('div', { class: 'fd' }, [h('label', {}, 'Período · time (identificação do book)'), h('div', { class: 'inp', style: { opacity: '.8' }, title: 'Para outro período ou time, crie um novo book (⧉ próximo mês)' }, `${months[Number(m.mes) - 1] || '—'}/${m.ano || '—'} · ${m.area || '—'}`)]),
           field('Responsável', 'responsavel', { placeholder: 'ex.: Luiz Silva — Tech Lead' }),
-          field('Time (como aparece na capa)', 'time', { value: BT.book.coverTime(m), list: 'dl-cover-time', placeholder: m.area || 'ex.: InfraCloud' }),
           field('Área técnica (como aparece na capa)', 'areaTecnica', { value: BT.book.coverArea(m), list: 'dl-cover-area', placeholder: 'ex.: MSP, Governança, Segurança' }),
+          field('Time (como aparece na capa)', 'time', { value: BT.book.coverTime(m), list: 'dl-cover-time', placeholder: m.area || 'ex.: InfraCloud' }),
           h('datalist', { id: 'dl-cover-time' }, BT.session.AREAS.map((a) => h('option', { value: a }))),
           h('datalist', { id: 'dl-cover-area' }, ['MSP', 'Governança', 'Segurança'].map((a) => h('option', { value: a }))),
 
