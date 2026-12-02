@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 
 const DATA = process.env.BOOK_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'book-edge-'));
+process.env.BOOK_MS_SESSIONS = 'off';
 delete process.env.BOOK_STORAGE; delete process.env.MONGO_URL; delete process.env.BOOK_TRUST_PROXY;
 const { server } = require('../server/index');
 const storage = require('../server/storage');

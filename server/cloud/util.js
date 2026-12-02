@@ -54,6 +54,11 @@ async function request(url, opts = {}, tries = 3) {
     return res;
   }
 }
+/** Login com a conta da pessoa (server/cloud/ms-user.js): o token vem da sessão dela, não da conexão. */
+async function userToken(cfg) {
+  if (typeof cfg.userToken !== 'function') throw Object.assign(new Error('Esta conexão usa o login de uma pessoa: entre em 🔑 Conexões (botão "Entrar").'), { status: 401 });
+  return cfg.userToken();
+}
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Executa fn em paralelo limitado (evita estourar rate limit das clouds). */
@@ -112,4 +117,4 @@ function sheet(kind, name, rows) {
  *  m = [tipo, nome] ou null. O book separa essas VMs da lista (a configuração delas muda o tempo todo). */
 const managedCols = (m) => (m ? { 'Gerenciado por': m[0], 'Grupo gerenciado': m[1] || '' } : {});
 
-module.exports = { errText, request, sleep, pool, readIni, expand, readFile, list, last, parseXml, child, all, text, find, sheet, managedCols };
+module.exports = { userToken, errText, request, sleep, pool, readIni, expand, readFile, list, last, parseXml, child, all, text, find, sheet, managedCols };

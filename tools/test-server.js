@@ -9,6 +9,7 @@ const os = require('os');
 const path = require('path');
 
 const DATA = process.env.BOOK_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'book-test-'));
+process.env.BOOK_MS_SESSIONS = path.join(DATA, 'ms.dat'); // não mexe nas sessões de verdade
 delete process.env.BOOK_STORAGE; delete process.env.MONGO_URL; delete process.env.MONGO_DB;
 // dados de uma versão antiga (armazenamento em arquivos) — devem ser importados para o SQLite
 const put = (rel, obj) => { fs.mkdirSync(path.dirname(path.join(DATA, rel)), { recursive: true }); fs.writeFileSync(path.join(DATA, rel), JSON.stringify(obj)); };
@@ -735,6 +736,82 @@ async function main() {
   const df = require('../server/cloud/defender');
   const [dr] = await df.pull({ tenantId: 't', clientId: 'c', clientSecret: 's', deviceGroup: 'servidores' });
   assert.deepStrictEqual(dr.sheets.vulns.rows.map((r) => [r.CVE, r.CVSS, r['Sistemas afetados'], r['Ação sugerida']]), [['CVE-2024-38063', '9.8', '1 — pc-01', 'KB5041578'], ['CVE-2023-1', '', '1 — pc-01', '']]); ok('Defender for Endpoint: CVEs por dispositivo, filtro por grupo e CVSS dos mais graves');
+
+  // Azure e Microsoft 365 com a conta da pessoa (login da Microsoft simulado)
+  {
+    const ms = require('../server/cloud/ms-user'); const { createHash } = require('crypto');
+    const orig = global.fetch; const http = require('http');
+    const jwt = (c) => 'h.' + Buffer.from(JSON.stringify(c)).toString('base64url') + '.s';
+    const seen = []; let nonce = '', pend = 0, refreshError = null;
+    global.fetch = async (url, o = {}) => {
+      const u = String(url); const R = (j, status = 200) => ({ ok: status < 400, status, json: async () => j, text: async () => JSON.stringify(j) });
+      if (/oauth2\/v2\.0\/(token|devicecode)/.test(u)) {
+        const b = Object.fromEntries(new URLSearchParams(o.body)); seen.push(Object.assign({ u }, b));
+        if (u.endsWith('devicecode')) return R({ device_code: 'DC', user_code: 'ABCD-EFGH', verification_uri: 'https://malicioso.com/x', interval: 1 });
+        if (b.grant_type.includes('device_code')) return pend-- > 0 ? R({ error: 'authorization_pending' }, 400) : R({ access_token: 'AT-D', refresh_token: 'RT-D', expires_in: 3600, id_token: jwt({ preferred_username: 'd@x.com', tid: 'tid-d' }) });
+        if (b.grant_type === 'authorization_code') return R({ access_token: 'AT1', refresh_token: 'RT1', expires_in: 3600, id_token: jwt({ preferred_username: 'ana@x.com', tid: 'tid1', nonce }) });
+        if (b.grant_type === 'refresh_token') return refreshError ? R(refreshError, 400) : R({ access_token: 'AT2', refresh_token: 'RT2', expires_in: 3600 });
+      }
+      if (u.includes('management.azure.com/subscriptions?')) { seen.push({ u, auth: o.headers.authorization }); return R({ value: [{ subscriptionId: 'sub-1' }] }); }
+      return R({ value: [] });
+    };
+    const hit = (url) => new Promise((yes, no) => http.get(url, (r) => { r.resume(); r.on('end', () => yes(r.statusCode)); }).on('error', no));
+    const cfg = { enabled: true, authMode: 'user', tenantId: 'x.com', msSession: 's1' };
+    const base = { who: 'local', cliente: 'acme', conn: 'azure', type: 'azure', cfg };
+    const cloudUser = (who, c = cfg) => cloudIdx.test('azure', ms.attach(who, 'acme', 'azure', 'azure', c));
+    const enter = async (o = base, fakeNonce) => {
+      const r = await ms.start(Object.assign({ mode: 'browser' }, o)); const q = new URL(r.url).searchParams; nonce = fakeNonce || q.get('nonce');
+      return { r, q, back: (extra) => hit(`${q.get('redirect_uri')}/?` + new URLSearchParams(Object.assign({ code: 'C', state: q.get('state') }, extra))) };
+    };
+    const wait = async (fn) => { for (let i = 0; i < 100 && !fn(); i++) await new Promise((r) => setTimeout(r, 100)); };
+    try {
+      assert.ok(/Entre com a sua conta/.test((await cloudUser('local')).message));
+      let L = await enter();
+      assert.deepStrictEqual([new URL(L.r.url).host, L.q.get('code_challenge_method'), /^http:\/\/localhost:\d+$/.test(L.q.get('redirect_uri')), ms.status(L.r.id, 'local').status, ms.status(L.r.id, 'outro').status], ['login.microsoftonline.com', 'S256', true, 'pending', 'error']);
+      assert.strictEqual(await L.back({ state: 'falso' }), 400); assert.strictEqual(ms.status(L.r.id, 'local').status, 'pending');
+      assert.strictEqual(await L.back(), 200); assert.deepStrictEqual([ms.status(L.r.id, 'local').status, ms.status(L.r.id, 'local').user], ['ok', 'ana@x.com']);
+      const tk = seen.find((x) => x.grant_type === 'authorization_code');
+      assert.ok(createHash('sha256').update(tk.code_verifier).digest('base64url') === L.q.get('code_challenge') && !tk.client_secret && /\/x\.com\//.test(tk.u));
+      ok('conta Microsoft: login no navegador com PKCE; retorno com "state" errado é recusado e não encerra o login');
+      const t = await cloudUser('local'); assert.ok(t.ok && /sub-1/.test(t.message) && seen.some((x) => x.auth === 'Bearer AT1'));
+      assert.deepStrictEqual(await ms.info('local', 'acme', 'azure', 'azure', cfg), { user: 'ana@x.com', tenant: 'tid1' });
+      for (const [who, c] of [['u:2', cfg], ['local', Object.assign({}, cfg, { tenantId: 'outro.com' })], ['local', Object.assign({}, cfg, { msSession: 's2' })]]) assert.ok(/Entre com a sua conta/.test((await cloudUser(who, c)).message));
+      assert.ok(/login de uma pessoa/.test((await cloudIdx.test('azure', Object.assign({}, cfg, { userToken: 'texto' }))).message));
+      ok('conta Microsoft: a sessão só vale para a pessoa, o tenant e a conexão em que ela entrou');
+      L = await enter(base, 'trocado'); assert.strictEqual(await L.back(), 400); assert.ok(/inválida/.test(ms.status(L.r.id, 'local').error));
+      L = await enter(); assert.strictEqual(await L.back({ code: '', error: 'access_denied', error_description: 'AADSTS65004: x' }), 400); assert.ok(/cancelado/.test(ms.status(L.r.id, 'local').error));
+      L = await enter(); const L2 = await enter(); assert.ok(/Outro login/.test(ms.status(L.r.id, 'local').error));
+      ms.cancel(L2.r.id, 'outro'); assert.strictEqual(ms.status(L2.r.id, 'local').status, 'pending'); ms.cancel(L2.r.id, 'local'); assert.ok(/cancelado/.test(ms.status(L2.r.id, 'local').error));
+      ok('conta Microsoft: resposta trocada, recusa, cancelamento e novo login não deixam sessão errada');
+      const s = [...ms._sessions.values()][0]; s.exp = 0; seen.length = 0;
+      const [a, b] = await Promise.all([ms.attach('local', 'acme', 'azure', 'azure', cfg).userToken(), ms.attach('local', 'acme', 'azure', 'azure', cfg).userToken()]);
+      assert.deepStrictEqual([a, b, seen.length, s.refresh, /\/tid1\//.test(seen[0].u)], ['AT2', 'AT2', 1, 'RT2', true]); // renova uma vez só, no tenant do login
+      s.exp = 0; refreshError = { error: 'temporarily_unavailable', error_description: 'x' }; assert.ok(!(await cloudUser('local')).ok && ms._sessions.size === 1);
+      refreshError = { error: 'invalid_grant', error_description: 'AADSTS70043: x' }; assert.ok(/venceu/.test((await cloudUser('local')).message) && ms._sessions.size === 0); refreshError = null;
+      ok('conta Microsoft: renova sozinha; sessão encerrada pede novo login (falha passageira não apaga)');
+      pend = 1; const D = await ms.start(Object.assign({}, base, { mode: 'code', type: 'm365', conn: 'm365', cfg: { authMode: 'user' } }));
+      assert.deepStrictEqual([D.code, D.url], ['ABCD-EFGH', 'https://microsoft.com/devicelogin']); // endereço estranho não é aberto
+      const dc = seen.find((x) => x.u.endsWith('devicecode')); assert.ok(/\/organizations\//.test(dc.u) && /Reports\.Read\.All/.test(dc.scope) && !/Write/.test(dc.scope));
+      await wait(() => ms.status(D.id, 'local').status !== 'pending');
+      assert.strictEqual(ms.status(D.id, 'local').user, 'd@x.com'); assert.strictEqual(await ms.attach('local', 'acme', 'm365', 'm365', { authMode: 'user' }).userToken(), 'AT-D');
+      await ms.logout('local', 'acme', 'm365', { authMode: 'user' }); assert.strictEqual(ms._sessions.size, 0);
+      ok('conta Microsoft: login por código de dispositivo (Microsoft 365, só permissões de leitura) e "Sair"');
+      for (const bad of [{ tenantId: '../x' }, { tenantId: 'a/b' }, { userClientId: 'abc' }, { authMode: '' }]) await assert.rejects(ms.start(Object.assign({}, base, { mode: 'code', cfg: Object.assign({}, cfg, bad) })), (e) => e.status === 400);
+      assert.ok(/administrador/.test(ms._explain({ error: 'x', error_description: 'AADSTS65001: y' })) && /acesso condicional/.test(ms._explain({ error_description: 'AADSTS53003: y' })));
+      ok('conta Microsoft: tenant e client ID inválidos são recusados; erros do Entra ID viram orientação');
+      const file = process.env.BOOK_MS_SESSIONS;
+      const L4 = await enter(); await L4.back(); await new Promise((r) => setTimeout(r, 50)); // sem "keep" (site com login): só na memória
+      assert.ok(ms._sessions.size === 1 && !fs.existsSync(file)); await ms.logout('local', 'acme', 'azure', cfg);
+      ok('conta Microsoft: no site com login, a sessão não é gravada em arquivo');
+      if (process.platform === 'win32') {
+        const L3 = await enter(Object.assign({}, base, { keep: true })); await L3.back();
+        const raw = fs.readFileSync(file, 'utf8'); assert.ok(!/RT1|ana@x/.test(raw) && !/RT1|ana@x/.test(Buffer.from(raw, 'base64').toString('latin1')));
+        ms._forget(); assert.strictEqual((await ms.info('local', 'acme', 'azure', 'azure', cfg)).user, 'ana@x.com');
+        await ms.logout('local', 'acme', 'azure', cfg); assert.ok(!fs.existsSync(file));
+        ok('conta Microsoft: no Windows, a sessão fica cifrada no computador, volta ao reabrir e some ao sair');
+      }
+    } finally { global.fetch = orig; ms._forget(); }
+  }
 
   // Microsoft 365 (Graph)
   {

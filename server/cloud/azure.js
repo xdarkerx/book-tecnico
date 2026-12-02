@@ -1,12 +1,14 @@
 /* ═══ Conector Azure — OAuth client credentials + Azure Resource Manager (REST) ═══
  * Config (por cliente): { tenantId, clientId, clientSecret, subscriptionIds: 'sub1,sub2' }
  * Crie um App Registration (service principal) com a role "Reader" nas assinaturas.
+ * Ou authMode: 'user' → login com a conta da pessoa (ms-user.js), que precisa ver as assinaturas.
  */
 const U = require('./util');
 const ARM = 'https://management.azure.com';
 const tokens = new Map();
 
 async function token(cfg) {
+  if (cfg.authMode === 'user') return U.userToken(cfg);
   ['tenantId', 'clientId', 'clientSecret'].forEach((k) => { if (!cfg[k]) throw new Error(`Configuração Azure incompleta: falta "${k}".`); });
   const key = cfg.tenantId + cfg.clientId;
   const t = tokens.get(key);
@@ -46,7 +48,7 @@ const rg = (id) => (String(id).match(/resourceGroups\/([^/]+)/i) || [])[1] || ''
 
 async function test(cfg) {
   const subs = await subscriptions(cfg);
-  if (!subs.length) throw new Error('Nenhuma assinatura visível para este service principal (atribua a role Reader).');
+  if (!subs.length) throw new Error('Nenhuma assinatura visível (atribua a role Reader ao service principal ou à sua conta; no login com a conta, confira o tenant).');
   return { message: `Conectado — ${subs.length} assinatura(s): ${subs.join(', ')}` };
 }
 

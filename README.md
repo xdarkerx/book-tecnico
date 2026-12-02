@@ -233,7 +233,7 @@ e o book ganha um menu por conta (ex.: "AWS · PRD" e "AWS · HML"), também lis
 |---|---|---|
 | OCI | `~/.oci/config` do servidor ou API key (tenancy, user, fingerprint, chave) | `inspect all-resources`, `read instances/volumes/virtual-network-family/buckets` |
 | AWS | profile de `~/.aws/credentials` ou Access Key | `ReadOnlyAccess` (ou `ec2:Describe*`, `s3:ListAllMyBuckets`) |
-| Azure | service principal (tenant, client id, secret) | role **Reader** nas assinaturas |
+| Azure | service principal (tenant, client id, secret) **ou** a sua conta Microsoft | role **Reader** nas assinaturas |
 | GCP | JSON de conta de serviço | `roles/viewer` |
 
 #### Geral (tenant) e Cloud Security Score
@@ -358,16 +358,29 @@ backup não contam como consumo. Sincronizar de novo **atualiza** os blocos, sem
 
 #### Microsoft 365
 Preenche o menu **Microsoft 365**: Geral, Licenças, Uso SharePoint & OneDrive, Exchange, Segurança (Microsoft Secure
-Score em %, administradores globais, contas sem MFA, SPF/DMARC/DKIM), Saúde dos serviços e as **Melhorias**. Há dois jeitos:
+Score em %, administradores globais, contas sem MFA, SPF/DMARC/DKIM), Saúde dos serviços e as **Melhorias**. Há três jeitos:
 - **Conexão** (🔑 Conexões › Microsoft 365): App Registration no tenant do cliente, com as permissões de **aplicativo**
   do Microsoft Graph (todas só de leitura) `Directory.Read.All`, `Organization.Read.All`, `Reports.Read.All`,
   `Sites.Read.All`, `SecurityEvents.Read.All`, `ServiceHealth.Read.All`, `AuditLog.Read.All` e
   `UserAuthenticationMethod.Read.All`, e o consentimento de administrador. Se faltar uma permissão, o resto vem e a
   revisão avisa qual falta.
+- **Minha conta Microsoft** (mesma tela): login com a sua conta, com as mesmas permissões delegadas. Veja abaixo.
 - **Planilha do script de assessment** (.xlsx): envie em *Importar arquivo* ou dentro do ZIP.
 
 As regras do Exchange só vêm pela planilha, e a saúde dos serviços só pela conexão. Os nomes ocultos nos relatórios
 são uma opção do tenant (*Configurações da organização › Relatórios*). O Microsoft 365 não entra no Baseline Geral.
+
+#### Login com a sua conta Microsoft (Azure e Microsoft 365)
+Em 🔑 Conexões, escolha **👤 Minha conta Microsoft** e clique em **Entrar**. A senha e o MFA são digitados só na página da
+Microsoft. O book recebe o que a sua conta pode ver.
+- **Azure:** role *Reader* nas assinaturas. **Microsoft 365:** *Leitor Global* para trazer tudo. Na primeira vez, o tenant
+  pode pedir a aprovação de um administrador. Sem ela, marque *Usar só as permissões já aprovadas* (parte dos dados pode faltar).
+- **Entrar com código** serve para quando o servidor está em outra máquina (microsoft.com/devicelogin).
+- **Onde fica a sessão:** nunca no banco, no backup, na transferência de books ou no navegador. Sem login no app, fica no
+  computador, cifrada pelo Windows (`%LOCALAPPDATA%\BookTecnico`). Com login no app, fica só na memória do servidor e só
+  quem entrou usa. Os books automáticos do site precisam do App Registration.
+- **Aplicativos usados:** os da Microsoft para linha de comando (Azure CLI e Graph Command Line Tools). Se a empresa bloqueia
+  esses, informe um *Client ID próprio* (aplicativo público, URI de redirecionamento `http://localhost`).
 
 #### Padrões da equipe (o que já vem marcado)
 Em **⚙️ Configurações › Administrador › 📋 Padrões da equipe** (só administradores) ficam os padrões da equipe. Valem para books **criados do zero**; um book
