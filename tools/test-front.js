@@ -534,13 +534,13 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     await sync(bl('aws', ['EC2 Instance', 'EC2 Instance', 'VPC']));
     await sync(bl('azure', ['SQL server']));
     await sync(bl('vmware', ['Virtual Machine', 'Host ESXi']));
-    assert.deepStrictEqual(J(tb.data.rows), [['AWS', 'Servidores', '2'], ['AWS', 'VPCs', '1'], ['Azure', 'SQL Servers', '1'], ['VMware', 'Servidores', '1'], ['VMware', 'Hosts ESXi', '1']]);
+    assert.deepStrictEqual(J(tb.data.rows), [['AWS', 'EC2 Instances', '2'], ['AWS', 'VPCs', '1'], ['Azure', 'SQL Servers', '1'], ['VMware', 'VMs', '1'], ['VMware', 'Hosts ESXi', '1']]);
     const kpi = () => sec.blocks.find((b) => b.type === 'kpi').data.items;
-    assert.deepStrictEqual(J([kpi()[0].value, { label: kpi()[1].label, value: kpi()[1].value }, sec.blocks.filter((b) => b.type === 'table').length]), ['6', { label: 'Servidores', value: '3' }, 1]);
+    assert.deepStrictEqual(J([kpi()[0].value, { label: kpi()[1].label, value: kpi()[1].value }, sec.blocks.filter((b) => b.type === 'table').length]), ['6', { label: 'EC2 Instances/VMs', value: '3' }, 1]);
     ok('baseline: sincronizar uma cloud por vez soma com as outras (clouds e on-premises) na mesma planilha e nos indicadores');
     assert.ok(!tb.data.note); ok('importação: a nota "Fonte: …" não vem por padrão');
     await sync(bl('aws', ['EC2 Instance']), bl('azure', ['SQL server', 'SQL server']));
-    assert.deepStrictEqual(J(tb.data.rows.map((r) => r.join('|'))), ['VMware|Servidores|1', 'VMware|Hosts ESXi|1', 'AWS|Servidores|1', 'Azure|SQL Servers|2']); assert.strictEqual(kpi()[0].value, '5');
+    assert.deepStrictEqual(J(tb.data.rows.map((r) => r.join('|'))), ['VMware|VMs|1', 'VMware|Hosts ESXi|1', 'AWS|EC2 Instances|1', 'Azure|SQL Servers|2']); assert.strictEqual(kpi()[0].value, '5');
     ok('baseline: sincronizar de novo troca só as linhas daquela cloud (sem repetir)');
     const tx = sec.blocks.find((b) => b.type === 'text');
     assert.ok(/soma 5 recursos em 3 ambientes/.test(tx.data.html) && /ambiente Acme em novembro de 2026/.test(T.groups[0].sections[0].blocks[0].data.html), tx.data.html);
@@ -548,7 +548,7 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     sec.blocks = sec.blocks.filter((b) => b.type !== 'text'); await sync(bl('aws', ['VPC'])); assert.ok(!sec.blocks.some((b) => b.type === 'text'));
     ok('textos breves: gerados com os números, não trocam o que foi escrito e não voltam se apagados');
     await BT.importer.zip.applyItems(T, [{ kind: 'data', include: true, provider: 'gcp', mapper: 'servers', items: [{}, {}], selected: new Set([0, 1]), columns: [], path: 'x', how: 'new', dest: 'ob', tokens: [] }], { opts: { kpi: false, charts: false } });
-    assert.ok(tb.data.rows.some((r) => r.join('|') === 'GCP|Servidores|2')); ok('baseline: ZIP sem arquivo de baseline conta as planilhas importadas');
+    assert.ok(tb.data.rows.some((r) => r.join('|') === 'GCP|VM Instances|2')); ok('baseline: ZIP sem arquivo de baseline conta as planilhas importadas');
 
     // indicadores somados de uma planilha
     {
@@ -592,6 +592,21 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     }
 
     assert.deepStrictEqual(J([BT.book.coverTime({ time: 'infraCloud', area: 'Network' }), BT.book.coverTime({ time: 'SRE', area: 'InfraCloud' }), BT.book.coverArea({}), BT.book.coverArea({ areaTecnica: 'Segurança' }), BT.book.coverArea({ areaTecnica: '' })]), ['Network', 'SRE', 'MSP', 'Segurança', '']);
+    assert.deepStrictEqual(J([BT.book.coverTeam({ area: 'MSP', time: 'InfraCloud' }), BT.book.coverTeam({ area: '', time: 'InfraCloud' }), BT.book.coverTeam({ area: 'MSP', time: '' }), BT.book.coverTeam({})]), [['Área técnica/Time', 'MSP/InfraCloud'], ['Time', 'InfraCloud'], ['Área técnica', 'MSP'], null]);
+    {
+      const B0 = BT.importer.mappers.baseline; const cats = (p, l) => B0.map({ fields: ['resource_type'], rows: l.map((x) => ({ resource_type: x })) }, p, { sheets: [] }).map((x) => x.categoria);
+      assert.deepStrictEqual(J([cats('oci', ['Instance', 'Cluster', 'NetworkSecurityGroup', 'PublicIp', 'Vault']), cats('azure', ['microsoft.compute/virtualmachines', 'microsoft.network/networksecuritygroups', 'microsoft.network/publicipaddresses']), cats('aws', ['EC2 Instance', 'Security Group']), cats('gcp', ['Compute Instance']), cats('vmware', ['Cluster'])]),
+        [['Instances', 'OKE Clusters', 'Network Security Groups', 'Public IPs', 'Vaults'], ['Virtual Machines', 'NSGs', 'Public IP Addresses'], ['EC2 Instances', 'Security Groups'], ['VM Instances'], ['Clusters']]);
+      ok('baseline: cada cloud mantém o nome do recurso nela');
+      const tb2 = { id: 'tb2', type: 'table', data: { columns: [{ name: 'Ambiente' }, { name: 'Categoria' }, { name: 'Quantidade' }], rows: [['AWS', 'Security Groups', '4'], ['Azure', 'NSGs', '3'], ['OCI', 'Instances', '2'], ['Azure', 'Virtual Machines', '1']] } };
+      const s2 = { blocks: [{ id: 'k2', type: 'kpi', data: { items: [] } }, tb2] }; const go = () => BT.importer.refreshBaseline(s2, tb2, { charts: false });
+      go(); assert.deepStrictEqual(J(s2.blocks[0].data.items.map((i) => [i.label, i.value])), [['Recursos', '10'], ['Security Groups/NSGs', '7'], ['Instances/Virtual Machines', '3']]);
+      ok('indicadores do baseline: nomes de cada cloud juntos, como "Security Groups/NSGs"');
+      const sm = (picks, auto) => ({ block: 'tb2', valueCol: 2, valueName: 'Quantidade', labelCol: 1, labelName: 'Categoria', picks, auto });
+      s2.blocks[0].data = { items: [{ label: 'Servidores', value: '9', sum: sm([{ g: '*', l: 'Servidores' }], 'Servidores') }, { label: 'Meu texto', value: '9', sum: sm([{ g: 'OCI', l: 'Servidores' }], 'Servidores') }, { label: 'Fixo', value: '5' }] };
+      go(); assert.deepStrictEqual(J(s2.blocks[0].data.items.map((i) => [i.label, i.value])), [['Instances/Virtual Machines', '3'], ['Meu texto', '2'], ['Fixo', '5']]);
+      ok('indicadores montados à mão com os nomes antigos continuam somando certo');
+    }
     ok('capa: Time = o escolhido no book e Área técnica = MSP, os dois editáveis (apagado some da capa)');
 
     const sh = (name, rows) => ({ name, rows, fields: Object.keys(rows[0] || {}) });

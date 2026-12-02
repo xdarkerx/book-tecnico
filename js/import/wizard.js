@@ -384,6 +384,25 @@
     if (note) { d.notes = d.notes || {}; d.notes[o.source || ''] = note.replace(/^Fonte: /, ''); d.note = 'Fonte: ' + Object.values(d.notes).join(' · '); } else clearNote(d);
     return d;
   };
+  /** Indicadores montados pelo técnico com os nomes antigos das categorias: passam a somar os nomes de cada cloud. */
+  function renamePicks(kpi, table, rows) {
+    (kpi.data.items || []).forEach((it) => {
+      const s = it.sum; if (!s || s.block !== table.id || s.all) return;
+      const picks = [];
+      const add = (p) => { if (!picks.some((x) => x.g === p.g && x.l === p.l)) picks.push(p); };
+      (s.picks || []).forEach((p) => {
+        const names = M().baseline.renamed(p.l) || [];
+        const here = (l) => rows.some(([g, c]) => c === l && (p.g === '*' || p.g === g));
+        if (here(p.l) || !names.some(here)) add(p);
+        names.filter(here).forEach((l) => add({ g: p.g, l }));
+      });
+      if (JSON.stringify(picks) === JSON.stringify(s.picks)) return;
+      const own = it.label && it.label !== s.auto; // texto escrito à mão fica
+      s.picks = picks; s.auto = [...new Set(picks.map((p) => p.l))].join('/');
+      if (!own) it.label = s.auto;
+      const v = BT.blocks.get('kpi').sumValue(s, { groups: [{ sections: [{ blocks: [table] }] }] }); if (v != null) it.value = v;
+    });
+  }
   /** Indicadores (total de todos os ambientes) e gráficos do baseline, a partir da planilha já somada. */
   BT.importer.refreshBaseline = function (sec, table, opts = {}) {
     const d = table.data; const ci = colAt(d, /^categoria$/i), qi = colAt(d, /^quantidade$/i), ai = colAt(d, /^ambiente$/i);
@@ -393,8 +412,13 @@
       d.rows.forEach((r) => { const c = String(r[ci] || '').trim(); if (c) byCat.set(c, (byCat.get(c) || 0) + (parseInt(r[qi]) || 0)); });
       const name = (i) => String(d.columns[i].name || d.columns[i]);
       const link = (sum) => Object.assign({ block: table.id, valueCol: qi, valueName: name(qi), labelCol: ci, labelName: name(ci), all: false, picks: [] }, sum);
-      const items = M().baseline.summary([...byCat].sort((x, y) => y[1] - x[1]).map(([categoria, n]) => ({ categoria, qtd: String(n) })))
-        .map((i, n) => ({ label: i.label, value: i.value, sum: link(n ? { picks: [{ g: '*', l: i.label }], auto: i.label } : { all: true, auto: i.label }) }));
+      // cada cloud tem o nome dela: o mesmo tipo de recurso soma num indicador só, com os nomes juntos ("Security Groups/NSGs")
+      const fam = new Map();
+      byCat.forEach((n, cat) => { const f = M().baseline.familyOf(cat); const e = fam.get(f[0]) || { n: 0, cats: [] }; e.n += n; e.cats.push(cat); fam.set(f[0], e); });
+      fam.forEach((e) => { const order = M().baseline.familyOf(e.cats[0]); e.cats.sort((x, y) => order.indexOf(x) - order.indexOf(y)); });
+      const byLabel = new Map([...fam.values()].map((e) => [e.cats.join('/'), e]));
+      const items = M().baseline.summary([...byLabel].sort((x, y) => y[1].n - x[1].n).map(([categoria, e]) => ({ categoria, qtd: String(e.n) })))
+        .map((i, n) => ({ label: i.label, value: i.value, sum: link(n ? { picks: byLabel.get(i.label).cats.map((l) => ({ g: '*', l })), auto: i.label } : { all: true, auto: i.label }) }));
       const sig = (list) => JSON.stringify(list.map((i) => [i.label, i.sum ? [i.sum.all, i.sum.picks] : 0]));
       const data = { title: '', items, auto: sig(items) };
       const kpis = sec.blocks.filter((b) => b.type === 'kpi');
@@ -402,7 +426,8 @@
       // indicadores montados pelo técnico ficam (os ligados à planilha só recalculam); os automáticos são refeitos
       const filled = (b) => (b.data.items || []).filter((i) => String(i.value ?? '').trim());
       const isAuto = (b) => !filled(b).length || (b.data.auto ? b.data.auto === sig(b.data.items) : filled(b).every((i) => !i.sum && (i.label === 'Recursos' || byCat.has(i.label))));
-      if (prev) { if (isAuto(prev)) prev.data = data; }
+      if (prev && isAuto(prev)) prev.data = data;
+      else if (prev) renamePicks(prev, table, d.rows.map((r) => [ai >= 0 ? String(r[ai] || '').trim() : '', String(r[ci] || '').trim()]));
       else sec.blocks.splice(sec.blocks.indexOf(table), 0, { id: BT.uid('blk'), type: 'kpi', include: true, data });
     }
     if (opts.charts !== false) {

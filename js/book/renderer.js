@@ -41,6 +41,13 @@
 
   // 'infraCloud' era o texto padrão antigo do campo (não foi digitado por ninguém): vale o time do book
   function coverTime(m) { const t = String(m.time || '').trim(); return t && t !== 'infraCloud' ? t : m.area || t; }
+  /** Capa: um campo só, "Área técnica/Time". Se um dos dois estiver vazio, aparece só o outro. → [rótulo, valor] */
+  function coverTeam(M) {
+    const l = [['Área técnica', M.area], ['Time', M.time]].filter((x) => x[1]);
+    if (!l.length) return null;
+    const v = l.map((x) => x[1]);
+    return [l.map((x) => x[0]).join('/'), v.join('/')];
+  }
   function coverArea(m) { return m.areaTecnica === undefined || m.areaTecnica === null ? 'MSP' : String(m.areaTecnica).trim(); }
 
   function govItems(gov) {
@@ -66,8 +73,7 @@
         <div class="bmi"><div class="bml">Referência</div><div class="bmv">${esc(M.mesRef)}</div></div>
         <div class="bmi"><div class="bml">Ambientes</div><div class="bmv">${esc(M.ambientes)}</div></div>
         <div class="bmi"><div class="bml">Responsável</div><div class="bmv">${esc(M.responsavel)}</div></div>
-        ${M.time ? `<div class="bmi"><div class="bml">Time</div><div class="bmv">${esc(M.time)}</div></div>` : ''}
-        ${M.area ? `<div class="bmi"><div class="bml">Área técnica</div><div class="bmv">${esc(M.area)}</div></div>` : ''}
+        ${coverTeam(M) ? `<div class="bmi"><div class="bml">${coverTeam(M)[0]}</div><div class="bmv">${esc(coverTeam(M)[1])}</div></div>` : ''}
       </div>
     </div><div class="bgbar"></div><div class="bbd">`);
 
@@ -106,6 +112,7 @@
 
   BT.book.collect = collect;
   BT.book.meta = meta;
+  BT.book.coverTeam = coverTeam;
   BT.book.coverTime = coverTime;
   BT.book.coverArea = coverArea;
   BT.book.govItems = govItems;

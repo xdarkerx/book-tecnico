@@ -497,7 +497,7 @@
         const list = it.items.filter((_, i) => it.selected.has(i)); if (!list.length) return;
         const add = (cat, n) => { const m = bySrc.get(key) || { it, cats: {} }; bySrc.set(key, m); m.cats[cat] = (m.cats[cat] || 0) + n; };
         if (snmp) add('Storages físicos', list.length);
-        else if (it.mapper === 'servers') add('Servidores', list.length);
+        else if (it.mapper === 'servers') add(BT.importer.mappers.baseline.serversName(it.provider), list.length);
         else if (it.mapper === 'network') add('Redes', list.length);
         else if (it.mapper === 'storage') list.forEach((x) => add(x.type ? 'Storage · ' + x.type : 'Storage', 1));
       });
