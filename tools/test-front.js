@@ -592,7 +592,7 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     }
 
     assert.deepStrictEqual(J([BT.book.coverTime({ time: 'infraCloud', area: 'Network' }), BT.book.coverTime({ time: 'SRE', area: 'InfraCloud' }), BT.book.coverArea({}), BT.book.coverArea({ areaTecnica: 'Segurança' }), BT.book.coverArea({ areaTecnica: '' })]), ['Network', 'SRE', 'MSP', 'Segurança', '']);
-    assert.deepStrictEqual(J([BT.book.coverTeam({ area: 'MSP', time: 'InfraCloud' }), BT.book.coverTeam({ area: '', time: 'InfraCloud' }), BT.book.coverTeam({ area: 'MSP', time: '' }), BT.book.coverTeam({})]), [['Área técnica/Time', 'MSP/InfraCloud'], ['Time', 'InfraCloud'], ['Área técnica', 'MSP'], null]);
+    assert.deepStrictEqual(J([BT.book.coverTeam({ area: 'MSP', time: 'InfraCloud' }), BT.book.coverTeam({ area: '', time: 'InfraCloud' }), BT.book.coverTeam({ area: 'MSP', time: '' }), BT.book.coverTeam({})]), [[['Área técnica', 'MSP'], ['Time', 'InfraCloud']], [['Time', 'InfraCloud']], [['Área técnica', 'MSP']], []]);
     {
       const B0 = BT.importer.mappers.baseline; const cats = (p, l) => B0.map({ fields: ['resource_type'], rows: l.map((x) => ({ resource_type: x })) }, p, { sheets: [] }).map((x) => x.categoria);
       assert.deepStrictEqual(J([cats('oci', ['Instance', 'Cluster', 'NetworkSecurityGroup', 'PublicIp', 'Vault']), cats('azure', ['microsoft.compute/virtualmachines', 'microsoft.network/networksecuritygroups', 'microsoft.network/publicipaddresses']), cats('aws', ['EC2 Instance', 'Security Group']), cats('gcp', ['Compute Instance']), cats('vmware', ['Cluster'])]),

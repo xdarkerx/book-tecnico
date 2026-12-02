@@ -200,7 +200,7 @@ Também dá para copiar outro book do cliente (só estrutura e textos, ou tudo),
 usar ⧉ na lista para gerar o próximo mês.
 
 **Capa:** o **Time** vem do que foi escolhido ao criar o book e a **Área técnica** vem como **MSP**. Os dois podem ser
-trocados em *Capa & Cliente*. Na capa saem num campo só, **Área técnica/Time** (ex.: MSP/InfraCloud). Se um for apagado,
+trocados em *Capa & Cliente*. Na capa saem em dois campos, **Área técnica** e depois **Time**. Se um for apagado,
 aparece só o outro.
 
 O **logo do cliente** aparece com no máximo 200 × 64 pixels, sem fundo e com os cantos levemente arredondados.

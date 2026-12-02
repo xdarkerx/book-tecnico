@@ -36,7 +36,7 @@
       <p style="margin:6pt 0 0;font-family:Arial;font-size:30pt;font-weight:bold;color:#ffffff;line-height:110%">${esc(M.nome)}</p>
       ${M.subtitulo ? `<p style="margin:8pt 0 0;font-family:Consolas,monospace;font-size:10pt;color:#9da2c0">${esc(M.subtitulo)}</p>` : ''}
       <table width="100%" cellspacing="0" cellpadding="0" style="margin-top:34pt;border-top:1px solid #2a2f4a"><tr><td colspan="5" style="font-size:6pt">&nbsp;</td></tr><tr>
-        ${metaCell('Referência', M.mesRef)}${metaCell('Ambientes', M.ambientes)}${metaCell('Responsável', M.responsavel)}${BT.book.coverTeam(M) ? metaCell(...BT.book.coverTeam(M)) : ''}
+        ${metaCell('Referência', M.mesRef)}${metaCell('Ambientes', M.ambientes)}${metaCell('Responsável', M.responsavel)}${BT.book.coverTeam(M).map((x) => metaCell(...x)).join('')}
       </tr></table>
     </td></tr><tr><td style="background:#5E3FE1;font-size:2pt;line-height:3pt">&nbsp;</td></tr></table>`;
   }
