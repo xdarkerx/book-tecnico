@@ -153,7 +153,8 @@
       const f = S.findSection(id); if (!f) return;
       const copy = BT.core.utils.clone(f.section);
       copy.id = BT.uid('sec'); copy.title += ' (cópia)';
-      copy.blocks.forEach((b) => (b.id = BT.uid('blk')));
+      const ids = {}; copy.blocks.forEach((b) => { const id = BT.uid('blk'); ids[b.id] = id; b.id = id; });
+      BT.core.utils.remapBlockRefs(copy.blocks, ids);
       S.commit(() => f.group.sections.splice(f.index + 1, 0, copy), 'dup-section');
       return copy;
     },

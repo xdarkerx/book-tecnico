@@ -31,7 +31,7 @@
     const metaCell = (l, v) => `<td valign="top" style="padding:0 10pt 0 0"><p style="margin:0;font-family:Consolas,monospace;font-size:6.5pt;color:#8a8fae;letter-spacing:2px;text-transform:uppercase">${l}</p><p style="margin:3pt 0 0;font-family:Arial;font-size:10pt;font-weight:bold;color:#ffffff">${esc(v)}</p></td>`;
     return `<table width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse"><tr><td style="background:#0a0c1a;padding:36pt 34pt 30pt">
       <table width="100%" cellspacing="0" cellpadding="0"><tr><td><img src="${BT.data.LOGO_WHITE}" width="172" height="32"></td>
-      ${BT.safeSrc(M.logoCliente) ? `<td align="right"><img src="${BT.safeSrc(M.logoCliente)}" width="120" data-fit="1"></td>` : ''}</tr></table>
+      ${BT.safeSrc(M.logoCliente) ? `<td align="right"><img src="${BT.safeSrc(M.logoCliente)}" width="150" data-maxh="60" data-fit="1"></td>` : ''}</tr></table>
       <p style="margin:40pt 0 0;font-family:Consolas,monospace;font-size:8pt;color:#8a8fae;letter-spacing:5px;text-transform:uppercase">— Book Técnico</p>
       <p style="margin:6pt 0 0;font-family:Arial;font-size:30pt;font-weight:bold;color:#ffffff;line-height:110%">${esc(M.nome)}</p>
       ${M.subtitulo ? `<p style="margin:8pt 0 0;font-family:Consolas,monospace;font-size:10pt;color:#9da2c0">${esc(M.subtitulo)}</p>` : ''}
@@ -112,7 +112,8 @@
       if (!r) { img.remove(); continue; }
       // dimensões: respeita width pedido e calcula altura proporcional
       const reqW = Number(img.getAttribute('width')) || Math.min(r.w, 600);
-      const w = Math.min(reqW, r.w * 2);
+      const maxH = Number(img.getAttribute('data-maxh')) || 0;
+      const w = Math.min(reqW, r.w * 2, maxH ? maxH * r.w / r.h : Infinity);
       img.setAttribute('width', String(Math.round(w)));
       img.setAttribute('height', String(Math.round(w * r.h / r.w)));
       img.setAttribute('src', r.src);

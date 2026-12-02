@@ -97,14 +97,16 @@
     /** Copia um estado. mode 'structure' limpa planilhas, imagens e KPIs (mantém textos). */
     copyState(src, mode) {
       const st = BT.core.utils.clone(src);
+      const ids = {};
       st.groups.forEach((g) => { g.id = BT.uid('grp'); g.sections.forEach((s) => { s.id = BT.uid('sec'); s.blocks.forEach((b) => {
-        b.id = BT.uid('blk');
+        const id = BT.uid('blk'); ids[b.id] = id; b.id = id;
         if (b.type === 'compare') { b.data.prev = null; b.data.against = null; } // o comparativo é relativo ao mês do book
         if (mode !== 'structure') return;
         if (b.type === 'table') { b.data.rows = [b.data.columns.map(() => '')]; b.data.note = ''; }
         if (b.type === 'image') b.data.images = [];
         if (b.type === 'kpi') b.data.items.forEach((i) => (i.value = ''));
       }); }); });
+      BT.core.utils.remapBlockRefs(st.groups.flatMap((g) => g.sections.flatMap((s) => s.blocks)), ids);
       st.ui = { route: 'cover' };
       return st;
     }

@@ -392,9 +392,18 @@
     if (opts.kpi !== false) {
       const byCat = new Map();
       d.rows.forEach((r) => { const c = String(r[ci] || '').trim(); if (c) byCat.set(c, (byCat.get(c) || 0) + (parseInt(r[qi]) || 0)); });
-      const data = { title: '', items: M().baseline.summary([...byCat].sort((x, y) => y[1] - x[1]).map(([categoria, n]) => ({ categoria, qtd: String(n) }))) };
-      const prev = sec.blocks[sec.blocks.indexOf(table) - 1];
-      if (prev && prev.type === 'kpi') prev.data = data;
+      const name = (i) => String(d.columns[i].name || d.columns[i]);
+      const link = (sum) => Object.assign({ block: table.id, valueCol: qi, valueName: name(qi), labelCol: ci, labelName: name(ci), all: false, picks: [] }, sum);
+      const items = M().baseline.summary([...byCat].sort((x, y) => y[1] - x[1]).map(([categoria, n]) => ({ categoria, qtd: String(n) })))
+        .map((i, n) => ({ label: i.label, value: i.value, sum: link(n ? { picks: [{ g: '*', l: i.label }], auto: i.label } : { all: true, auto: i.label }) }));
+      const sig = (list) => JSON.stringify(list.map((i) => [i.label, i.sum ? [i.sum.all, i.sum.picks] : 0]));
+      const data = { title: '', items, auto: sig(items) };
+      const kpis = sec.blocks.filter((b) => b.type === 'kpi');
+      const prev = kpis.find((b) => (b.data.items || []).some((i) => i.sum && i.sum.block === table.id)) || kpis.find((b) => b === sec.blocks[sec.blocks.indexOf(table) - 1]) || kpis[0];
+      // indicadores montados pelo técnico ficam (os ligados à planilha só recalculam); os automáticos são refeitos
+      const filled = (b) => (b.data.items || []).filter((i) => String(i.value ?? '').trim());
+      const isAuto = (b) => !filled(b).length || (b.data.auto ? b.data.auto === sig(b.data.items) : filled(b).every((i) => !i.sum && (i.label === 'Recursos' || byCat.has(i.label))));
+      if (prev) { if (isAuto(prev)) prev.data = data; }
       else sec.blocks.splice(sec.blocks.indexOf(table), 0, { id: BT.uid('blk'), type: 'kpi', include: true, data });
     }
     if (opts.charts !== false) {

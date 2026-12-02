@@ -522,7 +522,7 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     const J = (x) => JSON.parse(JSON.stringify(x));
     const prevP = BT.data.providers;
     BT.book = BT.book || {};
-    for (const x of ['data/providers.js', 'import/detect.js', 'import/wizard.js', 'import/zip-import.js', 'import/m365.js', 'import/auto-text.js', 'book/renderer.js']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', x), 'utf8'), { window: { BT }, console });
+    for (const x of ['blocks/kpi.js', 'data/providers.js', 'import/detect.js', 'import/wizard.js', 'import/zip-import.js', 'import/m365.js', 'import/auto-text.js', 'book/renderer.js']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', x), 'utf8'), { window: { BT }, console });
     BT.core.utils.today = () => '01/12/2026'; BT.core.utils.monthLabel = (m, a) => `Novembro de ${a}`; BT.core.utils.clone = J;
     BT.importer.mappers.raw = BT.importer.mappers.raw || { key: 'raw', dynamicColumns: (sh) => sh.fields.map((x) => ({ key: x, name: x, on: true })), map: (sh) => sh.rows.map((r) => Object.assign({}, r)) };
     BT.importer.mappers.servers = BT.importer.mappers.servers || { key: 'servers', summary: () => [] };
@@ -536,7 +536,7 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     await sync(bl('vmware', ['Virtual Machine', 'Host ESXi']));
     assert.deepStrictEqual(J(tb.data.rows), [['AWS', 'Servidores', '2'], ['AWS', 'VPCs', '1'], ['Azure', 'SQL Servers', '1'], ['VMware', 'Servidores', '1'], ['VMware', 'Hosts ESXi', '1']]);
     const kpi = () => sec.blocks.find((b) => b.type === 'kpi').data.items;
-    assert.deepStrictEqual(J([kpi()[0].value, kpi()[1], sec.blocks.filter((b) => b.type === 'table').length]), ['6', { label: 'Servidores', value: '3' }, 1]);
+    assert.deepStrictEqual(J([kpi()[0].value, { label: kpi()[1].label, value: kpi()[1].value }, sec.blocks.filter((b) => b.type === 'table').length]), ['6', { label: 'Servidores', value: '3' }, 1]);
     ok('baseline: sincronizar uma cloud por vez soma com as outras (clouds e on-premises) na mesma planilha e nos indicadores');
     assert.ok(!tb.data.note); ok('importação: a nota "Fonte: …" não vem por padrão');
     await sync(bl('aws', ['EC2 Instance']), bl('azure', ['SQL server', 'SQL server']));
@@ -549,6 +549,47 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     ok('textos breves: gerados com os números, não trocam o que foi escrito e não voltam se apagados');
     await BT.importer.zip.applyItems(T, [{ kind: 'data', include: true, provider: 'gcp', mapper: 'servers', items: [{}, {}], selected: new Set([0, 1]), columns: [], path: 'x', how: 'new', dest: 'ob', tokens: [] }], { opts: { kpi: false, charts: false } });
     assert.ok(tb.data.rows.some((r) => r.join('|') === 'GCP|Servidores|2')); ok('baseline: ZIP sem arquivo de baseline conta as planilhas importadas');
+
+    // indicadores somados de uma planilha
+    {
+      const K = BT.blocks.get('kpi'); const blkK = sec.blocks.find((b) => b.type === 'kpi');
+      const TT = { groups: [{ title: 'G', sections: [{ id: 's', title: 'S', blocks: [{ id: 't1', type: 'table', data: { columns: [{ name: 'Ambiente' }, { name: 'Categoria' }, { name: 'Quantidade' }], rows: [['AWS', 'Subnets', '79'], ['AWS', 'Servidores', '10'], ['Azure', 'VNets', '3'], ['Azure', 'Servidores', '1.234'], ['', '', '']] } }, { id: 'k', type: 'kpi', data: { items: [] } }] }] }] };
+      const base = { block: 't1', valueCol: 2, valueName: 'Quantidade', labelCol: 1, labelName: 'Categoria', all: false, picks: [] };
+      const t1 = { block: TT.groups[0].sections[0].blocks[0], rows: TT.groups[0].sections[0].blocks[0].data.rows.slice(0, 4) };
+      const list = K.entries(t1, base); const key = (g, l) => list.find((e) => e.g === g && e.l === l).key;
+      const two = Object.assign({}, base, { picks: K.toPicks(list, new Set([key('AWS', 'Subnets'), key('Azure', 'VNets')])) });
+      const one = Object.assign({}, base, { picks: K.toPicks(list, new Set([key('AWS', 'Servidores')])) });
+      const every = Object.assign({}, base, { picks: K.toPicks(list, new Set([key('AWS', 'Servidores'), key('Azure', 'Servidores')])) });
+      assert.deepStrictEqual(J([K.autoLabel(two), K.sumValue(two, TT), K.sumValue(one, TT), K.autoLabel(every), K.sumValue(every, TT), K.sumValue(Object.assign({}, base, { all: true }), TT), K.sumValue(Object.assign({}, two, { block: 'x' }), TT)]), ['Subnets/VNets', '82', '10', 'Servidores', '1244', '1326', null]);
+      assert.strictEqual(K.sumValue(Object.assign({}, every, { valueCol: -1, valueName: '' }), TT), '2'); // contar linhas
+      ok('indicadores: somam as linhas escolhidas da planilha, com o texto "A/B" quando são duas ou mais');
+      TT.groups[0].sections[0].blocks[0].data.rows.push(['GCP', 'Servidores', '5'], ['GCP', 'Subnets', '1,5']);
+      TT.groups[0].sections[0].blocks[0].data.columns.reverse(); TT.groups[0].sections[0].blocks[0].data.rows.forEach((x) => x.reverse());
+      const kb = TT.groups[0].sections[0].blocks[1]; kb.data.items = [{ label: 'x', value: '', sum: every }, { label: 'y', value: '', sum: one }, { label: 'z', value: '7' }, { label: 'w', value: '', sum: two }];
+      K.refresh(TT); assert.deepStrictEqual(J(kb.data.items.map((i) => i.value)), ['1249', '10', '7', '83,5']);
+      assert.ok(/>1249</.test(K.render(kb, { state: TT, target: 'preview' }).replace(/\s/g, '')));
+      ok('indicadores: ambiente novo entra sozinho, coluna que muda de lugar continua certa e valor digitado fica');
+      blkK.data.items.push({ label: 'Meu número', value: '42' }); await sync(bl('aws', ['VPC', 'VPC']));
+      const now = sec.blocks.find((b) => b.type === 'kpi').data.items;
+      assert.ok(now.some((i) => i.label === 'Meu número' && i.value === '42') && sec.blocks.filter((b) => b.type === 'kpi').length === 1 && now[0].value === String(tb.data.rows.reduce((x, y) => x + Number(y[2]), 0)));
+      ok('baseline: sincronizar não apaga os indicadores montados pelo técnico (os ligados à planilha recalculam)');
+      vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'core', 'utils.js'), 'utf8').match(/  U\.remapBlockRefs = [\s\S]*?\n  \}\);/)[0], { U: BT.core.utils });
+      const refs = [{ type: 'kpi', data: { items: [{ sum: { block: 'a' } }, {}] } }, { type: 'chart', data: { table: { blockId: 'a' } } }, { type: 'vm-panel', data: { fromTable: { block: 'b' } } }];
+      BT.core.utils.remapBlockRefs(refs, { a: 'A' });
+      assert.deepStrictEqual(J([refs[0].data.items[0].sum.block, refs[1].data.table.blockId, refs[2].data.fromTable.block]), ['A', 'A', 'b']);
+      ok('copiar book ou seção: indicadores, gráficos e painéis continuam ligados à planilha copiada');
+    }
+    // textos breves na sincronização: só em seção e menu sem nada escrito
+    {
+      const mk = (txt) => ({ meta: {}, groups: [{ id: 'a', title: 'AWS', provider: 'aws', sections: [{ id: 'a1', title: 'Servidores', blocks: [{ type: 'table', data: { columns: [{ name: 'Hostname' }], rows: [['x']] } }] }, { id: 'a2', title: 'Geral', blocks: txt ? [{ type: 'text', data: { html: txt } }] : [] }] }] });
+      const A = BT.importer.autoText; const it = [{ dest: 'a1', provider: 'aws' }];
+      const free = mk(''), busy = mk('<p>Escrito pelo técnico</p>'); const has = (x) => x.groups[0].sections[0].blocks.some((b) => b.type === 'text');
+      assert.deepStrictEqual(J([A.status(free, it), A.status(busy, it), A.status(free, [{ dest: 'x', newTitle: 'Nada a ver' }])]), [{ total: 1, free: 1 }, { total: 1, free: 0 }, { total: 0, free: 0 }]);
+      A.apply(free, null, { emptyMenuOnly: true }); A.apply(busy, null, { emptyMenuOnly: true });
+      assert.deepStrictEqual([has(free), has(busy), A.status(free, it).free], [true, false, 1]); // texto automático sem mudança não conta como escrito
+      A.apply(busy); assert.ok(has(busy)); // o botão da capa olha só a seção
+      ok('textos breves: ao sincronizar só entram se não houver nada escrito na seção e no menu');
+    }
 
     assert.deepStrictEqual(J([BT.book.coverTime({ time: 'infraCloud', area: 'Network' }), BT.book.coverTime({ time: 'SRE', area: 'InfraCloud' }), BT.book.coverArea({}), BT.book.coverArea({ areaTecnica: 'Segurança' }), BT.book.coverArea({ areaTecnica: '' })]), ['Network', 'SRE', 'MSP', 'Segurança', '']);
     ok('capa: Time = o escolhido no book e Área técnica = MSP, os dois editáveis (apagado some da capa)');

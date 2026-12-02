@@ -1,6 +1,6 @@
 /* ═══ Textos breves das seções (gerados a partir do que já está no book) ═══
- * Depois de sincronizar, importar um ZIP ou pelo botão da capa, cada seção com dados ganha um parágrafo curto
- * com os números dela. O técnico pode completar: texto escrito ou alterado à mão NUNCA é trocado;
+ * Ao sincronizar ou importar um ZIP, cada seção com dados ganha um parágrafo curto com os números dela, mas só se
+ * não houver nada escrito na seção nem no menu. O botão da capa olha só a seção. O técnico pode completar: texto escrito ou alterado à mão NUNCA é trocado;
  * texto automático que ninguém mexeu é atualizado; texto automático apagado não volta.
  * Guardado no próprio bloco de texto: data.auto = último texto gerado (para saber se alguém mexeu).
  */
@@ -167,7 +167,20 @@
   // textos fixos do modelo que podem ser trocados (ninguém escreveu)
   const DEFAULTS = ['Apresentar a visão técnica e operacional do ambiente do cliente, consolidando inventário, topologia, segurança, incidentes e recomendações técnicas.'];
 
-  function applyOne(T, g, s) {
+  let tplTexts = null;
+  /** textos que já vêm nos modelos de book (não contam como escritos) */
+  function templateTexts() {
+    if (tplTexts) return tplTexts;
+    const out = new Set(DEFAULTS);
+    const walk = (st) => (st && st.groups || []).forEach((g) => g.sections.forEach((s) => (s.blocks || []).forEach((b) => { if ((b.type === 'text' || b.type === 'callout') && plain(b.data && b.data.html)) out.add(plain(b.data.html)); })));
+    (((BT.data || {}).templates || {}).BUILTIN || []).forEach((t) => { try { walk(t.build()); } catch (e) { /* modelo sem textos */ } });
+    return (tplTexts = out);
+  }
+  /** Há texto escrito por alguém na seção? (texto automático sem mudança e texto do modelo não contam) */
+  const written = (s) => s.blocks.some((b) => (b.type === 'text' || b.type === 'callout') && plain(b.data.html) && !templateTexts().has(plain(b.data.html)) && !(b.data.auto && plain(b.data.html) === plain(b.data.auto)));
+  const menuWritten = (g) => g.sections.some(written);
+
+  function applyOne(T, g, s, opts) {
     const kind = kindOf(s, g); if (!kind) return false;
     const gg = /microsoft 365|m365/.test(norm(g.title)) && !g.provider ? Object.assign({}, g, { provider: 'm365' }) : g;
     let html = ''; try { html = GEN[kind](s, gg, T); } catch (e) { console.warn('texto automático', kind, e); }
@@ -179,6 +192,7 @@
       auto.data.html = auto.data.auto = html; return true;
     }
     if (s.autoText) return false; // já teve e foi apagado
+    if (opts.emptyMenuOnly && menuWritten(g)) return false; // já há texto escrito neste menu
     const def = all.find((b) => DEFAULTS.includes(plain(b.data.html)));
     if (def) { def.data.html = def.data.auto = html; s.autoText = true; return true; }
     if (all.some((b) => plain(b.data.html))) return false; // já tem texto do técnico
@@ -188,14 +202,30 @@
     s.autoText = true;
     return true;
   }
-  /** touched: ids das seções alteradas (vazio = todas). Objetivo e Geral sempre são conferidos. Devolve quantos textos mudaram. */
-  function apply(T, touched) {
+  /** Revisão da sincronização: das seções que vão receber dados e podem ter texto breve, quantas ainda não têm nada escrito. */
+  function status(T, items) {
+    const seen = new Set(); let total = 0, free = 0;
+    items.forEach((it) => {
+      const g0 = T.groups.find((g) => g.sections.some((s) => s.id === it.dest));
+      const s0 = g0 ? g0.sections.find((s) => s.id === it.dest) : null;
+      const g = g0 || T.groups.find((x) => it.provider && x.provider === it.provider) || { title: '', provider: it.global ? '' : it.provider, sections: [] };
+      const s = s0 || { title: it.newTitle || it.destTitle || '', blocks: [] };
+      const key = s0 ? s0.id : g.title + '/' + s.title;
+      if (seen.has(key) || !kindOf(s, g)) return;
+      seen.add(key); total++;
+      if (!menuWritten(g)) free++;
+    });
+    return { total, free };
+  }
+  /** touched: ids das seções alteradas (vazio = todas). Objetivo e Geral sempre são conferidos. Devolve quantos textos mudaram.
+   *  opts.emptyMenuOnly: texto novo só em menu sem nada escrito (sincronização e ZIP). */
+  function apply(T, touched, opts = {}) {
     let c = 0;
     // "Geral" e "Objetivo" por último: leem as planilhas das outras seções
-    T.groups.forEach((g) => g.sections.forEach((s) => { if (touched && !touched.has(s.id) && !['objetivo', 'geral'].includes(kindOf(s, g))) return; if (applyOne(T, g, s)) c++; }));
+    T.groups.forEach((g) => g.sections.forEach((s) => { if (touched && !touched.has(s.id) && !['objetivo', 'geral'].includes(kindOf(s, g))) return; if (applyOne(T, g, s, opts)) c++; }));
     return c;
   }
 
   BT.importer = BT.importer || {};
-  BT.importer.autoText = { apply, kindOf, GEN };
+  BT.importer.autoText = { apply, status, kindOf, GEN };
 })(window.BT);

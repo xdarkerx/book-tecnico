@@ -174,9 +174,17 @@ usar ⧉ na lista para gerar o próximo mês.
 **Capa:** o **Time** vem do que foi escolhido ao criar o book e a **Área técnica** vem como **MSP**. Os dois podem ser
 trocados em *Capa & Cliente*. Área técnica apagada não aparece na capa.
 
+O **logo do cliente** aparece com no máximo 200 × 64 pixels, sem fundo e com os cantos levemente arredondados.
+
 **Textos breves:** a sincronização e o ZIP escrevem um texto curto, com os números da seção, para o técnico detalhar.
+Só entram onde não há nada escrito na seção e no menu. Se já houver texto, a opção aparece desativada na revisão.
 Texto escrito pela equipe nunca é trocado, e texto apagado não volta sozinho. Também dá para gerar em
-*Capa & Cliente › 📝 Gerar textos breves*, ou desligar na revisão do ZIP.
+*Capa & Cliente › 📝 Gerar textos breves* (olha só a seção), ou desligar na revisão do ZIP.
+
+**Indicadores somados de uma planilha:** em cada indicador, **∑ Somar planilha** escolhe a planilha, a coluna para somar
+(ou contar linhas), a coluna do texto e as linhas. Com duas ou mais linhas, o texto fica "Subnets/VNets" e pode ser
+editado. O número acompanha a planilha, também depois de sincronizar. Os indicadores do Baseline já vêm ligados assim,
+e os que o técnico montou não são trocados. *Digitar o valor à mão* desfaz a ligação.
 
 **Baseline Geral:** é a soma de todas as clouds e do on-premises. Sincronizar (ou subir um ZIP) troca só as linhas
 daquele ambiente; as dos outros ficam. Sem arquivo de baseline no ZIP, as planilhas importadas são contadas.

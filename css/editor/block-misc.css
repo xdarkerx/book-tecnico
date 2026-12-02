@@ -25,6 +25,22 @@
 .kpi-card .x{position:absolute;top:3px;right:3px;opacity:0;color:var(--mt);width:20px;height:20px;border-radius:4px}
 .kpi-card:hover .x{opacity:1}
 .kpi-card .x:hover{color:var(--pink)}
+.kpi-card .ks{display:block;width:100%;margin-top:6px;font-size:10px;color:var(--mt);border-radius:5px;padding:2px 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kpi-card .ks:hover{color:var(--p);background:rgba(94,63,225,.1)}
+.kpi-card.linked .ks{color:var(--p)}
+.kpi-card .ks.warn{color:var(--pink)}
+.kpi-sum{display:flex;flex-direction:column;gap:10px}
+.kpi-sum-bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.kpi-sum-bar .inp{flex:1;min-width:160px}
+.kpi-sum-list{max-height:34vh;overflow:auto;border:1px solid var(--bd);border-radius:var(--r-sm);padding:4px}
+.kpi-sum-row{display:flex;gap:8px;align-items:center;padding:4px 8px;border-radius:5px;font-size:12.5px;cursor:pointer}
+.kpi-sum-row:hover{background:var(--sf2)}
+.kpi-sum-row.off{opacity:.65;cursor:default}
+.kpi-sum-row .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kpi-sum-row .g{font-size:11px;color:var(--mt)}
+.kpi-sum-total{font-weight:600;color:var(--p)}
+.logo-prev{display:inline-flex;background:#0a0c1a;border-radius:6px;padding:10px 14px}
+.logo-prev img{max-width:200px;max-height:64px;width:auto;height:auto;border-radius:4px;display:block}
 .kpi-add{border:1px dashed rgba(94,63,225,.4);border-radius:10px;color:var(--p);font-weight:600;font-size:12px;min-height:76px}
 .kpi-add:hover{background:rgba(94,63,225,.1)}
 .tone-row{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}

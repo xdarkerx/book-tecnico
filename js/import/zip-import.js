@@ -402,7 +402,8 @@
               const kdata = { title: '', items: m2.summary(list) };
               const ti = sec.blocks.indexOf(table);
               const prev = sec.blocks[ti - 1];
-              if (prev && prev.type === 'kpi' && (BT.blocks.isEmpty(prev) || it.how === 'replace')) prev.data = kdata;
+              if (prev && prev.type === 'kpi' && (prev.data.items || []).some((i) => i.sum)) { /* o técnico ligou a uma planilha: só recalcula */ }
+              else if (prev && prev.type === 'kpi' && (BT.blocks.isEmpty(prev) || it.how === 'replace')) prev.data = kdata;
               else sec.blocks.splice(ti, 0, { id: BT.uid('blk'), type: 'kpi', include: true, data: kdata });
             }
           }
@@ -455,8 +456,9 @@
         }
         if (!baselineTables.size) deriveBaseline(); else deriveBaseline([...baselineTables.values()][0]);
         baselineTables.forEach((table, secId) => { const f = findSec(T, secId); if (f) BT.importer.refreshBaseline(f.section, table, opts); });
-        // textos breves de cada seção (o que foi escrito à mão nunca é trocado)
-        if (opts.texts && BT.importer.autoText) BT.importer.autoText.apply(T, touched);
+        const kpiDef = BT.blocks.get && BT.blocks.get('kpi'); if (kpiDef && kpiDef.refresh) kpiDef.refresh(T); // indicadores somados de planilhas
+        // textos breves: só em seção e menu sem nada escrito (o que foi escrito à mão nunca é trocado)
+        if (opts.texts && BT.importer.autoText) BT.importer.autoText.apply(T, touched, { emptyMenuOnly: true });
     return touched;
 
     /** ZIP com planilhas de uma cloud/on-premises sem o arquivo de baseline (e storages via SNMP): conta o que veio. */
@@ -592,7 +594,7 @@
         h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: opts.kpi, onchange: (e) => (opts.kpi = e.target.checked) }), 'Gerar indicadores (KPIs) para dados de cloud']),
         h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: opts.charts, onchange: (e) => (opts.charts = e.target.checked) }), 'Gráficos de distribuição']),
         h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: opts.note, onchange: (e) => (opts.note = e.target.checked) }), 'Nota com a origem dos dados']),
-        h('label', { class: 'switch', title: 'Texto curto com os números de cada seção. O que você escreveu nunca é trocado.' }, [h('input', { type: 'checkbox', checked: opts.texts, onchange: (e) => (opts.texts = e.target.checked) }), 'Textos breves das seções']),
+        textsEl,
         countEl
       ]));
       // riscos de segurança (só quando há recomendações/alertas com risco no que vai ser importado)
@@ -614,9 +616,20 @@
       updCount();
     }
     const countEl = h('span', { class: 'wz-count' });
+    const textsEl = h('label', { class: 'switch' });
     const applyBtn = h('button', { class: 'btn btn-primary btn-sm', onclick: () => apply() }, 'Aplicar');
     const unit = legacy ? 'item(ns)' : 'arquivo(s)';
-    function updCount() { const n = items.filter((i) => i.include).length; countEl.textContent = `${n} de ${items.length} ${unit} selecionado(s)`; applyBtn.textContent = ctx ? `✓ Criar book com ${n} ${unit}` : `✓ Aplicar ${n} ${unit}`; applyBtn.disabled = !n && !ctx; }
+    // textos breves: só onde não há nada escrito (na seção e no menu); se já houver texto em tudo, a opção fica desativada
+    function updTexts() {
+      const st = BT.importer.autoText ? BT.importer.autoText.status(T, items.filter((i) => i.include && ['data', 'blocks'].includes(i.kind))) : { total: 0, free: 0 };
+      const off = st.total > 0 && !st.free;
+      textsEl.innerHTML = '';
+      textsEl.title = off ? 'As seções que vão receber dados (ou o menu delas) já têm texto escrito. Nada é adicionado.' : 'Texto curto com os números da seção. Só entra onde não há nada escrito na seção e no menu.';
+      textsEl.append(h('input', { type: 'checkbox', checked: opts.texts && !off, disabled: off, onchange: (e) => (opts.texts = e.target.checked) }),
+        'Textos breves das seções' + (off ? ' — desativado: já há texto escrito' : st.total > st.free ? ` (${st.free} de ${st.total}; as outras já têm texto)` : ''));
+      textsEl.style.opacity = off ? '.6' : '';
+    }
+    function updCount() { updTexts(); const n = items.filter((i) => i.include).length; countEl.textContent = `${n} de ${items.length} ${unit} selecionado(s)`; applyBtn.textContent = ctx ? `✓ Criar book com ${n} ${unit}` : `✓ Aplicar ${n} ${unit}`; applyBtn.disabled = !n && !ctx; }
     footer.append(h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Cancelar'), h('span', { class: 'spacer' }), applyBtn);
     draw();
 
