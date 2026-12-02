@@ -29,7 +29,7 @@
   // endereçamento IP, links de internet, VPNs e melhorias. Mesmo formato do InfraCloud.
   function network() {
     return {
-      meta: { ...meta(), time: 'Network', subtitulo: 'Relatório Mensal de Redes' }, ui: { route: 'cover' },
+      meta: { ...meta(), subtitulo: 'Relatório Mensal de Redes' }, ui: { route: 'cover' },
       groups: [
         book('<p>Fornecer uma visão detalhada da infraestrutura de rede do cliente, abordando topologia, configurações, segurança, gerenciamento e manutenção. A documentação visa garantir a padronização e facilitar futuras atualizações, suporte e expansão.</p>'),
         {
@@ -71,7 +71,7 @@
   // status dos jobs, consumo dos buckets, incidentes e conclusão. Mesmo formato do InfraCloud.
   function backup() {
     return {
-      meta: { ...meta(), time: 'Backup', subtitulo: 'Relatório Mensal de Backup' }, ui: { route: 'cover' },
+      meta: { ...meta(), subtitulo: 'Relatório Mensal de Backup' }, ui: { route: 'cover' },
       groups: [
         book('<p>Apresentar a visão técnica e operacional do ambiente de backup do cliente, consolidando inventário, execuções, incidentes e recomendações técnicas.</p>'),
         {

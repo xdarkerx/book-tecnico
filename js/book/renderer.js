@@ -30,13 +30,18 @@
       mesRef: BT.core.utils.monthLabel(m.mes, m.ano),
       ambientes: m.ambientes || provs.join(', ') || '—',
       responsavel: m.responsavel || '—',
-      time: m.time || '',
-      area: m.area || '',
+      // Time = o escolhido ao criar o book (dá para trocar na capa); Área técnica = MSP por padrão
+      time: coverTime(m),
+      area: coverArea(m),
       subtitulo: m.subtitulo || '',
       logoCliente: m.logoCliente || '',
       gov: m.governanca || {}
     };
   }
+
+  // 'infraCloud' era o texto padrão antigo do campo (não foi digitado por ninguém): vale o time do book
+  function coverTime(m) { const t = String(m.time || '').trim(); return t && t !== 'infraCloud' ? t : m.area || t; }
+  function coverArea(m) { return m.areaTecnica === undefined || m.areaTecnica === null ? 'MSP' : String(m.areaTecnica).trim(); }
 
   function govItems(gov) {
     return [['Código', gov.codigo], ['Área', gov.area], ['Tipo', gov.tipo], ['Status', gov.status], ['Classificação', gov.classificacao], ['Vigência', gov.vigencia], ['Versão', gov.versao], ['Páginas', gov.paginas]]
@@ -61,8 +66,8 @@
         <div class="bmi"><div class="bml">Referência</div><div class="bmv">${esc(M.mesRef)}</div></div>
         <div class="bmi"><div class="bml">Ambientes</div><div class="bmv">${esc(M.ambientes)}</div></div>
         <div class="bmi"><div class="bml">Responsável</div><div class="bmv">${esc(M.responsavel)}</div></div>
-        ${M.area ? `<div class="bmi"><div class="bml">Área técnica</div><div class="bmv">${esc(M.area)}</div></div>` : ''}
         ${M.time ? `<div class="bmi"><div class="bml">Time</div><div class="bmv">${esc(M.time)}</div></div>` : ''}
+        ${M.area ? `<div class="bmi"><div class="bml">Área técnica</div><div class="bmv">${esc(M.area)}</div></div>` : ''}
       </div>
     </div><div class="bgbar"></div><div class="bbd">`);
 
@@ -101,6 +106,8 @@
 
   BT.book.collect = collect;
   BT.book.meta = meta;
+  BT.book.coverTime = coverTime;
+  BT.book.coverArea = coverArea;
   BT.book.govItems = govItems;
   BT.book.render = render;
 })(window.BT);

@@ -736,6 +736,43 @@ async function main() {
   const [dr] = await df.pull({ tenantId: 't', clientId: 'c', clientSecret: 's', deviceGroup: 'servidores' });
   assert.deepStrictEqual(dr.sheets.vulns.rows.map((r) => [r.CVE, r.CVSS, r['Sistemas afetados'], r['Ação sugerida']]), [['CVE-2024-38063', '9.8', '1 — pc-01', 'KB5041578'], ['CVE-2023-1', '', '1 — pc-01', '']]); ok('Defender for Endpoint: CVEs por dispositivo, filtro por grupo e CVSS dos mais graves');
 
+  // Microsoft 365 (Graph)
+  {
+    const m365 = require('../server/cloud/m365');
+    assert.deepStrictEqual(m365._parseCsv('﻿A,B\r\n"x, ""y""",2\r\n'), [{ A: 'x, "y"', B: '2' }]);
+    const csv = { getMailboxUsageDetail: 'User Principal Name,Display Name,Is Deleted,Storage Used (Byte),Item Count,Last Activity Date,Created Date\na@x.com,A,False,1073741824,5,2026-11-01,2020-01-01\n', getSharePointSiteUsageDetail: 'Site Id,Site URL,Owner Display Name,Is Deleted,Storage Used (Byte)\ns1,,Dono,False,2147483648\n', getOneDriveUsageAccountDetail: 'Owner Display Name,Owner Principal Name,Is Deleted,Storage Used (Byte)\nABC123,ABC123,False,0\n' };
+    const orig = global.fetch;
+    global.fetch = async (url) => {
+      const u = String(url); const R = (j) => ({ ok: true, status: 200, json: async () => j, text: async () => JSON.stringify(j) });
+      const rp = Object.keys(csv).find((k) => u.includes(k)); if (rp) return { ok: true, status: 200, text: async () => csv[rp], json: async () => ({}) };
+      if (u.includes('oauth2')) return R({ access_token: 'T', expires_in: 3600 });
+      if (u.includes('/organization')) return R({ value: [{ id: 't', displayName: 'Acme', verifiedDomains: [{ name: 'x.com', isDefault: true }] }] });
+      if (u.includes('/users?')) return R({ value: [{ id: 'u1', userPrincipalName: 'a@x.com', accountEnabled: true, userType: 'Member', assignedLicenses: [1] }, { id: 'u2', userPrincipalName: 'b@x.com', accountEnabled: false, userType: 'Member' }] });
+      if (u.includes('/sites/getAllSites')) return R({ value: [{ id: 'h,s1,w', displayName: 'Portal', webUrl: 'https://p' }] });
+      if (u.includes('userRegistrationDetails')) return { ok: false, status: 403, text: async () => 'sem P1' };
+      if (u.includes('/authentication/methods')) return R({ value: [{ '@odata.type': '#microsoft.graph.passwordAuthenticationMethod' }] });
+      if (u.includes('/security/secureScores?')) return R({ value: [{ currentScore: 70.22, maxScore: 267, controlScores: [{ controlName: 'c1', score: 0 }, { controlName: 'c2', score: 5 }] }] });
+      if (u.includes('secureScoreControlProfiles')) return R({ value: [{ id: 'c1', title: 'MFA', maxScore: 9 }, { id: 'c2', title: 'Ok', maxScore: 5 }] });
+      if (u.includes('/issues')) return R({ value: [{ id: 'EX1', service: 'Exchange', classification: 'incident', startDateTime: '2026-11-10T00:00:00Z', isResolved: true }, { id: 'EX0', startDateTime: '2026-10-01T00:00:00Z' }] });
+      if (u.includes('/directoryRoles')) return { ok: false, status: 403, text: async () => 'Forbidden' };
+      return R({ value: u.includes('/domains') ? [{ id: 'x.com', isVerified: true, supportedServices: ['Email'] }] : [] });
+    };
+    try {
+      const cfg = { tenantId: 'tm365', clientId: 'c', clientSecret: 's' };
+      const r = await cloudIdx.pull('m365', cfg, ['tenant', 'storage', 'exchange', 'health', 'servers'], { from: '2026-11-01', to: '2026-11-30' });
+      const sh = (k) => r.results.find((x) => x.kind === k).rows;
+      assert.deepStrictEqual([sh('tenant')[0].Ativos, sh('m365_sharepoint')[0].Site, sh('m365_sharepoint')[0]['Uso (GB)'], sh('m365_mailboxes')[0]['Uso (GB)'], sh('m365_health').map((x) => x.ID)], ['1', 'Portal', '2,00', '1,00', ['EX1']]);
+      assert.ok(r.errors.some((e) => /nomes estão ocultos/.test(e.message))); ok('Microsoft 365: tenant, SharePoint (nome pelo ID), OneDrive, Exchange e saúde só do mês; avisa quando os nomes estão ocultos');
+      const R0 = require('dns').promises.Resolver.prototype; const keep = [R0.resolveTxt, R0.resolveCname]; // sem DNS de verdade nos testes
+      R0.resolveTxt = async (d) => { if (d.startsWith('_dmarc')) throw Object.assign(new Error('x'), { code: 'ENOTFOUND' }); return [['v=spf1 -all']]; };
+      R0.resolveCname = async () => { throw Object.assign(new Error('x'), { code: 'ETIMEOUT' }); };
+      const s2 = await cloudIdx.pull('m365', cfg, ['security'], {}).finally(() => { [R0.resolveTxt, R0.resolveCname] = keep; });
+      const sh2 = (k) => s2.results.find((x) => x.kind === k).rows;
+      assert.deepStrictEqual([sh2('score')[0]['Pontuação'], sh2('score_recs').map((x) => x['Recomendação']), sh2('m365_mfa').map((x) => x['Usuário']), Object.values(sh2('m365_domains')[0])], ['26.3', ['MFA'], ['a@x.com'], ['x.com', 'Sim', 'Não', '', 'Não verificado']]);
+      assert.ok(s2.errors.some((e) => /Directory\.Read\.All/.test(e.message))); ok('Microsoft 365: Secure Score em %, MFA sem Entra ID P1, SPF/DMARC/DKIM; permissão que falta vira aviso e o resto segue');
+    } finally { global.fetch = orig; }
+  }
+
   // CVEs pelas clouds (opção "Vulnerabilidades" da sincronização)
   mock((url) => {
     if (url.includes('inspector2.sa-east-1.amazonaws.com/findings/list')) return { findings: [{ title: 'CVE-2024-6387 - openssh', severity: 'HIGH', inspectorScore: 8.1, packageVulnerabilityDetails: { vulnerabilityId: 'CVE-2024-6387', vulnerablePackages: [{ name: 'openssh', version: '8.9', fixedInVersion: '9.8' }] }, resources: [{ id: 'arn:aws:ec2:sa-east-1:1:instance/i-1', tags: { Name: 'app-prd' } }] }] };

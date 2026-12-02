@@ -316,12 +316,12 @@
         h('datalist', { id: 'dl-clientes-nb' }, clientsCache.map((c) => h('option', { value: c.nome })))]),
       h('div', { class: 'fd' }, [h('label', {}, 'Ano'), h('select', { class: 'inp', onchange: (e) => (F.ano = e.target.value) }, [y - 2, y - 1, y, y + 1].map((v) => h('option', { value: String(v), selected: String(v) === F.ano }, String(v))))]),
       h('div', { class: 'fd' }, [h('label', {}, 'Mês'), h('select', { class: 'inp', onchange: (e) => (F.mes = e.target.value) }, MONTHS().map((n, i) => h('option', { value: String(i + 1).padStart(2, '0'), selected: Number(F.mes) === i + 1 }, n)))]),
-      h('div', { class: 'fd' }, [h('label', {}, 'Área técnica'), areaIn, h('datalist', { id: 'dl-areas-nb' }, SS().AREAS.map((a) => h('option', { value: a })))])
+      h('div', { class: 'fd' }, [h('label', {}, 'Time'), areaIn, h('datalist', { id: 'dl-areas-nb' }, SS().AREAS.map((a) => h('option', { value: a })))])
     ]);
 
     const create = async (fromZip) => {
       const meta = { cliente: F.cliente.trim(), ano: F.ano, mes: F.mes, area: F.area.trim() };
-      if (!meta.cliente || !meta.area) return BT.ui.toast('Informe cliente e área técnica.', { type: 'err' });
+      if (!meta.cliente || !meta.area) return BT.ui.toast('Informe cliente e time.', { type: 'err' });
       const exists = await BT.api.getBook(meta);
       if (exists) {
         if (await BT.ui.modal.confirm(`Já existe o book ${SS().label(meta)}. Abrir o existente?`, { okText: 'Abrir' })) { m.close(); openBook(BT.api.keyOf(meta)); }
