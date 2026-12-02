@@ -30,6 +30,7 @@
     aws: { recsTitle: 'Controles reprovados (Security Hub)', recs: ['Controle', 'Título', 'Severidade', 'Recursos reprovados', 'Região'], alertsTitle: 'Findings críticos e altos (GuardDuty, Inspector…)', alerts: ['Título', 'Produto', 'Severidade', 'Recurso', 'Última ocorrência'] },
     azure: { recsTitle: 'Recomendações (Defender for Cloud)', recs: ['Recomendação', 'Severidade', 'Recursos não íntegros', 'Assinatura'], alertsTitle: 'Alertas de segurança (Defender for Cloud)', alerts: ['Alerta', 'Severidade', 'Recurso', 'Data', 'Status', 'Assinatura'] },
     gcp: { recsTitle: 'Achados (Security Command Center)', recs: ['Achado', 'Categoria', 'Severidade', 'Recursos afetados', 'Projeto'], alertsTitle: 'Ameaças (Security Command Center)', alerts: ['Alerta', 'Severidade', 'Recurso', 'Data', 'Status', 'Projeto'] },
+    m365: { recsTitle: 'Ações recomendadas (Microsoft Secure Score)', recs: ['Recomendação', 'Categoria', 'Pontos atuais', 'Pontos possíveis'], alertsTitle: 'Alertas de segurança', alerts: ['Alerta', 'Severidade', 'Recurso', 'Data', 'Status'] },
     generic: { recsTitle: 'Recomendações', recs: ['Recomendação', 'Severidade', 'Recurso', 'Status'], alertsTitle: 'Alertas', alerts: ['Alerta', 'Severidade', 'Recurso', 'Data', 'Status'] }
   };
   const fmtOf = (p) => FORMATS[p] || FORMATS.generic;

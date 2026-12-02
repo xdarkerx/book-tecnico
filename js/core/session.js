@@ -1,5 +1,5 @@
 /* ═══ Book aberto: identificação, cookie, cópia de segurança ═══
- * Um book = cliente + ano + mês + área técnica  (id "cliente/ano/mes/area").
+ * Um book = cliente + ano + mês + time (meta.area)  (id "cliente/ano/mes/area").
  *  - Conteúdo         → servidor (npm run dev) ou IndexedDB  — ver js/core/api.js
  *  - Book aberto/tela → URL (?cliente=…&ano=…&mes=…&area=…) + cookie 'bt_book' / 'bt_route'
  *  - Cópia síncrona   → localStorage ao recarregar/fechar (protege o que acabou de ser digitado)
@@ -83,7 +83,7 @@
     /** Cria um book. meta precisa de cliente, ano, mes, area. */
     async create(meta, base, templateId) {
       const k = BT.api.keyOf(meta);
-      if (!k.cliente || !k.area || !/^\d{4}$/.test(k.ano)) throw new Error('Informe cliente, ano, mês e área técnica.');
+      if (!k.cliente || !k.area || !/^\d{4}$/.test(k.ano)) throw new Error('Informe cliente, ano, mês e time.');
       const st = BT.store.migrate(base || BT.data.defaultTemplate());
       Object.assign(st.meta, meta);
       st.template = templateId || st.template || '';

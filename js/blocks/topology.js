@@ -325,7 +325,7 @@
       drawStyle();
       redraw();
       // de qual cloud vem o desenho + "🔄 Atualizar pela sincronização" (só Redes dessa cloud; preenche este bloco)
-      const clouds = Object.values((BT.data && BT.data.providers) || {}).filter((p) => !p.tool && p.key !== 'generic');
+      const clouds = Object.values((BT.data && BT.data.providers) || {}).filter((p) => !p.tool && !p.saas && p.key !== 'generic');
       const provSel = h('select', { class: 'inp inp-sm', style: { maxWidth: '220px' }, onchange: (e) => { d.provider = e.target.value; ctx.save(); } },
         [h('option', { value: '' }, '— qualquer cloud —'), ...clouds.map((p) => h('option', { value: p.key, selected: d.provider === p.key }, p.label))]);
       const syncRow = h('div', { class: 'cprow', style: { margin: '8px 0', alignItems: 'center' } }, [

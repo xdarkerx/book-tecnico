@@ -5,7 +5,7 @@
  * Os resultados têm colunas com os mesmos nomes dos exports das consoles,
  * então os mapeadores do front (js/import/mappers) funcionam igual a um CSV.
  */
-const connectors = { oci: require('./oci'), aws: require('./aws'), azure: require('./azure'), gcp: require('./gcp'), vmware: require('./vmware'), ovm: require('./ovm'), zabbix: require('./zabbix'), glpi: require('./glpi'), wazuh: require('./wazuh'), defender: require('./defender'), snmp: require('./snmp') };
+const connectors = { oci: require('./oci'), aws: require('./aws'), azure: require('./azure'), gcp: require('./gcp'), vmware: require('./vmware'), ovm: require('./ovm'), zabbix: require('./zabbix'), glpi: require('./glpi'), wazuh: require('./wazuh'), defender: require('./defender'), snmp: require('./snmp'), m365: require('./m365') };
 // monitoramento / chamados / vulnerabilidades: um único "tipo" de dado, com período
 // snmp = storages físicos (Dell, Seagate, Synology, QNAP, TrueNAS) via SNMP
 const TOOLS = ['zabbix', 'glpi', 'wazuh', 'defender', 'snmp'];
@@ -36,12 +36,13 @@ module.exports = {
       }
       catch (e) { console.error(`[${provider}]`, e.message); return { provider, pulledAt: Date.now(), results: [], errors: [{ kind: provider, message: e.message }] }; }
     }
-    const want = (Array.isArray(kinds) && kinds.length ? kinds : ALL).filter((k) => ALL.includes(k));
+    const all = c.OWN || ALL; // OWN: conector com tipos próprios (Microsoft 365)
+    const want = (Array.isArray(kinds) && kinds.length ? kinds : all).filter((k) => all.includes(k));
     const results = []; const errors = [];
     for (const kind of want) {
       if (c.KINDS && !c.KINDS.includes(kind)) continue; // ex.: o vCenter não tem backup, Security Score nem CVEs
       try {
-        if (EXTRA[kind]) {
+        if (EXTRA[kind] && !c.OWN) {
           if (!c[EXTRA[kind]]) throw new Error(kind === 'score' ? 'Este provedor não tem um Security Score nativo pela API: preencha no bloco ou importe pelo ZIP (arquivo com "score" no nome).' : 'Informações de tenant indisponíveis para este provedor.');
           const got = await c[EXTRA[kind]](cfg);
           // avisos parciais (ex.: recomendações vieram, a pontuação não) vão para a lista de erros da tela

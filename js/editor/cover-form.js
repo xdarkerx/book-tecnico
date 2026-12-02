@@ -36,9 +36,12 @@
       h('div', { class: 'card', style: { marginTop: '18px' } }, [
         h('div', { class: 'fg fg2' }, [
           field('Nome do cliente (como aparece na capa)', 'cliente', { placeholder: 'ex.: ACME, Empresa X…' }),
-          h('div', { class: 'fd' }, [h('label', {}, 'Período · área técnica (identificação do book)'), h('div', { class: 'inp', style: { opacity: '.8' }, title: 'Para outro período ou área, crie um novo book (⧉ próximo mês)' }, `${months[Number(m.mes) - 1] || '—'}/${m.ano || '—'} · ${m.area || '—'}`)]),
+          h('div', { class: 'fd' }, [h('label', {}, 'Período · time (identificação do book)'), h('div', { class: 'inp', style: { opacity: '.8' }, title: 'Para outro período ou time, crie um novo book (⧉ próximo mês)' }, `${months[Number(m.mes) - 1] || '—'}/${m.ano || '—'} · ${m.area || '—'}`)]),
           field('Responsável', 'responsavel', { placeholder: 'ex.: Luiz Silva — Tech Lead' }),
-          field('Time', 'time', { placeholder: 'ex.: infraCloud' }),
+          field('Time (como aparece na capa)', 'time', { value: BT.book.coverTime(m), list: 'dl-cover-time', placeholder: m.area || 'ex.: InfraCloud' }),
+          field('Área técnica (como aparece na capa)', 'areaTecnica', { value: BT.book.coverArea(m), list: 'dl-cover-area', placeholder: 'ex.: MSP, Governança, Segurança' }),
+          h('datalist', { id: 'dl-cover-time' }, BT.session.AREAS.map((a) => h('option', { value: a }))),
+          h('datalist', { id: 'dl-cover-area' }, ['MSP', 'Governança', 'Segurança'].map((a) => h('option', { value: a }))),
 
           field('Subtítulo da capa', 'subtitulo', { placeholder: 'Relatório Mensal de Infraestrutura e Operações', span: true }),
           field('Ambientes (deixe vazio para preencher automaticamente)', 'ambientes', { placeholder: autoAmb ? 'Automático: ' + autoAmb : 'ex.: OCI, Azure', span: true })
@@ -63,6 +66,11 @@
       h('div', { style: { display: 'flex', gap: '8px', marginTop: '18px', flexWrap: 'wrap' } }, [
         h('button', { class: 'btn btn-sec btn-sm', onclick: () => BT.importer.cloud.sync() }, '🔄 Sincronizar com a cloud'),
         h('button', { class: 'btn btn-sec btn-sm', onclick: () => BT.importer.wizard.open() }, '📄 Importar arquivo'),
+        h('button', { class: 'btn btn-sec btn-sm', title: 'Escreve um texto curto nas seções com dados. O que você escreveu não é trocado.', onclick: () => {
+          const c = BT.importer.autoText.apply(st);
+          if (c) BT.store.commit(null, 'auto-text');
+          BT.ui.toast(c ? `✓ ${c} seção(ões) com texto novo ou atualizado` : 'Nenhum texto novo: as seções com dados já têm texto.', { type: c ? 'ok' : '' });
+        } }, '📝 Gerar textos breves'),
 
         h('button', { class: 'btn btn-primary btn-sm', onclick: () => BT.exporters.dialog.open() }, '⬇ Exportar')
       ])

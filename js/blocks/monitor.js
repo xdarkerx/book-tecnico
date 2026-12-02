@@ -9,7 +9,7 @@
   const h = BT.h;
   const esc = BT.esc;
   const pct = (v) => (v == null || isNaN(v) ? '—' : Number(v).toFixed(1) + '%');
-  const SHOW = [['kpis', 'Indicadores'], ['resumo', 'Resumo executivo'], ['top5', 'Top 5 hosts com mais alertas'], ['cpu', 'CPU — top hosts'], ['mem', 'Memória — top hosts'], ['disk', 'Disco — filesystems em alerta']];
+  const SHOW = [['kpis', 'Indicadores'], ['resumo', 'Resumo executivo'], ['top5', 'Top 5 hosts com mais alertas'], ['cpu', 'CPU — top hosts'], ['mem', 'Memória — top hosts'], ['disk', 'Disco — filesystems em alerta'], ['fonte', 'Fonte no rodapé']];
 
   /** Os dados que o bloco exibe: sem os hosts ocultos (d.hidden) e, salvo d.showNoAvg, sem os hosts que não
    *  têm média no período nas listas de CPU/memória (pararam de coletar e só têm a última coleta). */
@@ -91,7 +91,7 @@
       out += `<div class="bh2">🗄️ Disco — Filesystems em Alerta</div><table class="btbl compact"><thead><tr><th>Servidor</th><th>Filesystem</th><th>Uso</th><th>Situação</th></tr></thead><tbody>` +
         z.diskIssues.map((d) => `<tr><td>${esc(d.host)}</td><td>${esc(d.fs)}</td><td>${pct(d.val)}</td><td>${BT.data.badge(d.val >= 90 || d.val == null ? 'Crítico' : 'Atenção')}</td></tr>`).join('') + '</tbody></table>';
     }
-    if (z.fetchedAt) out += `<div class="btbl-note">Fonte: Zabbix · grupo(s) ${esc(z.group || '')} · ${esc(z.periodLabel || '')} · coletado em ${esc(z.fetchedAt)}</div>`;
+    if (z.fetchedAt && show.fonte === true) out += `<div class="btbl-note">Fonte: Zabbix · grupo(s) ${esc(z.group || '')} · ${esc(z.periodLabel || '')} · coletado em ${esc(z.fetchedAt)}</div>`;
     return out;
   }
 
@@ -164,7 +164,7 @@
       return h('div', {}, [
         BT.blocks.titleInput(block, ctx),
         h('div', { class: 'mon-meta' }, d.z ? [h('span', {}, ['Grupo: ', h('b', {}, z.group || '—')]), h('span', {}, ['Período: ', h('b', {}, z.periodLabel || '—')]), h('span', {}, ['Coletado: ', h('b', {}, z.fetchedAt || '—')])] : []),
-        h('div', { class: 'cprow', style: { marginBottom: '10px' } }, SHOW.map(([k, l]) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: d.show[k] !== false, onchange: (e) => { d.show[k] = e.target.checked; ctx.save(); redraw(); } }), l]))),
+        h('div', { class: 'cprow', style: { marginBottom: '10px' } }, SHOW.map(([k, l]) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: k === 'fonte' ? d.show[k] === true : d.show[k] !== false, onchange: (e) => { d.show[k] = e.target.checked; ctx.save(); redraw(); } }), l]))),
         hostPicker(d, ctx, redraw),
         h('div', { class: 'fd' }, [h('label', {}, 'Resumo executivo'), resumo]),
         h('div', { style: { display: 'flex', gap: '8px', marginTop: '8px' } }, [h('button', { class: 'btn btn-ghost btn-xs', onclick: () => BT.importer.cloud.sync({ providers: ['zabbix'] }) }, '🔄 Atualizar do Zabbix')]),

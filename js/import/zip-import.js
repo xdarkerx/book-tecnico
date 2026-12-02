@@ -1,7 +1,7 @@
 /* ═══ Importação em lote via ZIP — preenche várias seções de uma vez ═══
  *
  * O ZIP pode conter (em qualquer combinação):
- *   manifest.json            → dados da capa: cliente, mes, ano, area, responsavel, time,
+ *   manifest.json            → dados da capa: cliente, mes, ano, area (time do book), areaTecnica, responsavel, time,
  *                              subtitulo, ambientes, governanca{}, textos{"Seção": "texto"}
  *   logo.png | logo-cliente.*→ logo do cliente na capa
  *   *.book.json              → projeto completo salvo pelo app (usado como base)
@@ -25,7 +25,7 @@
   const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const tokensOf = (path) => norm(path).replace(/\.[a-z0-9]+$/, '').split(/[^a-z0-9]+/).filter(Boolean);
 
-  const PROVIDERS = { oci: ['oci', 'oracle'], aws: ['aws', 'amazon', 'ec2', 's3'], azure: ['azure', 'microsoft'], gcp: ['gcp', 'google'], vmware: ['vmware', 'rvtools', 'onprem', 'vsphere', 'esxi', 'vcenter'] };
+  const PROVIDERS = { m365: ['m365', 'o365', 'office365', 'microsoft365', '365'], oci: ['oci', 'oracle'], aws: ['aws', 'amazon', 'ec2', 's3'], azure: ['azure', 'microsoft'], gcp: ['gcp', 'google'], vmware: ['vmware', 'rvtools', 'onprem', 'vsphere', 'esxi', 'vcenter'] };
   // seção canônica → palavras que a identificam + mapeador sugerido
   const ALIASES = [
     { title: 'servidores', words: ['servidores', 'servidor', 'servers', 'server', 'vms', 'vm', 'compute', 'instances', 'instancias', 'ec2', 'vinfo', 'rvtools'], mapper: 'servers' },
@@ -127,6 +127,11 @@
       const onprem = T.groups.filter((g) => !g.account && ((it.provider === 'ovm' && g.provider === 'vmware') || (!g.provider && /on.?prem/i.test(g.title || ''))));
       if (onprem.length) return onprem; // usa o menu como está (título e aparência do book não mudam)
     }
+    // Microsoft 365: menu feito à mão no book (sem provedor)
+    if (it.provider === 'm365' && (!it.account || it.primary)) {
+      const mine = T.groups.filter((g) => !g.account && !g.provider && /microsoft 365|office 365|m365/i.test(g.title || ''));
+      if (mine.length) return mine;
+    }
     if (!it.account || !it.primary) return exact;
     return T.groups.filter((g) => g.provider === it.provider && !g.account);
   }
@@ -165,7 +170,8 @@
     if (it.destTitle && !keepDest) {
       const cloudP = it.provider && !it.global && !BT.data.providers[it.provider]?.tool && it.provider !== 'generic';
       const scoped = cloudP ? { groups: accountGroups(T, it) } : null;
-      const hit = scoped ? byDestTitle(scoped, it.destTitle) : byDestTitle(T, it.destTitle);
+      const find = (t) => (scoped ? byDestTitle(scoped, t) : byDestTitle(T, t));
+      const hit = find(it.destTitle) || (it.destAlt ? find(it.destAlt) : null);
       it.dest = hit ? hit.section.id : '__new__';
       it.newTitle = hit ? '' : (it.newTitleHint || it.destTitle);
       // painel (storage, VMs, buckets, backup) que já está no book: a sincronização preenche ele, na seção onde estiver
@@ -223,6 +229,7 @@
     // preItems: linhas já normalizadas (ex.: sessão do book original) — o mapeador só dá as colunas, KPIs e gráficos
     it.items = it.preItems && it.mapper === it.forceMapper ? it.preItems.map((x) => Object.assign({}, x)) : sheets.length ? m.map(sheets[si], it.provider || 'generic', it.parsed) : [];
     it.columns = (m.dynamicColumns ? m.dynamicColumns(sheets[si]) : m.columns).map((c) => Object.assign({ badge: false }, c, m.dynamicColumns ? { on: true } : {}));
+    if (it.badges) it.columns.forEach((c) => { if (it.badges.includes(c.name)) c.badge = true; });
     it.selected = new Set(it.items.map((x, i) => (m.defaultSelected && !m.defaultSelected(x) ? -1 : i)).filter((i) => i >= 0));
     if (!it.items.length) { it.include = false; it.note = 'sem linhas reconhecidas'; } else if (it.note === 'sem linhas reconhecidas') { it.include = true; it.note = ''; }
   }
@@ -249,6 +256,8 @@
       items = await analyze(entries, T);
       // ZIP do baseline da OCI (CSVs do export): vira o mesmo que a sincronização pela API
       if (BT.importer.ociExport) items = await BT.importer.ociExport.convert(items, T);
+      // planilha do assessment do Microsoft 365 (XLSX com várias abas): vira o mesmo que a sincronização
+      if (BT.importer.m365) items = await BT.importer.m365.convert(items, T);
     } finally { loading.close(); }
 
     const project = items.find((i) => i.kind === 'project');
@@ -288,13 +297,13 @@
   /** Aplica os itens no book T (sem tela). Usada pela revisão e pela geração automática no servidor.
    *  o: { opts: {kpi, charts, note, applyManifest}, risks: ['critica',…], manifest, meta, ctx } → devolve as seções alteradas. */
   async function applyItems(T, items, o = {}) {
-    const opts = Object.assign({ kpi: true, charts: true, note: true, applyManifest: true }, o.opts || {});
+    const opts = Object.assign({ kpi: true, charts: true, note: false, texts: true, applyManifest: true }, o.opts || {});
     const manifest = o.manifest || null, meta = o.meta || {}, ctx = o.ctx || null;
     const riskSel = new Set(o.risks || (BT.blocks.RISK_LEVELS || []).map((x) => x[0]));
       const touched = new Set();
       const filledTables = new Set();
       const baselineTables = new Map(); // seção → tabela do baseline já preenchida nesta importação (as outras fontes somam nela)
-      const baselineLists = new Map();  // seção → itens de todas as fontes (os indicadores somam as contas)
+      const baselineDone = new Map();   // planilha → ambientes já trocados nesta importação
       const newSections = {};
       const zipImageBlock = new Map(); // seção → bloco de imagem usado nesta importação
       const today = U.today();
@@ -314,16 +323,18 @@
         if (!g && cloudP) { const p = BT.data.providers[it.provider]; g = BT.store.makeGroup({ title: (it.provider === 'vmware' ? 'VMware / On-Prem' : it.provider === 'ovm' ? 'On-Premises (Oracle VM)' : p.label) + (it.account ? ' · ' + it.account : ''), icon: p.icon, provider: it.provider, account: it.account || '', separator: true });
           // fica logo depois do último menu da mesma cloud (ex.: AWS · HML depois de AWS · PRD)
           const last = T.groups.map((x) => x.provider).lastIndexOf(it.provider);
-          if (last >= 0) T.groups.splice(last + 1, 0, g); else T.groups.push(g);
+          // M365 sem menu no book: entra depois da última cloud (antes de Operações)
+          const at = last >= 0 ? last : it.provider === 'm365' ? T.groups.reduce((a, x, i) => (x.provider ? i : a), -1) : -1;
+          if (at >= 0) T.groups.splice(at + 1, 0, g); else T.groups.push(g);
         }
         if (!g) g = T.groups[T.groups.length - 1] || (T.groups.push(BT.store.makeGroup({ title: 'Book', icon: '📄' })), T.groups[0]);
         // menu de cloud/conta (ex.: 2º vCenter): mesmos nomes e ícones do menu padrão ("Redes" → "Networking")
         let title = it.newTitle || 'Importados';
         if (g.provider && /^redes?$/i.test(norm(title))) title = 'Networking';
-        const SEC_ICON = { geral: '🏷️', servidores: '🖥️', networking: '🌐', seguranca: '🔒', storage: '💾', backup: '📦', baseline: '🌐', vulnerabilidades: '🛡️' };
+        const SEC_ICON = { geral: '🏷️', servidores: '🖥️', networking: '🌐', seguranca: '🔒', storage: '💾', backup: '📦', baseline: '🌐', vulnerabilidades: '🛡️', licencas: '📝', 'uso sharepoint & onedrive': '☁️', exchange: '📧', 'saude dos servicos': '📈' };
         const s = BT.store.makeSection({ title, icon: it.kind === 'image' ? '🖼️' : SEC_ICON[norm(title)] || '📄' });
         // menu de cloud: mantém a ordem padrão (Geral, Servidores, Networking, Segurança, Storage, Backup)
-        const RANK = ['geral', 'servidores', 'networking', 'seguranca', 'storage', 'backup'];
+        const RANK = g.provider === 'm365' ? ['geral', 'licencas', 'uso sharepoint & onedrive', 'exchange', 'seguranca', 'saude dos servicos'] : ['geral', 'servidores', 'networking', 'seguranca', 'storage', 'backup'];
         const rank = (t) => { const i = RANK.indexOf(norm(t)); return i < 0 ? RANK.length : i; };
         if (it.first) g.sections.unshift(s);
         else if (g.provider) { const at = g.sections.findIndex((x) => rank(x.title) > rank(s.title)); if (at < 0) g.sections.push(s); else g.sections.splice(at, 0, s); }
@@ -361,23 +372,21 @@
             const columns = cols.map((c) => ({ name: c.name, badge: !!c.badge }));
             const note = opts.note ? (it.api ? `Fonte: ${it.sourceLabel || (BT.data.providers[it.provider].tool ? '' : 'API ') + BT.data.providers[it.provider].label}${it.account ? ' · ' + it.account : ''}${it.periodLabel ? ' · ' + it.periodLabel : ''} · sincronizado em ${today}` : `Fonte: ${it.path} · ${BT.data.providers[it.provider || 'generic'].label} · importado em ${today}`) : '';
             let table = null;
-            if (it.mapper === 'baseline') {
+            if (it.mapper === 'baseline' && it.how !== 'new') {
               const amb = cols.findIndex((c) => c.key === 'ambiente');
               if (it.account && amb >= 0) rows.forEach((r) => { if (r[amb] && !r[amb].includes(it.account)) r[amb] = `${r[amb]} · ${it.account}`; });
-              const prevTable = baselineTables.get(sec.id);
-              if (prevTable) { // 2ª fonte em diante: soma na mesma tabela e junta a fonte na nota
-                BT.importer._applyToTable(prevTable, 'append', columns, rows, '');
-                if (note) prevTable.data.note = [prevTable.data.note, note.replace(/^Fonte: /, '')].filter(Boolean).join(' · ');
-                // indicadores acima da tabela: o total de todas as contas (mesma categoria soma)
-                const all = (baselineLists.get(sec.id) || []).concat(list); baselineLists.set(sec.id, all);
-                const kpi = sec.blocks[sec.blocks.indexOf(prevTable) - 1];
-                if (opts.kpi && kpi && kpi.type === 'kpi') {
-                  const byCat = new Map();
-                  all.forEach((x) => { const c = byCat.get(x.categoria) || { categoria: x.categoria, qtd: 0 }; c.qtd += parseInt(x.qtd) || 0; byCat.set(x.categoria, c); });
-                  kpi.data = { title: kpi.data.title || '', items: BT.importer.mappers.baseline.summary([...byCat.values()].sort((x, y) => y.qtd - x.qtd).map((c) => ({ categoria: c.categoria, qtd: String(c.qtd) }))) };
-                }
-                continue;
-              }
+              // Baseline Geral = soma de todas as clouds e do on-premises: só as linhas DESTA fonte são trocadas
+              const label = BT.data.providers[it.provider || 'generic']?.label || '';
+              const mine = new Set(amb >= 0 ? rows.map((r) => r[amb]) : []);
+              mine.add(it.account ? `${label} · ${it.account}` : label);
+              if (it.account && it.primary) mine.add(label); // a conta principal assume as linhas de quando não havia conta
+              table = baselineTables.get(sec.id) || BT.importer.findBaselineTable(sec);
+              if (!table) { table = BT.importer._tableBlock(it.tableTitle || 'Baseline de recursos', columns, [], ''); sec.blocks.push(table); }
+              const done = baselineDone.get(table.id) || new Set(); baselineDone.set(table.id, done);
+              BT.importer.mergeBaseline(table, columns, rows, note, { replace: [...mine].filter((x) => !done.has(x)), source: [...mine].pop() });
+              mine.forEach((x) => done.add(x));
+              filledTables.add(table.id); baselineTables.set(sec.id, table);
+              continue;
             }
             if (it.how !== 'new') {
               const free = (b) => b.type === 'table' && !filledTables.has(b.id);
@@ -387,7 +396,6 @@
             if (table) BT.importer._applyToTable(table, it.how, columns, rows, note);
             else { table = BT.importer._tableBlock(it.tableTitle || '', columns, rows, note); sec.blocks.push(table); }
             filledTables.add(table.id);
-            if (it.mapper === 'baseline') { baselineTables.set(sec.id, table); baselineLists.set(sec.id, list.slice()); }
             if (opts.charts && it.how !== 'append') BT.importer.insertCharts(sec, table, BT.importer.distCharts(it.mapper, table.id, cols));
             if (opts.kpi && it.mapper !== 'raw' && it.how !== 'append') {
               const m2 = BT.importer.mappers[it.mapper];
@@ -445,7 +453,44 @@
             fillText(sec, html, it.textFirst);
           }
         }
+        if (!baselineTables.size) deriveBaseline(); else deriveBaseline([...baselineTables.values()][0]);
+        baselineTables.forEach((table, secId) => { const f = findSec(T, secId); if (f) BT.importer.refreshBaseline(f.section, table, opts); });
+        // textos breves de cada seção (o que foi escrito à mão nunca é trocado)
+        if (opts.texts && BT.importer.autoText) BT.importer.autoText.apply(T, touched);
     return touched;
+
+    /** ZIP com planilhas de uma cloud/on-premises sem o arquivo de baseline (e storages via SNMP): conta o que veio. */
+    function deriveBaseline(tableIn) {
+      const bySrc = new Map();
+      items.forEach((it) => {
+        if (it.kind !== 'data' || !it.include || it.global || !it.items) return;
+        const key = (it.provider || '') + '|' + (it.account || '');
+        const snmp = it.provider === 'snmp';
+        if (!snmp && (it.api || !it.provider || BT.data.providers[it.provider]?.tool)) return;
+        if (!snmp && items.some((x) => x.kind === 'data' && x.mapper === 'baseline' && (x.provider || '') === it.provider && (x.account || '') === (it.account || ''))) return;
+        const list = it.items.filter((_, i) => it.selected.has(i)); if (!list.length) return;
+        const add = (cat, n) => { const m = bySrc.get(key) || { it, cats: {} }; bySrc.set(key, m); m.cats[cat] = (m.cats[cat] || 0) + n; };
+        if (snmp) add('Storages físicos', list.length);
+        else if (it.mapper === 'servers') add('Servidores', list.length);
+        else if (it.mapper === 'network') add('Redes', list.length);
+        else if (it.mapper === 'storage') list.forEach((x) => add(x.type ? 'Storage · ' + x.type : 'Storage', 1));
+      });
+      if (!bySrc.size) return;
+      const hit = allSections(T).find((x) => norm(x.section.title) === 'baseline geral'); if (!hit) return;
+      const table = tableIn || BT.importer.findBaselineTable(hit.section); if (!table) return;
+      const M = BT.importer.mappers.baseline;
+      let changed = false;
+      bySrc.forEach(({ it, cats }) => {
+        const amb = (it.provider === 'snmp' ? 'On-Premises' : BT.data.providers[it.provider].label) + (it.account && it.provider !== 'snmp' ? ' · ' + it.account : '');
+        const derived = table.data.derived = table.data.derived || {};
+        const ai = table.data.columns.findIndex((c) => /^ambiente$/i.test(c.name || c));
+        // ambiente já contado por um baseline completo: não troca por uma contagem parcial
+        if (!derived[amb] && ai >= 0 && table.data.rows.some((r) => r[ai] === amb)) return;
+        derived[amb] = true; changed = true;
+        BT.importer.mergeBaseline(table, M.columns.map((c) => ({ name: c.name, badge: false })), Object.entries(cats).sort((a, b) => b[1] - a[1]).map(([c, n]) => [amb, c, String(n)]), opts.note ? `${amb}: contagem das planilhas importadas em ${today}` : '', { replace: [amb], source: amb });
+      });
+      if (changed) { const f = allSections(T).find((x) => x.section.blocks.includes(table)); baselineTables.set(f.section.id, table); touched.add(f.section.id); }
+    }
   }
 
   /** Tela de revisão + aplicação. Usada pelo ZIP e pela sincronização com a cloud (API). */
@@ -459,7 +504,7 @@
     if (manifest) {
       const mf = manifest.manifest || {};
       // valores do manifest preenchem a capa (o cliente digitado na tela inicial tem prioridade)
-      ['cliente', 'mes', 'ano', 'area', 'responsavel', 'time', 'subtitulo', 'ambientes'].forEach((k) => {
+      ['cliente', 'mes', 'ano', 'area', 'responsavel', 'time', 'areaTecnica', 'subtitulo', 'ambientes'].forEach((k) => {
         if (mf[k] === undefined || mf[k] === '') return;
         if (k === 'cliente' && ctx && ctx.meta.cliente) return;
         meta[k] = String(mf[k]);
@@ -467,7 +512,7 @@
       if (mf.mes) meta.mes = String(mf.mes).padStart(2, '0');
       if (mf.governanca) meta.governanca = mf.governanca;
     }
-    const opts = { kpi: true, charts: true, note: true, applyManifest: true };
+    const opts = { kpi: true, charts: true, note: false, texts: true, applyManifest: true };
     // Segurança: riscos das recomendações/alertas que entram no book
     const LV = BT.blocks.RISK_LEVELS || [];
     // começa no padrão do usuário (Configurações › Usuário › Importação padrão)
@@ -496,7 +541,7 @@
         const mes = h('select', { class: 'inp inp-sm', onchange: (e) => (meta.mes = e.target.value) }, BT.session.MONTHS.map((n, i) => h('option', { value: String(i + 1).padStart(2, '0'), selected: Number(meta.mes) === i + 1 }, n)));
         body.appendChild(h('div', { class: 'wz-box', style: { marginBottom: '12px' } }, [
           h('h4', {}, ['Novo book', manifest ? h('span', { class: 'pill' }, legacy ? 'preenchido pelo arquivo' : 'preenchido pelo manifest.json') : null]),
-          h('div', { class: 'fg fg4' }, [f('Cliente', 'cliente'), f('Mês', 'mes', mes), f('Ano', 'ano'), f('Área técnica', 'area')])
+          h('div', { class: 'fg fg4' }, [f('Cliente', 'cliente'), f('Mês', 'mes', mes), f('Ano', 'ano'), f('Time', 'area')])
         ]));
       } else {
         body.appendChild(h('div', { class: 'wz-box', style: { marginBottom: '12px', display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' } }, [
@@ -547,6 +592,7 @@
         h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: opts.kpi, onchange: (e) => (opts.kpi = e.target.checked) }), 'Gerar indicadores (KPIs) para dados de cloud']),
         h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: opts.charts, onchange: (e) => (opts.charts = e.target.checked) }), 'Gráficos de distribuição']),
         h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: opts.note, onchange: (e) => (opts.note = e.target.checked) }), 'Nota com a origem dos dados']),
+        h('label', { class: 'switch', title: 'Texto curto com os números de cada seção. O que você escreveu nunca é trocado.' }, [h('input', { type: 'checkbox', checked: opts.texts, onchange: (e) => (opts.texts = e.target.checked) }), 'Textos breves das seções']),
         countEl
       ]));
       // riscos de segurança (só quando há recomendações/alertas com risco no que vai ser importado)
@@ -579,7 +625,7 @@
       // book novo: cliente/mês/ano podem ter mudado na tela (ou vieram do arquivo) — não sobrescreve outro book sem perguntar
       if (ctx) {
         const k = Object.assign({}, T.meta, meta);
-        if (!String(k.cliente || '').trim() || !String(k.area || '').trim()) return BT.ui.toast('Informe cliente e área técnica.', { type: 'err' });
+        if (!String(k.cliente || '').trim() || !String(k.area || '').trim()) return BT.ui.toast('Informe cliente e time.', { type: 'err' });
         try { if (await BT.api.getBook(k) && !(await BT.ui.modal.confirm(`Já existe o book ${BT.session.label(k)}. Substituir pelo conteúdo importado?`, { danger: true, okText: 'Substituir' }))) return; } catch (e) {}
       }
       applyBtn.disabled = true; applyBtn.textContent = 'Aplicando…';
@@ -671,7 +717,7 @@
     const files = [];
     const csv = (cols) => '﻿' + cols.map((c) => '"' + (c.name || c) + '"').join(';') + '\r\n';
     const slug = U.slug;
-    files.push({ path: 'manifest.json', content: JSON.stringify({ cliente: 'Nome do Cliente', mes: '11', ano: String(new Date().getFullYear()), area: 'Infraestrutura', responsavel: 'Nome — Cargo', time: 'infraCloud', subtitulo: 'Relatório Mensal de Infraestrutura e Operações', governanca: { codigo: '', area: '', tipo: 'Relatório', status: 'Vigente', classificacao: 'Uso Interno', versao: '1.0' }, textos: { 'Objetivo': 'Texto do objetivo deste book.', 'OCI/Segurança': 'Resumo da postura de segurança no OCI.' } }, null, 2) });
+    files.push({ path: 'manifest.json', content: JSON.stringify({ cliente: 'Nome do Cliente', mes: '11', ano: String(new Date().getFullYear()), area: 'InfraCloud', areaTecnica: 'MSP', responsavel: 'Nome — Cargo', subtitulo: 'Relatório Mensal de Infraestrutura e Operações', governanca: { codigo: '', area: '', tipo: 'Relatório', status: 'Vigente', classificacao: 'Uso Interno', versao: '1.0' }, textos: { 'Objetivo': 'Texto do objetivo deste book.', 'OCI/Segurança': 'Resumo da postura de segurança no OCI.' } }, null, 2) });
     T.groups.forEach((g) => {
       const folder = g.provider || slug(g.title);
       g.sections.forEach((s) => {
@@ -679,18 +725,19 @@
         if (t && !(g.provider && /servidores|storage|networking/i.test(s.title))) files.push({ path: `${folder}/${slug(s.title)}.csv`, content: csv(t.data.columns) });
         if (s.blocks.some((b) => b.type === 'image')) files.push({ path: `${folder}/${slug(s.title)}/COLOQUE-IMAGENS-AQUI.txt`, content: `Imagens (PNG/JPG) colocadas nesta pasta vão para a seção "${s.title}" do menu "${g.title}".` });
       });
-      if (g.provider && g.provider !== 'vmware') {
+      if (g.provider && g.provider !== 'vmware' && g.provider !== 'm365') {
         const st = BT.blocks.scoreTables(g.provider);
         files.push({ path: `${folder}/security-score.csv`, content: csv(['Conta', 'Pontuação', 'Fonte', 'Detalhe']) },
           { path: `${folder}/security-recomendacoes.csv`, content: csv(st.recs.columns) }, { path: `${folder}/security-alertas.csv`, content: csv(st.alerts.columns) });
       }
-      if (g.provider) files.push({ path: `${folder}/COLOQUE-EXPORTS-AQUI.txt`, content: `Coloque aqui os exports de ${(BT.data.providers[g.provider] || { display: g.title }).display} com estes nomes:\n  servidores.csv/.xlsx  → inventário de VMs/instâncias\n  storage.csv           → buckets, volumes, discos\n  redes.csv             → ${g.provider === 'oci' ? 'VCNs' : g.provider === 'azure' ? 'VNets' : 'VPCs/redes'}\n  baseline.csv          → todos os recursos (contagem por tipo)\n  backup.csv, seguranca.csv → planilhas no formato das colunas do book\n  geral.csv             → Geral › Tenant (colunas no formato desta cloud)\n  security-score.csv    → Cloud Security Score (Conta; Pontuação 0–100; Fonte; Detalhe)\n  security-recomendacoes.csv, security-alertas.csv → recomendações e alertas do Security Score\nO conteúdo é detectado automaticamente; os nomes só indicam o destino.` });
+      if (g.provider === 'm365') files.push({ path: `${folder}/COLOQUE-EXPORTS-AQUI.txt`, content: 'Coloque aqui a planilha .xlsx do assessment do Microsoft 365 (abas Summary, Licenses, Mailboxes, SharePoint, OneDrive, MFA, SecureScore…). Ela é reconhecida pelas abas.' });
+      else if (g.provider) files.push({ path: `${folder}/COLOQUE-EXPORTS-AQUI.txt`, content: `Coloque aqui os exports de ${(BT.data.providers[g.provider] || { display: g.title }).display} com estes nomes:\n  servidores.csv/.xlsx  → inventário de VMs/instâncias\n  storage.csv           → buckets, volumes, discos\n  redes.csv             → ${g.provider === 'oci' ? 'VCNs' : g.provider === 'azure' ? 'VNets' : 'VPCs/redes'}\n  baseline.csv          → todos os recursos (contagem por tipo)\n  backup.csv, seguranca.csv → planilhas no formato das colunas do book\n  geral.csv             → Geral › Tenant (colunas no formato desta cloud)\n  security-score.csv    → Cloud Security Score (Conta; Pontuação 0–100; Fonte; Detalhe)\n  security-recomendacoes.csv, security-alertas.csv → recomendações e alertas do Security Score\nO conteúdo é detectado automaticamente; os nomes só indicam o destino.` });
     });
     files.push({ path: 'book/objetivo.txt', content: 'Apresentar a visão técnica e operacional do ambiente do cliente, consolidando inventário, topologia, segurança, incidentes e recomendações técnicas.' });
     files.push({ path: 'LEIA-ME.txt', content: [
       'MODELO DE ZIP — Book Técnico', '',
       'Preencha as pastas e envie o .zip em "Importar ZIP". Tudo é opcional: só o que estiver no ZIP é aplicado.', '',
-      '• manifest.json — cliente, mês, ano, área técnica, responsável, governança e textos por seção.',
+      '• manifest.json — cliente, mês, ano, time (area), área técnica (areaTecnica), responsável, governança e textos por seção.',
       '• logo.png (na raiz) — logo do cliente na capa.',
       '• <provedor>/… — pastas oci, aws, azure, gcp, vmware. O nome do arquivo indica a seção (servidores, storage, redes, baseline, backup, seguranca).',
       '• Exports nativos das clouds funcionam: as colunas são reconhecidas automaticamente (RVTools inclusive).',

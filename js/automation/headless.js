@@ -26,7 +26,7 @@
     const T = BT.store.state;
     const { items, errors } = await BT.importer.cloud.collect(key, profile);
     BT.importer.zip.prepare(items, T);
-    const touched = items.length ? await BT.importer.zip.applyItems(T, items, { opts: { kpi: true, charts: true, note: true }, risks: profile.risks }) : new Set();
+    const touched = items.length ? await BT.importer.zip.applyItems(T, items, { opts: { kpi: true, charts: true, note: false }, risks: profile.risks }) : new Set();
     // comparativo mensal com o book do mês anterior (liga sozinho se ele existir)
     try { await BT.blocks.get('compare').autoRefresh(T); } catch (e) { /* sem comparativo */ }
     BT.store.commit(null, 'automation');

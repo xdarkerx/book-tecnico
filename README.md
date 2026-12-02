@@ -162,7 +162,7 @@ o cookie `bt_book`/`bt_route` e o arquivo no servidor guardam tudo. O botão Vol
 Um link para um book que ainda não existe abre a criação já preenchida.
 
 ### Criar um book
-Em **＋ Novo book**, escolha cliente, ano, mês (vem o **mês anterior**: em dezembro, novembro), área técnica e o **template**:
+Em **＋ Novo book**, escolha cliente, ano, mês (vem o **mês anterior**: em dezembro, novembro), time e o **template**:
 - **InfraCloud:** completo, com todas as clouds (servidores, rede, segurança, storage, backup) e operações.
 - **Network:** topologia, conectividade, VCN/VPC/VNet, subnets, segurança de rede, LB, DNS e firewall.
 - **Backup:** indicadores, política, jobs, falhas, cobertura por cloud, testes de restore e retenção.
@@ -170,6 +170,16 @@ Em **＋ Novo book**, escolha cliente, ano, mês (vem o **mês anterior**: em de
 
 Também dá para copiar outro book do cliente (só estrutura e textos, ou tudo), criar a partir de um ZIP ou
 usar ⧉ na lista para gerar o próximo mês.
+
+**Capa:** o **Time** vem do que foi escolhido ao criar o book e a **Área técnica** vem como **MSP**. Os dois podem ser
+trocados em *Capa & Cliente*. Área técnica apagada não aparece na capa.
+
+**Textos breves:** a sincronização e o ZIP escrevem um texto curto, com os números da seção, para o técnico detalhar.
+Texto escrito pela equipe nunca é trocado, e texto apagado não volta sozinho. Também dá para gerar em
+*Capa & Cliente › 📝 Gerar textos breves*, ou desligar na revisão do ZIP.
+
+**Baseline Geral:** é a soma de todas as clouds e do on-premises. Sincronizar (ou subir um ZIP) troca só as linhas
+daquele ambiente; as dos outros ficam. Sem arquivo de baseline no ZIP, as planilhas importadas são contadas.
 
 ### Dados de cloud direto das APIs (sem ZIP)
 1. Na página do cliente, abra **🔑 Conexões de cloud** e configure OCI, AWS, Azure e/ou GCP. Depois use **⚡ Testar conexão**.
@@ -338,6 +348,19 @@ Os limites que geram recomendações (padrão CPU 80%, memória 80%, disco 85%) 
 dos triggers é a mesma do book original: falha de coleta, swap, latência de I/O, serviços parados e jobs de
 backup não contam como consumo. Sincronizar de novo **atualiza** os blocos, sem duplicar.
 
+#### Microsoft 365
+Preenche o menu **Microsoft 365**: Geral, Licenças, Uso SharePoint & OneDrive, Exchange, Segurança (Microsoft Secure
+Score em %, administradores globais, contas sem MFA, SPF/DMARC/DKIM), Saúde dos serviços e as **Melhorias**. Há dois jeitos:
+- **Conexão** (🔑 Conexões › Microsoft 365): App Registration no tenant do cliente, com as permissões de **aplicativo**
+  do Microsoft Graph (todas só de leitura) `Directory.Read.All`, `Organization.Read.All`, `Reports.Read.All`,
+  `Sites.Read.All`, `SecurityEvents.Read.All`, `ServiceHealth.Read.All`, `AuditLog.Read.All` e
+  `UserAuthenticationMethod.Read.All`, e o consentimento de administrador. Se faltar uma permissão, o resto vem e a
+  revisão avisa qual falta.
+- **Planilha do script de assessment** (.xlsx): envie em *Importar arquivo* ou dentro do ZIP.
+
+As regras do Exchange só vêm pela planilha, e a saúde dos serviços só pela conexão. Os nomes ocultos nos relatórios
+são uma opção do tenant (*Configurações da organização › Relatórios*). O Microsoft 365 não entra no Baseline Geral.
+
 #### Padrões da equipe (o que já vem marcado)
 Em **⚙️ Configurações › Administrador › 📋 Padrões da equipe** (só administradores) ficam os padrões da equipe. Valem para books **criados do zero**; um book
 copiado (⧉ próximo mês) mantém o que estava no original e os books antigos não mudam.
@@ -387,7 +410,7 @@ planilha: ao editar as linhas, os indicadores do book são recalculados.
 
 **O que aparece no painel:** além das partes (quadros, gráficos, resumo), cada indicador do topo pode ser desligado
 em **Indicadores mostrados** (ex.: tirar "Full" do Backup, "Memória" das VMs ou "Regiões" do Object Storage), e
-**Fonte no rodapé** tira a linha "Fonte: …" do fim do painel. Vale para a pré-visualização, o PDF e o Word.
+**Fonte no rodapé** mostra a linha "Fonte: …" no fim do painel (vem desligada). Vale para a pré-visualização, o PDF e o Word.
 
 #### Storages físicos via SNMP (Dell, Seagate, Synology, QNAP, TrueNAS)
 Em **🔑 Conexões › 🗄️ Storage (SNMP)**, cadastre um storage por linha: `endereço ; nome ; comunidade ; localidade ; fabricante`
@@ -710,6 +733,7 @@ Divisor e Quebra de página**.
    (marcar, renomear, reordenar, badge).
 3. **Destino:** uma seção existente ou nova. A planilha pode ser adicionada como nova, substituir a existente ou
    ter linhas acrescentadas. Também é possível gerar KPIs de resumo e separar em várias planilhas por coluna.
+   A nota com a origem ("Fonte: …") vem **desligada**; marque para incluir.
 
 ### Exportar
 **⬇ Exportar ▾** tem **👁 Pré-visualizar**, **PDF**, **Word** e **HTML**. A pré-visualização fica só nesse menu. No diálogo de exportação, escolha as seções e

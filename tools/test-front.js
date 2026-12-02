@@ -238,10 +238,10 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   assert.strictEqual(defs['storage-health'].isEmpty({ data: defs['storage-health'].create() }), true); ok('painéis: bloco novo fica vazio até a sincronização');
   {
     // cada indicador e a fonte do rodapé podem ser tirados
-    const bkOff = Object.assign({}, bk, { fetchedAt: '01/11/2026', show: { k_grupos: false, k_b: false, fonte: false } });
+    const bkOff = Object.assign({}, bk, { fetchedAt: '01/11/2026', show: { k_grupos: false, k_b: false } });
     const hOff = defs['backup-panel'].render({ data: bkOff }, {});
     assert.ok(/Políticas configuradas/.test(hOff) && !/Com políticas próprias/.test(hOff) && !/Full<\/div>/.test(hOff) && !/ipn-src/.test(hOff) && /--n:2/.test(hOff));
-    assert.ok(/ipn-src/.test(defs['backup-panel'].render({ data: bk }, {}))); ok('painéis: indicadores e fonte podem ser removidos um a um (backup)');
+    assert.ok(/ipn-src/.test(defs['backup-panel'].render({ data: Object.assign({}, bk, { show: { fonte: true } }) }, {}))); ok('painéis: indicadores saem um a um e a fonte no rodapé só aparece se ligada (backup)');
     const shOff = defs['storage-health'].render({ data: Object.assign({}, sh, { show: { k_loc: false, k_ok: false } }) }, {});
     assert.ok(!/Localidades<\/div>/.test(shOff) && !/Sem alerta<\/div><div class="ipn-v">/.test(shOff) && /--n:3/.test(shOff));
     assert.ok(!/Localidades/.test(defs['storage-health'].word({ data: Object.assign({}, sh, { show: { k_loc: false } }) }, { target: 'word' }).split('<table')[1])); ok('painéis: indicador desligado sai também do Word');
@@ -331,7 +331,7 @@ assert.deepStrictEqual(B.scoreItemsFromSheet({ fields: ['Score'], rows: [{ Score
 }
 
 // formatos por cloud
-assert.deepStrictEqual(Object.keys(B.SCORE_FORMATS), ['oci', 'aws', 'azure', 'gcp', 'generic']);
+assert.deepStrictEqual(Object.keys(B.SCORE_FORMATS), ['oci', 'aws', 'azure', 'gcp', 'm365', 'generic']);
 assert.strictEqual(B.scoreTables('azure').recs.columns[0], 'Recomendação'); assert.strictEqual(B.scoreTables('xpto').provider, 'generic'); ok('score: tabelas vazias no formato de cada cloud (desconhecida → genérico)');
 
 // bloco completo a partir das planilhas da API
@@ -516,6 +516,62 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     BT.data.providers = prevP;
     assert.deepStrictEqual(JSON.parse(JSON.stringify(bl.map((x) => [x.categoria, x.qtd, x._known]))), [['Scale Sets (VMSS)', '2', true], ['Kubernetes (AKS)', '1', true], ['SQL Databases', '1', true], ['Coisa nova', '1', false]]);
     ok('importar: "Todos os recursos" do portal Azure em português vira o Baseline com as categorias certas');
+  }
+  // Baseline Geral somado, textos breves, capa e Microsoft 365
+  {
+    const J = (x) => JSON.parse(JSON.stringify(x));
+    const prevP = BT.data.providers;
+    BT.book = BT.book || {};
+    for (const x of ['data/providers.js', 'import/detect.js', 'import/wizard.js', 'import/zip-import.js', 'import/m365.js', 'import/auto-text.js', 'book/renderer.js']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', x), 'utf8'), { window: { BT }, console });
+    BT.core.utils.today = () => '01/12/2026'; BT.core.utils.monthLabel = (m, a) => `Novembro de ${a}`; BT.core.utils.clone = J;
+    BT.importer.mappers.raw = BT.importer.mappers.raw || { key: 'raw', dynamicColumns: (sh) => sh.fields.map((x) => ({ key: x, name: x, on: true })), map: (sh) => sh.rows.map((r) => Object.assign({}, r)) };
+    BT.importer.mappers.servers = BT.importer.mappers.servers || { key: 'servers', summary: () => [] };
+    const T = { meta: { cliente: 'Acme', mes: '11', ano: '2026' }, groups: [{ id: 'g0', title: 'Book', sections: [{ id: 'ob', title: 'Objetivo', blocks: [{ type: 'text', data: { html: '<p>Apresentar a visão técnica e operacional do ambiente do cliente, consolidando inventário, topologia, segurança, incidentes e recomendações técnicas.</p>' } }] }] },
+      { id: 'g', title: 'Visão Geral', sections: [{ id: 'bl', title: 'Baseline Geral', blocks: [{ id: 'kp', type: 'kpi', data: { title: 'x', items: [{ label: 'OCI', value: '' }] } }, { id: 'tb', type: 'table', data: { title: 'Baseline de recursos', columns: [{ name: 'Ambiente' }, { name: 'Categoria' }, { name: 'Quantidade' }], rows: [['', '', '']] } }] }] }] };
+    const bl = (provider, list) => ({ id: provider, kind: 'data', include: true, provider, api: true, tokens: [provider, 'baseline'], entry: { name: 'Baseline' }, path: provider, dest: '', how: 'new', parsed: { name: 'b', sheets: [{ name: 'b', fields: ['resource_type'], rows: list.map((x) => ({ resource_type: x })), aoa: [] }] } });
+    const sync = async (...its) => { BT.importer.zip.prepare(its, T); return BT.importer.zip.applyItems(T, its, {}); };
+    const sec = T.groups[1].sections[0]; const tb = sec.blocks.find((b) => b.id === 'tb');
+    await sync(bl('aws', ['EC2 Instance', 'EC2 Instance', 'VPC']));
+    await sync(bl('azure', ['SQL server']));
+    await sync(bl('vmware', ['Virtual Machine', 'Host ESXi']));
+    assert.deepStrictEqual(J(tb.data.rows), [['AWS', 'Servidores', '2'], ['AWS', 'VPCs', '1'], ['Azure', 'SQL Servers', '1'], ['VMware', 'Servidores', '1'], ['VMware', 'Hosts ESXi', '1']]);
+    const kpi = () => sec.blocks.find((b) => b.type === 'kpi').data.items;
+    assert.deepStrictEqual(J([kpi()[0].value, kpi()[1], sec.blocks.filter((b) => b.type === 'table').length]), ['6', { label: 'Servidores', value: '3' }, 1]);
+    ok('baseline: sincronizar uma cloud por vez soma com as outras (clouds e on-premises) na mesma planilha e nos indicadores');
+    assert.ok(!tb.data.note); ok('importação: a nota "Fonte: …" não vem por padrão');
+    await sync(bl('aws', ['EC2 Instance']), bl('azure', ['SQL server', 'SQL server']));
+    assert.deepStrictEqual(J(tb.data.rows.map((r) => r.join('|'))), ['VMware|Servidores|1', 'VMware|Hosts ESXi|1', 'AWS|Servidores|1', 'Azure|SQL Servers|2']); assert.strictEqual(kpi()[0].value, '5');
+    ok('baseline: sincronizar de novo troca só as linhas daquela cloud (sem repetir)');
+    const tx = sec.blocks.find((b) => b.type === 'text');
+    assert.ok(/soma 5 recursos em 3 ambientes/.test(tx.data.html) && /ambiente Acme em novembro de 2026/.test(T.groups[0].sections[0].blocks[0].data.html), tx.data.html);
+    tx.data.html = '<p>Texto do técnico</p>'; await sync(bl('aws', ['VPC'])); assert.strictEqual(tx.data.html, '<p>Texto do técnico</p>');
+    sec.blocks = sec.blocks.filter((b) => b.type !== 'text'); await sync(bl('aws', ['VPC'])); assert.ok(!sec.blocks.some((b) => b.type === 'text'));
+    ok('textos breves: gerados com os números, não trocam o que foi escrito e não voltam se apagados');
+    await BT.importer.zip.applyItems(T, [{ kind: 'data', include: true, provider: 'gcp', mapper: 'servers', items: [{}, {}], selected: new Set([0, 1]), columns: [], path: 'x', how: 'new', dest: 'ob', tokens: [] }], { opts: { kpi: false, charts: false } });
+    assert.ok(tb.data.rows.some((r) => r.join('|') === 'GCP|Servidores|2')); ok('baseline: ZIP sem arquivo de baseline conta as planilhas importadas');
+
+    assert.deepStrictEqual(J([BT.book.coverTime({ time: 'infraCloud', area: 'Network' }), BT.book.coverTime({ time: 'SRE', area: 'InfraCloud' }), BT.book.coverArea({}), BT.book.coverArea({ areaTecnica: 'Segurança' }), BT.book.coverArea({ areaTecnica: '' })]), ['Network', 'SRE', 'MSP', 'Segurança', '']);
+    ok('capa: Time = o escolhido no book e Área técnica = MSP, os dois editáveis (apagado some da capa)');
+
+    const sh = (name, rows) => ({ name, rows, fields: Object.keys(rows[0] || {}) });
+    const F = { name: 'x.xlsx', sheets: [sh('CollectionInfo', [{ Key: 'TenantName', Value: 'Acme' }, { Key: 'TenantId', Value: 't1' }]), sh('Users', [{ UserPrincipalName: 'a@x', AccountEnabled: 'TRUE', UserType: 'Member', Licensed: 'TRUE' }, { UserPrincipalName: 'b@x', AccountEnabled: 'FALSE', UserType: 'Member', Licensed: 'FALSE' }]),
+      sh('Licenses', [{ SkuPartNumber: 'PREMIUM', EnabledUnits: '122', ConsumedUnits: '78' }, { SkuPartNumber: 'WINDOWS_STORE', EnabledUnits: '1,000,000', ConsumedUnits: '0' }]), sh('SharePoint', [{ SiteName: 'Início', SiteUrl: 'https://x/', Owner: '', StorageUsedGB: '2,389.83', LastContentModifiedDate: '11/30/26' }]),
+      sh('Mailboxes', [{ DisplayName: 'A', PrimarySmtpAddress: 'a@x', TotalItemSizeGB: '65.56', LastLogonTime: '2020-01-01', IsDeleted: 'False' }]), sh('MFA', [{ UserPrincipalName: 'a@x', IsMfaRegistered: 'FALSE', MethodsRegistered: 'Password' }, { UserPrincipalName: 'b@x', IsMfaRegistered: 'FALSE', MethodsRegistered: 'Password' }]),
+      sh('SecureScore', [{ CurrentScore: '70.22', MaxScore: '267', ScorePercent: '26.3' }]), sh('Findings', [{ Area: 'Identity', Severity: 'High', Finding: 'f', Recommendation: 'r' }])] };
+    assert.ok(BT.importer.m365.isAssessment(F) && !BT.importer.m365.isAssessment({ sheets: [sh('CSV', [{ a: 1 }])] }));
+    const its = await BT.importer.m365.items(BT.importer.m365.fromAssessment(F), { api: false, key: {} });
+    const rowsOf = (t) => its.find((x) => x.tableTitle === t).parsed.sheets[0].rows;
+    assert.deepStrictEqual(J([rowsOf('Licenças MS 365').length, rowsOf('SharePoint')[0]['Uso (GB)'], rowsOf('SharePoint')[0]['Última atividade'], rowsOf('Contas sem MFA').map((r) => r['Usuário'])]), [1, '2389,83', '2026-11-30', ['a@x']]);
+    assert.strictEqual(its.find((x) => x.origin === 'score-m365').blocks[0].data.items[0].value, '26.3'); // 26,3% (e não 70,22)
+    ok('Microsoft 365: planilha do assessment vira as seções do book (pontuação em %, licença gratuita sem uso e conta bloqueada de fora)');
+    BT.store = Object.assign(BT.store || {}, { makeSection: (x) => Object.assign({ id: BT.uid('sec'), blocks: [] }, x), makeGroup: (x) => Object.assign({ id: BT.uid('grp'), sections: [] }, x) });
+    const g365 = { id: 'm', title: 'Microsoft 365', provider: '', sections: [{ id: 'sx', title: 'Security', blocks: [] }] }; T.groups.push(g365);
+    BT.importer.zip.prepare(its, T); await BT.importer.zip.applyItems(T, its, {});
+    const sx = g365.sections.find((x) => x.id === 'sx');
+    assert.ok(sx.blocks.some((b) => b.type === 'score') && g365.sections.some((x) => x.title === 'Exchange') && /26,3%/.test(sx.blocks.find((b) => b.type === 'text').data.html));
+    ok('Microsoft 365: usa o menu feito à mão (sem provedor) e a seção "Security", com texto breve');
+    assert.deepStrictEqual(J(BT.importer.m365.findings([{ kind: 'm365_domains', rows: [{ 'Domínio': 'x.com', SPF: 'Não verificado', DMARC: 'Não', 'Política DMARC': '' }] }]).map((r) => r.Achado)), ['DMARC ausente em x.com']); ok('Microsoft 365: domínio sem resposta de DNS não vira recomendação');
+    BT.data.providers = prevP;
   }
   const L = BT.importer.legacy;
   const sess = {

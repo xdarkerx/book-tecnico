@@ -49,7 +49,7 @@
     return { fixed, managed, summary };
   }
 
-  const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'snmp', 'zabbix', 'glpi', 'wazuh', 'defender'];
+  const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'm365', 'snmp', 'zabbix', 'glpi', 'wazuh', 'defender'];
 
   const FORMS = {
     oci: {
@@ -78,6 +78,10 @@
       help: 'Oracle VM 3.x (OVM Manager): preenche o menu <b>On-Premises</b> do book — <b>Servidores</b> (VMs com SO, estado, CPU, memória, server pool e servidor OVS), <b>Storage</b> (repositórios), <b>Networking</b>, <b>Baseline</b> e <b>Geral</b> (versão, server pools e servidores). Use um usuário do OVM Manager (a API fica na porta 7002). O IP das VMs só aparece quando o guest reporta ao OVM.',
       fields: [['url', 'URL do OVM Manager', 'https://ovmm.empresa.local:7002'], ['user', 'Usuário', 'admin'], ['password', 'Senha', '', 'secret'],
         ['pools', 'Server pools (separados por vírgula; vazio = todos)', 'Pool-PRD, Pool-HML'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    m365: {
+      help: 'Preenche o menu <b>Microsoft 365</b> do book (tenant, licenças, SharePoint e OneDrive, Exchange, segurança e saúde dos serviços) e as <b>Melhorias</b>. Crie um <b>App Registration</b> no tenant do cliente com estas permissões de <b>aplicativo</b> do Microsoft Graph e o consentimento de administrador: <code>Directory.Read.All</code>, <code>Organization.Read.All</code>, <code>Reports.Read.All</code>, <code>Sites.Read.All</code>, <code>SecurityEvents.Read.All</code>, <code>ServiceHealth.Read.All</code>, <code>AuditLog.Read.All</code> e <code>UserAuthenticationMethod.Read.All</code>. Todas são só de leitura. <b>Sem o app?</b> Rode o script de assessment e envie a planilha .xlsx em <b>Importar arquivo</b> (as regras do Exchange só vêm por ela; a saúde dos serviços, só por esta conexão).',
+      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret']]
     },
     snmp: {
       help: 'Preenche o <b>Storage</b> do menu <b>On-Premises</b> com o painel <b>Saúde operacional e pontos de atenção</b> (localidades, saúde do parque, capacidade crítica e pontos críticos) e a planilha dos storages físicos. Fabricantes: <b>Dell</b> (PowerVault ME, EqualLogic, Compellent), <b>Seagate</b> (Exos/AssuredSAN), <b>Synology</b>, <b>QNAP</b> e <b>TrueNAS</b> — detectados sozinhos; o que o modelo não expõe por SNMP fica em branco. Habilite o <b>SNMP v2c</b> (somente leitura) em cada storage e libere a porta <b>UDP 161</b> a partir deste servidor.',
@@ -128,6 +132,7 @@
       else if (j.zabbix || /zabbix/i.test(j.url || '')) out.zabbix = Object.assign({ url: j.url, apiToken: j.apiToken || j.token }, j.zabbix || {});
       else if (j.wazuh) out.wazuh = j.wazuh;
       else if (j.defender) out.defender = j.defender;
+      else if (j.m365) out.m365 = j.m365;
       else if (j.glpi || j.app_token || j.appToken && j.userToken) out.glpi = Object.assign({ url: j.url, appToken: j.app_token || j.appToken, userToken: j.user_token || j.userToken }, j.glpi || {});
       else if (j.AccessKeyId || j.accessKeyId) out.aws = { accessKeyId: j.AccessKeyId || j.accessKeyId, secretAccessKey: j.SecretAccessKey || j.secretAccessKey, sessionToken: j.SessionToken || j.sessionToken || '' };
       return out;
@@ -333,7 +338,9 @@
     network: { aws: 'VPCs', oci: 'VCNs', azure: 'VNets', gcp: 'VPCs', vmware: 'Port groups e switches', ovm: 'Redes' },
     storage: { vmware: 'Datastores', ovm: 'Repositórios' } };
   const ONPREM = ['vmware', 'ovm'];
-  const kindLabel = (p, kind) => (SERVICE[kind] && SERVICE[kind][p]) || ((KINDS.find((x) => x[0] === kind) || [kind, kind])[1].replace(/^\S+\s/, '').replace(/ \(.*\)$/, ''));
+  // conectores com tipos próprios (não usam os tipos das clouds): tudo é buscado
+  const OWN_KINDS = { m365: [['tenant', 'Geral'], ['licenses', 'Licenças'], ['storage', 'SharePoint e OneDrive'], ['exchange', 'Exchange'], ['security', 'Segurança (pode levar alguns minutos)'], ['health', 'Saúde dos serviços']] };
+  const kindLabel = (p, kind) => (OWN_KINDS[p] && (OWN_KINDS[p].find((x) => x[0] === kind) || [])[1]) || (SERVICE[kind] && SERVICE[kind][p]) || ((KINDS.find((x) => x[0] === kind) || [kind, kind])[1].replace(/^\S+\s/, '').replace(/ \(.*\)$/, ''));
   const ONPREM_DEST = { servers: ['Servidores', 'servers'], storage: ['Storage', 'storage'], network: ['Networking', 'network'] };
   const ALL_KINDS = ['servers', 'storage', 'network', 'backup', 'baseline', 'tenant', 'score'];
   /** Planilhas de uma cloud (do servidor ou do ZIP do baseline) → itens da revisão, iguais aos da sincronização:
@@ -440,12 +447,13 @@
     const per = pf.period || { from: `${y}-${pad(mo)}-01`, to: `${y}-${pad(mo)}-${pad(new Date(y, mo, 0).getDate())}` };
       const items = []; const errors = [];
       const sources = configured.filter((x) => !pf.sources || !pf.sources.length || pf.sources.includes(x) || pf.sources.includes(typeOf(x)));
-      const kinds = pf.kinds && pf.kinds.length ? pf.kinds : ALL_KINDS;
+      const cloudKinds = pf.kinds && pf.kinds.length ? pf.kinds : ALL_KINDS;
+      const kindsOf = (p) => (OWN_KINDS[p] ? OWN_KINDS[p].map((x) => x[0]) : cloudKinds);
       // progresso: cada tipo de dado de cada cloud é um passo (ferramentas como Zabbix e GLPI: um passo só)
-      const total = sources.reduce((n, k) => n + (P()[typeOf(k)].tool ? 1 : kinds.length), 0) || 1;
+      const total = sources.reduce((n, k) => n + (P()[typeOf(k)].tool ? 1 : kindsOf(typeOf(k)).length), 0) || 1;
       let done = 0;
       for (const k of sources) {
-        const p = typeOf(k); const label = labelOf(k);
+        const p = typeOf(k); const label = labelOf(k); const kinds = kindsOf(p);
         const account = multiOf(p) ? accName(provs, k) : '';
         const primary = k === p; // a 1ª conta assume o menu da cloud que já existe no book
         const who = `${P()[p].display}${account ? ' · ' + account : ''}`;
@@ -478,6 +486,7 @@
           r.errors.forEach((e) => errors.push(`${label}${e.kind !== p ? '/' + e.kind : ''}: ${e.message}`));
           const vsev = (pf.vulns && pf.vulns.severities) || ['Crítica', 'Alta'];
           if (P()[p].tool) r.results.forEach((res) => items.push(...toolItems(p, res, { key: k, severities: vsev, book: key }).map((it) => (account ? Object.assign(it, { path: it.path.replace(P()[p].label, label) }) : it))));
+          else if (p === 'm365') items.push(...await BT.importer.m365.items(r.results, { label, account, primary, k, key }));
           else items.push(...await cloudItems(p, r.results, { label, account, primary, k, key, pf, vsev }));
         } catch (e) { errors.push(`${label}: ${e.message}`); }
       }
@@ -540,7 +549,7 @@
     vulnBox.append(h('div', { class: 'lbl', style: { margin: '16px 0 8px' } }, 'Vulnerabilidades (CVEs) — severidades'), h('div', { class: 'cprow' }, VSEV.map(([v, l]) => chk(vulnSev, v, l))),
       h('div', { class: 'cx-help', style: { marginTop: '6px' } }, 'Entram em Operações › Vulnerabilidades, uma linha por CVE com os servidores afetados. Nas clouds, marque "🐞 Vulnerabilidades (CVEs)" acima para usar o serviço de segurança da cloud (OCI Vulnerability Scanning, Amazon Inspector, Defender for Cloud, Security Command Center).'));
     const refresh = () => {
-      kindsBox.hidden = ![...selP].some((k) => !P()[typeOf(k)].tool);
+      kindsBox.hidden = ![...selP].some((k) => !P()[typeOf(k)].tool && !P()[typeOf(k)].saas);
       vulnBox.hidden = !([...selP].some((k) => ['wazuh', 'defender'].includes(typeOf(k))) || (selK.has('vulns') && !kindsBox.hidden));
       periodBox.hidden = ![...selP].some((k) => ['zabbix', 'glpi'].includes(typeOf(k)));
       zbxBox.hidden = ![...selP].some((k) => typeOf(k) === 'zabbix');

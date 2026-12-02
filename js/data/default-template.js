@@ -36,12 +36,28 @@
     };
   }
 
+  // Microsoft 365: mesmas seções e planilhas da sincronização (js/import/m365.js)
+  function m365Group() {
+    const P = BT.data.providers.m365;
+    return {
+      title: P.label, icon: P.icon, separator: true, provider: 'm365', subtitle: '', collapsed: true,
+      sections: [
+        { title: 'Geral', icon: '🏷️', blocks: [table(['Tenant', 'Tenant ID', 'Domínio padrão', 'Domínios', 'Usuários', 'Ativos', 'Bloqueados', 'Licenciados', 'Convidados'], [], [], 'Tenant')] },
+        { title: 'Licenças', icon: '📝', blocks: [table(['Licença', 'Compradas', 'Atribuídas', 'Livres'], [], [], 'Licenças MS 365')] },
+        { title: 'Uso SharePoint & OneDrive', icon: '☁️', blocks: [table(['Usuário', 'Conta', 'Uso (GB)', 'Última atividade'], [], [], 'OneDrive'), table(['Site', 'URL', 'Responsável', 'Uso (GB)', 'Última atividade'], [], [], 'SharePoint')] },
+        { title: 'Exchange', icon: '📧', blocks: [table(['Nome', 'E-mail', 'Uso (GB)', 'Itens', 'Última atividade', 'Criada em'], [], [], 'Caixas de e-mail'), table(['Regra', 'Estado', 'O que faz'], [1], [], 'Regras do Exchange')] },
+        { title: 'Segurança', icon: '🔒', blocks: [{ type: 'score', data: { title: 'Microsoft Secure Score', items: [{ label: P.label, value: '', source: 'Microsoft Secure Score', detail: '' }], note: '', ...BT.blocks.scoreTables('m365') } }, table(['Função', 'Nome', 'Usuário'], [], [], 'Administradores globais'), table(['Nome', 'Usuário', 'Licenciado', 'Métodos'], [], [], 'Contas sem MFA'), table(['Domínio', 'SPF', 'DMARC', 'Política DMARC', 'DKIM'], [], [], 'Autenticação de e-mail por domínio')] },
+        { title: 'Saúde dos serviços', icon: '📈', blocks: [table(['ID', 'Serviço', 'Tipo', 'Título', 'Início', 'Resolvido'], [2, 5], [], 'Alertas do 365 no mês')] }
+      ]
+    };
+  }
+
   BT.data.defaultTemplate = function () {
     const now = new Date();
     return {
       meta: {
         cliente: '', mes: String(now.getMonth() + 1).padStart(2, '0'), ano: String(now.getFullYear()),
-        responsavel: '', time: 'infraCloud', subtitulo: 'Relatório Mensal de Infraestrutura e Operações',
+        responsavel: '', time: '', areaTecnica: 'MSP', subtitulo: 'Relatório Mensal de Infraestrutura e Operações',
         ambientes: '', logoCliente: '', mostrarSumario: false,
         governanca: { codigo: '', area: '', tipo: '', status: '', vigencia: '', classificacao: '', versao: '', paginas: '' }
       },
@@ -66,7 +82,7 @@
             // Aplicações, Serviços e Otimização de custos ficam de fora do padrão (nem todo cliente usa): quem usa adiciona a seção
           ]
         },
-        providerGroup('oci'), providerGroup('aws'), providerGroup('azure'), providerGroup('gcp'), providerGroup('vmware'),
+        providerGroup('oci'), providerGroup('aws'), providerGroup('azure'), providerGroup('gcp'), providerGroup('vmware'), m365Group(),
         {
           title: 'Storage Físico', icon: '🗄️', separator: true, collapsed: true,
           sections: [

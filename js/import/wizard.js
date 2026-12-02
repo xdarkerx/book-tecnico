@@ -14,7 +14,7 @@
       step: 1, file: null, sheetIdx: 0, provider: 'generic', mode: 'servers',
       columns: [], items: [], selected: new Set(), search: '',
       targetBlockId: opts.targetBlockId || null,
-      dest: { sectionId: null, newGroupId: '', newTitle: '', how: 'new', addKpi: true, addCharts: true, splitBy: '', title: '', note: true }
+      dest: { sectionId: null, newGroupId: '', newTitle: '', how: 'new', addKpi: true, addCharts: true, splitBy: '', title: '', note: false }
     };
     const modal = BT.ui.modal.open({ title: '☁️ Importar dados de cloud', size: 'lg', body: h('div'), footer: [] });
     const body = modal.body;
@@ -57,6 +57,11 @@
       body.querySelector('.wz-drop').innerHTML = '<div class="di">⏳</div><div>Lendo arquivo…</div>';
       try {
         W.file = await BT.importer.readFile(file);
+        // planilha do assessment do Microsoft 365: vai para a revisão (várias seções de uma vez)
+        if (BT.importer.m365 && !W.targetBlockId && BT.importer.m365.isAssessment(W.file)) {
+          modal.close();
+          return BT.importer.zip.review(await BT.importer.m365.itemsFromFile(W.file, BT.store.state), null, null, `📄 Microsoft 365 — ${file.name}`);
+        }
         if (!W.file.sheets.length) throw new Error('Nenhum dado encontrado no arquivo.');
         const names = W.file.sheets.map((s) => s.name);
         W.provider = BT.importer.detect.provider(W.file.sheets[0].fields, file.name, names);
@@ -210,7 +215,7 @@
       D.newTitle = m.section || 'Dados importados';
       D.how = 'new';
       const firstTable = sec && sec.blocks.find((b) => b.type === 'table');
-      if (firstTable && BT.blocks.isEmpty(firstTable)) D.how = 'replace';
+      if (firstTable && (BT.blocks.isEmpty(firstTable) || (W.mode === 'baseline' && BT.importer.findBaselineTable(sec)))) D.how = 'replace';
       D.addKpi = W.mode !== 'raw';
     }
 
@@ -301,7 +306,14 @@
           const kpiBlock = D.addKpi ? { id: BT.uid('blk'), type: 'kpi', include: true, data: kpi } : null;
           const existing = sec.blocks.find((b) => b.type === 'table');
 
-          if ((D.how === 'replace' || D.how === 'append') && existing) {
+          const bl = W.mode === 'baseline' && D.how !== 'new' && BT.importer.findBaselineTable(sec);
+          if (bl) {
+            // Baseline Geral: troca só as linhas deste ambiente e soma com as outras clouds / on-premises
+            const ai = cols.findIndex((c) => c.key === 'ambiente');
+            const mine = [...new Set(ai >= 0 ? toRows(items).map((r) => r[ai]) : [BT.data.providers[W.provider].label])];
+            BT.importer.mergeBaseline(bl, columns, toRows(items), note, { replace: D.how === 'append' ? [] : mine, source: mine[0] });
+            BT.importer.refreshBaseline(sec, bl, { kpi: D.addKpi, charts: D.addCharts });
+          } else if ((D.how === 'replace' || D.how === 'append') && existing) {
             applyToTable(existing, D.how, columns, toRows(items), note);
             if (kpiBlock) sec.blocks.splice(sec.blocks.indexOf(existing), 0, kpiBlock);
             if (D.addCharts && D.how === 'replace') BT.importer.insertCharts(sec, existing, BT.importer.distCharts(W.mode, existing.id, cols));
@@ -347,8 +359,50 @@
       d.rows = rows;
       d.compact = rows.length > 40 || columns.length > 7;
     }
-    if (note) d.note = note;
+    if (note) d.note = note; else if (how !== 'append') clearNote(d);
   }
+  /** nota automática ("Fonte: … importado/sincronizado em …") de uma carga anterior sai; a escrita pelo técnico fica */
+  function clearNote(d) { if (/^Fonte: .*(importado|sincronizado) em \d/.test(d.note || '')) { d.note = ''; d.notes = {}; } }
+
+  // ── Baseline Geral: uma planilha só, com as linhas de todas as clouds e do on-premises ──
+  const colAt = (d, re) => (d.columns || []).findIndex((c) => re.test(String(c.name || c).trim()));
+  const hasRows = (b) => (b.data.rows || []).some((r) => r.some((v) => String(v ?? '').trim()));
+  /** A planilha de baseline da seção (colunas Ambiente + Categoria) ou, sem ela, uma vazia. */
+  BT.importer.findBaselineTable = function (sec) {
+    const tables = sec.blocks.filter((b) => b.type === 'table');
+    return tables.find((b) => colAt(b.data, /^ambiente$/i) >= 0 && colAt(b.data, /^categoria$/i) >= 0) || tables.find((b) => !hasRows(b)) || null;
+  };
+  /** Troca só as linhas dos ambientes em o.replace e mantém as outras. Vazia: assume as colunas da fonte. */
+  BT.importer.mergeBaseline = function (block, columns, rows, note, o = {}) {
+    const d = block.data;
+    if (!hasRows(block)) { applyToTable(block, 'replace', columns, rows, ''); d.notes = {}; }
+    else {
+      const ai = colAt(d, /^ambiente$/i); const drop = new Set((o.replace || []).filter(Boolean));
+      if (ai >= 0) d.rows = d.rows.filter((r) => !drop.has(String(r[ai] ?? '').trim()));
+      applyToTable(block, 'append', columns, rows, '');
+    }
+    // nota: uma parte por fonte (a da fonte sincronizada de novo é trocada)
+    if (note) { d.notes = d.notes || {}; d.notes[o.source || ''] = note.replace(/^Fonte: /, ''); d.note = 'Fonte: ' + Object.values(d.notes).join(' · '); } else clearNote(d);
+    return d;
+  };
+  /** Indicadores (total de todos os ambientes) e gráficos do baseline, a partir da planilha já somada. */
+  BT.importer.refreshBaseline = function (sec, table, opts = {}) {
+    const d = table.data; const ci = colAt(d, /^categoria$/i), qi = colAt(d, /^quantidade$/i), ai = colAt(d, /^ambiente$/i);
+    if (ci < 0 || qi < 0) return;
+    if (opts.kpi !== false) {
+      const byCat = new Map();
+      d.rows.forEach((r) => { const c = String(r[ci] || '').trim(); if (c) byCat.set(c, (byCat.get(c) || 0) + (parseInt(r[qi]) || 0)); });
+      const data = { title: '', items: M().baseline.summary([...byCat].sort((x, y) => y[1] - x[1]).map(([categoria, n]) => ({ categoria, qtd: String(n) }))) };
+      const prev = sec.blocks[sec.blocks.indexOf(table) - 1];
+      if (prev && prev.type === 'kpi') prev.data = data;
+      else sec.blocks.splice(sec.blocks.indexOf(table), 0, { id: BT.uid('blk'), type: 'kpi', include: true, data });
+    }
+    if (opts.charts !== false) {
+      const charts = BT.importer.distCharts('baseline', table.id, d.columns.map((c, i) => ({ key: i === ci ? 'categoria' : i === qi ? 'qtd' : '' })));
+      if (ai >= 0 && new Set(d.rows.map((r) => r[ai]).filter(Boolean)).size > 1) charts.push(BT.blocks.chartFromTable(table.id, ai, { title: 'Recursos por ambiente', kind: 'donut', table: { valueCol: qi, top: 10 } }));
+      BT.importer.insertCharts(sec, table, charts);
+    }
+  };
 
   /** Gráficos de distribuição sugeridos por tipo de importação (ligados à planilha). */
   BT.importer.distCharts = function (mode, tableId, cols) {

@@ -48,8 +48,8 @@
   const note = (html) => `<div class="ipn-note">${icon('info', 18, C.p)}<div>${html}</div></div>`;
   /** parte do painel ligada? (d.show[k] === false esconde) */
   const on = (d, k) => !(d.show && d.show[k] === false);
-  /** fonte no rodapé do painel (pode ser desligada no editor) */
-  const src = (t, d) => (t && (!d || on(d, 'fonte')) ? `<div class="ipn-src">${esc(t)}</div>` : '');
+  /** fonte no rodapé do painel (desligada por padrão; liga no editor) */
+  const src = (t, d) => (t && d && d.show && d.show.fonte === true ? `<div class="ipn-src">${esc(t)}</div>` : '');
   /** linha de indicadores: list = [[chave, html]]; cada um pode ser desligado no editor (show['k_' + chave]) */
   const kpiRow = (d, list) => { const ks = list.filter(([k, x]) => x && on(d, 'k_' + k)).map(([, x]) => x); return ks.length ? `<div class="ipn-kpis${ks.length >= 5 ? ' k5' : ''}" style="--n:${ks.length}">${ks.join('')}</div>` : ''; };
   const wOn = (d, list) => list.filter(([k]) => on(d, 'k_' + k)).map(([, l, v]) => [l, v]);
@@ -503,7 +503,7 @@
         const redraw = () => { const x = resolve(type, d, ctx); prev.innerHTML = def.isEmpty(x) ? `<p style="color:#8890b0;text-align:center;padding:20px">${esc(def.emptyText)}</p>` : def.html(x); };
         redraw();
         const extra = def.extra ? def.extra(d, () => { ctx.save(); redraw(); }) : [];
-        const box = (k, l) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: d.show[k] !== false, onchange: (e) => { d.show[k] = e.target.checked; ctx.save(); redraw(); } }), l]);
+        const box = (k, l) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: k === 'fonte' ? d.show[k] === true : d.show[k] !== false, onchange: (e) => { d.show[k] = e.target.checked; ctx.save(); redraw(); } }), l]);
         return h('div', {}, [
           BT.blocks.titleInput(block, ctx),
           h('div', { class: 'cprow', style: { marginBottom: '6px' } }, [...def.show, ['fonte', 'Fonte no rodapé']].map(([k, l]) => box(k, l))),
