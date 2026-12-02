@@ -32,8 +32,22 @@
       el.appendChild(c instanceof Node ? c : document.createTextNode(String(c)));
     };
     add(children);
+    if (el.querySelector && el.classList && el.classList.contains('fd')) linkLabel(el);
+    else if (el.classList && /(img-opts|score-fmt|ipn-from-row|cprow)/.test(el.className)) nameByNeighbor(el);
     return el;
   };
+  /** Campo (.fd): liga o rótulo ao campo, para clicar no nome e para leitores de tela. */
+  const nameByNeighbor = (el) => [...el.children].forEach((f) => {
+    if (!/^(SELECT|INPUT)$/.test(f.tagName) || f.type === 'hidden' || f.title || f.placeholder || f.getAttribute('aria-label')) return;
+    const t = f.previousElementSibling && f.previousElementSibling.textContent.trim();
+    if (t && t.length < 60) f.setAttribute('aria-label', t.replace(/:$/, ''));
+  });
+  let fieldSeq = 0;
+  function linkLabel(el) {
+    const l = [...el.children].find((c) => c.tagName === 'LABEL' && !c.htmlFor && !c.querySelector('input,select,textarea'));
+    const f = l && [...el.querySelectorAll('input:not([type=hidden]),select,textarea')].find((c) => !c.closest('label'));
+    if (f) { f.id = f.id || 'fd-' + ++fieldSeq; l.htmlFor = f.id; }
+  }
 
   U.debounce = (fn, ms = 300) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 

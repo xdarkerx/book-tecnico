@@ -55,6 +55,27 @@
     }
   };
 
+  const PANEL_DATA = { 'vm-panel': ['vms'], 'object-storage': ['buckets'], 'backup-panel': ['policies', 'jobs'], 'storage-health': ['devices'] };
+  /** Tira do bloco os números do mês (o título, as opções e o texto escrito à mão ficam). */
+  function clearData(b, s) {
+    const d = b.data || {};
+    if (PANEL_DATA[b.type]) { PANEL_DATA[b.type].forEach((k) => (d[k] = [])); d.period = ''; }
+    if (b.type === 'monitor') d.z = null;
+    if (b.type === 'topology') d.model = { networks: [], hubs: [], links: [] };
+    if (b.type === 'score') {
+      (d.items || []).forEach((i) => { i.value = ''; i.detail = ''; });
+      ['recs', 'alerts'].forEach((k) => { if (d[k]) d[k].rows = []; });
+      ['history', 'compareWith', 'month'].forEach((k) => delete d[k]);
+    }
+    if (b.type === 'chart' && d.source !== 'table') (d.series || []).forEach((x) => (x.values = (x.values || []).map(() => '')));
+    if (b.type === 'text' && d.auto) {
+      const same = plain(d.html) === plain(d.auto); // ninguém mexeu no texto automático: sai, e a sincronização escreve o novo
+      delete d.auto;
+      if (same) { d.html = ''; delete s.autoText; }
+    }
+  }
+  const plain = (x) => String(x || '').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+
   const S = {
     MONTHS, AREAS, cookie, pointer, remote,
     monthShort: (m) => (MONTHS[Number(m) - 1] || '—').slice(0, 3),
@@ -95,6 +116,7 @@
     async remove(id) { await BT.api.deleteBook(id); if (pointer.get().id === id) pointer.clear(); },
 
     /** Copia um estado. mode 'structure' limpa planilhas, imagens e KPIs (mantém textos). */
+    /** 'structure': só a estrutura e o que o técnico escreveu. Dados da sincronização e textos automáticos saem. */
     copyState(src, mode) {
       const st = BT.core.utils.clone(src);
       const ids = {};
@@ -105,6 +127,7 @@
         if (b.type === 'table') { b.data.rows = [b.data.columns.map(() => '')]; b.data.note = ''; }
         if (b.type === 'image') b.data.images = [];
         if (b.type === 'kpi') b.data.items.forEach((i) => (i.value = ''));
+        clearData(b, s);
       }); }); });
       BT.core.utils.remapBlockRefs(st.groups.flatMap((g) => g.sections.flatMap((s) => s.blocks)), ids);
       st.ui = { route: 'cover' };

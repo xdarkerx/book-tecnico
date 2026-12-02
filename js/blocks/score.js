@@ -74,7 +74,6 @@
   // ── comparativo: pontuação dos books dos meses anteriores (data.history = [{ label, mes: 'AAAA-MM', value }], data.month = mês do book) ──
   const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   const mesLabel = (m) => { const [y, mo] = String(m).split('-'); return `${MES[Number(mo) - 1] || mo}/${String(y).slice(2)}`; };
-  const prevMonth = (m) => { const [y, mo] = String(m).split('-').map(Number); const d = new Date(y, mo - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
   const hist = (d, label) => (d.history || []).filter((x) => x.label === label && d.month && x.mes < d.month && num(x.value) != null);
   /** Meses anteriores com pontuação guardada (do mais antigo ao mais recente). */
   const prevMonths = (d) => [...new Set((d.history || []).filter((x) => d.month && x.mes < d.month && num(x.value) != null).map((x) => x.mes))].sort();
@@ -91,7 +90,6 @@
     return { text: `${mesLabel(prev.mes)}: ${fmt(p)} · ${arrow}`, color: diff > 0 ? '#00a37a' : diff < 0 ? '#d64545' : '#9098b8' };
   }
   const fmtN = (n) => String(n).replace('.', ',');
-  const cmp = (d, i) => { const c = compare(d, i); return c ? `<div class="bscore-cmp" style="color:${c.color}">${BT.esc(c.text)}</div>` : ''; };
   const chart = (data, ctx) => BT.blocks.renderBook({ type: 'chart', include: true, data: Object.assign({ source: 'manual', table: {}, showValues: true, legend: true, height: 220, unit: '' }, data) }, ctx);
   /** Gráfico de evolução (opcional). Os gráficos de risco saíram: o cartão e as tabelas já trazem os números por risco. */
   function extras(b, ctx) {
@@ -178,7 +176,7 @@
         d.items.forEach((it, i) => {
           if (!it.desc && !it.risk) { const p = parts(it); if (p.desc || p.risk) Object.assign(it, p); } // detalhe antigo "Excelente · risk score N" vira os dois campos
           const set = (k) => (e) => { it[k] = e.target.value; ctx.save(); if (k === 'value') badge.replaceWith(badge = mk()); };
-          const mk = () => { const n = num(it.value); const lv = level(n); return h('span', { class: 'score-badge', style: { background: lv.c } }, n == null ? '—' : lv.t); };
+          const mk = () => { const n = num(it.value); const lv = level(n); return h('span', { class: 'score-badge', style: { background: n == null ? '#5f6788' : lv.c } }, n == null ? '—' : lv.t); };
           let badge = mk();
           list.appendChild(h('div', { class: 'score-row' }, [
             h('input', { class: 'inp', value: it.label, placeholder: 'Cloud / conta (ex.: AWS · PRD)', oninput: set('label') }),

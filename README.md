@@ -137,7 +137,7 @@ aberto, tela e URL) é gravada no armazenamento ativo. Se o cookie do book se pe
 
 A troca pode copiar books, templates, conexões e sessões para o outro banco (nos dois sentidos).
 Variáveis opcionais: `PORT=5173`, `HOST=0.0.0.0` (libera acesso pela rede), `BOOK_DATA_DIR=/caminho/dos/dados`,
-`BOOK_STORAGE=sqlite|mongo` (fixa o banco), `BOOK_TRUST_PROXY=1` (só atrás de um proxy reverso: usa o IP do cabeçalho `X-Forwarded-For` nos logs e no bloqueio de força bruta), `BOOK_DB_FILE` (caminho do SQLite), `MONGO_URL` e `MONGO_DB`.
+`BOOK_STORAGE=sqlite|mongo` (fixa o banco), `BOOK_TRUST_PROXY=1` (só atrás de um proxy reverso: usa o IP do cabeçalho `X-Forwarded-For` nos logs e no bloqueio de força bruta), `BOOK_DB_FILE` (caminho do SQLite), `MONGO_URL`, `MONGO_DB` e `BOOK_ALLOWED_HOSTS=book.empresa.com` (sem login e só nesta máquina, a API só responde a `localhost` e `127.0.0.1`; use para liberar outro nome, ex.: proxy na mesma máquina).
 
 Abrir o `book-tecnico.html` direto (duplo-clique) também funciona, mas os books ficam só naquele navegador e as
 conexões de cloud ficam indisponíveis.

@@ -52,11 +52,14 @@ async function main() {
   // ── entradas malformadas ────────────────────────────────
   assert.strictEqual((await call('GET', '/api/clients', undefined, { cookie: 'outro=100%; x=%E0%A4%A' })).status, 200); ok('cookie malformado de outro app não derruba a API');
   assert.match(await raw(port, 'GET /%E0%A4%A HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'), /^HTTP\/1\.1 400/); ok('URL com codificação inválida → 400');
-  for (const p of ['/js/../../package.json', '/js/%2e%2e/%2e%2e/package.json', '/js/..%5c..%5cpackage.json', '/css/%00.css']) {
+  for (const p of ['/js/..%2fpackage.json', '/js/..%5cpackage.json', '/js/%2e%2e%2fpackage.json', '/js/%2e%2e%5cpackage.json', '/assets/..%2f..%2fpackage.json', '/js/x%2f..%2f..%2fpackage.json', '/..%2fpackage.json', '/js/../../package.json', '/js/%2e%2e/%2e%2e/package.json', '/js/..%5c..%5cpackage.json', '/css/%00.css']) {
     const r = await raw(port, `GET ${p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`);
     assert.ok(!/"name":\s*"book-tecnico"/.test(r), 'vazou ' + p);
   }
-  ok('caminhos com ../, %2e%2e, barra invertida e byte nulo não vazam arquivos');
+  for (const p of ['/js/..%2fserver%2findex.js', '/css/..%2f.gitignore', '/js/..%5ctools%5ctest-edge.js', '/js/app.js::$DATA']) assert.match(await raw(port, `GET ${p} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n`), /^HTTP\/1\.1 (403|404|200 OK[\s\S]*<!doctype html)/i, p);
+  ok('caminhos com ../, %2e%2e, %2f, barra invertida e byte nulo não vazam arquivos (nem o código do servidor)');
+  assert.match(await raw(port, 'GET /api/clients HTTP/1.1\r\nHost: site-malicioso.com\r\nConnection: close\r\n\r\n'), /^HTTP\/1\.1 403/);
+  assert.match(await raw(port, `GET /api/health HTTP/1.1\r\nHost: localhost:${port}\r\nConnection: close\r\n\r\n`), /^HTTP\/1\.1 200/); ok('só nesta máquina e sem login: outro nome de site não lê a API (DNS rebinding)');
   assert.strictEqual((await call('PUT', '/api/book' + bk('A', 2026, '01', 'X'), '{isso não é json')).status, 400); ok('JSON inválido → 400');
   assert.strictEqual((await call('PUT', '/api/book' + bk('A', 2026, '01', 'X'), 'null')).status, 400); ok('corpo "null" → 400');
   assert.strictEqual((await call('PUT', '/api/book' + bk('A', 2026, '01', 'X'), { meta: 'x', groups: [] })).status, 400); ok('meta que não é objeto → 400');

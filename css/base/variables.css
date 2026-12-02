@@ -6,7 +6,7 @@
 
   /* Superfícies do app (tema escuro) */
   --bg:#0e1020; --sf:#141829; --sf2:#1a2038; --sf3:#1f2645; --sf4:#262f55;
-  --bd:#252d4a; --bd2:#323b62; --tx:#e8eaf5; --tx2:#b9bdd6; --mt:#6b7394;
+  --bd:#252d4a; --bd2:#323b62; --tx:#e8eaf5; --tx2:#b9bdd6; --mt:#8a92b5;
 
   /* Tipografia */
   --sans:'Poppins',system-ui,sans-serif;
@@ -24,6 +24,7 @@
   --focus:0 0 0 3px rgba(94,63,225,.35);
 
   /* Tema (escuro é o padrão) */
+  --p-tx:#a896ff;             /* roxo da marca como texto (legível no fundo escuro) */
   --tx-strong:#fff;          /* texto de itens selecionados */
   --label:rgba(134,210,239,.75); /* rótulos em caixa-alta (menus, paleta) */
   --glow:rgba(94,63,225,.22); /* brilho do fundo das telas cheias */
@@ -38,7 +39,7 @@
   --sky:#1a6f9a; --ok:#008a68; --warn:#9a6c00; --pink:#b8305f;
   --shadow:0 18px 50px rgba(23,28,55,.16);
   --shadow-sm:0 8px 24px rgba(23,28,55,.10);
-  --tx-strong:#171c37; --label:#1a6f9a;
+  --p-tx:#5E3FE1; --tx-strong:#171c37; --label:#1a6f9a;
   --glow:rgba(94,63,225,.10);
   --scheme:light;
   color-scheme:light;

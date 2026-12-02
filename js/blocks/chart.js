@@ -98,7 +98,7 @@
         const grid = h('table', { class: 'etbl chart-grid' });
         const hr = h('tr', {}, [h('th', {}, h('div', { class: 'th-wrap' }, h('span', { class: 'th-in' }, 'Rótulo')))]);
         d.series.forEach((s, si) => hr.appendChild(h('th', {}, h('div', { class: 'th-wrap' }, [
-          h('input', { class: 'th-in', value: s.name, oninput: (e) => { s.name = e.target.value; save(); } }),
+          h('input', { class: 'th-in', title: 'Nome da série', value: s.name, oninput: (e) => { s.name = e.target.value; save(); } }),
           d.series.length > 1 ? h('button', { class: 'mini-btn', title: 'Remover série', onclick: () => { d.series.splice(si, 1); drawPanel(); save(); } }, '✕') : null
         ]))));
         hr.appendChild(h('th', { class: 'act' }, h('button', { class: 'mini-btn', title: 'Adicionar série', onclick: () => { d.series.push({ name: 'Série ' + (d.series.length + 1), values: d.labels.map(() => '') }); drawPanel(); save(); } }, '＋')));

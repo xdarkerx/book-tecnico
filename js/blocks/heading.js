@@ -7,7 +7,7 @@
     isEmpty: (b) => !String(b.data.text || '').trim(),
     editor(block, ctx) {
       return h('div', { class: 'heading-row' }, [
-        h('select', { class: 'inp inp-sm', style: { width: '140px' }, onchange: (e) => { block.data.level = Number(e.target.value); ctx.save(); } }, [
+        h('select', { class: 'inp inp-sm', 'aria-label': 'Estilo do título', style: { width: '140px' }, onchange: (e) => { block.data.level = Number(e.target.value); ctx.save(); } }, [
           h('option', { value: 2, selected: block.data.level === 2 }, 'Destaque (H2)'),
           h('option', { value: 3, selected: block.data.level === 3 }, 'Simples (H3)')
         ]),

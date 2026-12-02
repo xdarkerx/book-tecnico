@@ -10,5 +10,5 @@
 .rt a{color:var(--sky)}
 .rt h3{font-size:14px;margin:6px 0}
 .heading-row{display:flex;gap:10px;align-items:center}
-.heading-in{flex:1;background:var(--sf2);border:1px solid var(--bd);border-radius:8px;padding:10px 12px;outline:none;font-weight:700;font-size:15px;color:var(--tx)}
+.heading-in{flex:1;min-width:0;background:var(--sf2);border:1px solid var(--bd);border-radius:8px;padding:10px 12px;outline:none;font-weight:700;font-size:15px;color:var(--tx)}
 .heading-in:focus{border-color:var(--p)}
