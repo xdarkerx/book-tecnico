@@ -166,7 +166,21 @@
       || null;
   }
 
+  const tableRowsFilled = (b) => (b.data.rows || []).some((r) => r.some((c) => String(c ?? '').trim()));
+  const tableTitled = (sec, title) => sec.blocks.find((b) => b.type === 'table' && norm(b.data.title) === norm(title));
+  /** Planilha que ficou sem itens neste mês: só interessa se o book ainda tem linhas antigas nela. */
+  function planClear(it, T) {
+    const scope = it.global ? T : { groups: accountGroups(T, it) };
+    const hit = byDestTitle(scope, it.destTitle) || (it.destAlt ? byDestTitle(scope, it.destAlt) : null);
+    const t = hit && tableTitled(hit.section, it.tableTitle);
+    it.dest = hit ? hit.section.id : '';
+    it.unused = !t || !tableRowsFilled(t);
+    it.include = !it.unused;
+    it.note = 'a fonte não trouxe nenhum item: as linhas antigas saem da planilha';
+  }
+
   function plan(it, T, keepDest) {
+    if (it.kind === 'clear') { planClear(it, T); return; }
     if (it.destTitle && !keepDest) {
       const cloudP = it.provider && !it.global && !BT.data.providers[it.provider]?.tool && it.provider !== 'generic';
       const scoped = cloudP ? { groups: accountGroups(T, it) } : null;
@@ -273,6 +287,7 @@
   /** Planeja destino/mapeador de cada item; vários arquivos para a mesma planilha → o 2º em diante acrescenta. */
   function prepare(items, T) {
     items.forEach((it) => plan(it, T));
+    for (let i = items.length - 1; i >= 0; i--) if (items[i].unused) items.splice(i, 1);
     const seenDest = new Set();
     items.filter((it) => it.kind === 'data' && it.include).forEach((it) => {
       const k = it.dest + '|' + it.mapper + '|' + norm(it.tableTitle || '');
@@ -406,6 +421,15 @@
               else if (prev && prev.type === 'kpi' && (BT.blocks.isEmpty(prev) || it.how === 'replace')) prev.data = kdata;
               else sec.blocks.splice(ti, 0, { id: BT.uid('blk'), type: 'kpi', include: true, data: kdata });
             }
+          }
+          if (it.kind === 'clear') {
+            const sec = T.groups.flatMap((g) => g.sections).find((x) => x.id === it.dest);
+            const t = sec && tableTitled(sec, it.tableTitle);
+            if (t && !filledTables.has(t.id)) {
+              t.data.rows = [t.data.columns.map(() => '')]; t.data.note = ''; touched.add(sec.id);
+              if (it.dropOrigin) sec.blocks = sec.blocks.filter((b) => !(b.data && b.data.origin === it.dropOrigin));
+            }
+            continue;
           }
           if (it.kind === 'blocks') {
             // substitui os blocos da mesma origem (ex.: sincronização anterior do Zabbix) na mesma posição
@@ -565,7 +589,7 @@
       items.forEach((it) => {
         const tr = h('tr', { class: it.include ? '' : 'off' });
         const chk = h('input', { type: 'checkbox', checked: it.include, disabled: it.kind === 'error', onchange: (e) => { it.include = e.target.checked; tr.classList.toggle('off', !it.include); updCount(); } });
-        const icon = { data: '▦', image: '🖼️', text: '📝', logo: '🏷️', manifest: '📘', error: '⚠️', blocks: '🧩' }[it.kind];
+        const icon = { data: '▦', image: '🖼️', text: '📝', logo: '🏷️', manifest: '📘', error: '⚠️', blocks: '🧩', clear: '🧹' }[it.kind];
         const fileCell = h('td', { title: it.path }, [h('div', { class: 'zf-name' }, `${icon} ${it.path}`), it.note ? h('small', { class: 'muted' }, it.note) : null]);
         let type = '', prov = '', dest = '', how = '', count = '';
         if (it.kind === 'data') {
@@ -583,7 +607,8 @@
         } else if (it.kind === 'blocks') {
           type = it.blocks.map((b) => BT.blocks.get(b.type)?.label || b.type).filter((v, i, a) => a.indexOf(v) === i).join(' + ');
           prov = BT.data.providers[it.provider]?.label || ''; dest = destSelect(it); how = 'Atualizar'; count = `${it.blocks.length} bloco(s)`;
-        } else if (it.kind === 'logo') { type = 'Logo do cliente'; dest = 'Capa'; }
+        } else if (it.kind === 'clear') { type = 'Planilha'; prov = BT.data.providers[it.provider]?.label || ''; dest = it.destTitle; how = 'Esvaziar'; count = '0'; }
+        else if (it.kind === 'logo') { type = 'Logo do cliente'; dest = 'Capa'; }
         else if (it.kind === 'manifest') { type = 'Dados da capa'; dest = 'Capa'; }
         else type = 'Erro';
         [h('td', {}, chk), fileCell, h('td', {}, type), h('td', {}, prov), h('td', {}, dest), h('td', {}, how), h('td', {}, count)].forEach((c) => tr.appendChild(c));

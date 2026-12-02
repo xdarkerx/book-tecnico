@@ -46,7 +46,6 @@ function credentials(cfg) {
   if (process.env.AWS_ACCESS_KEY_ID) return { accessKeyId: process.env.AWS_ACCESS_KEY_ID, secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY, sessionToken: process.env.AWS_SESSION_TOKEN };
   throw new Error('Credenciais AWS não encontradas (informe Access Key/Secret ou um profile de ~/.aws/credentials).');
 }
-const regions = (cfg) => { const r = U.list(cfg.regions); return r.length ? r : ['us-east-1']; };
 /** Regiões a consultar: as da conexão ou, se vazio, todas as habilitadas na conta (DescribeRegions). */
 async function regionsOf(creds, cfg) {
   if (U.list(cfg.regions).length) return U.list(cfg.regions);

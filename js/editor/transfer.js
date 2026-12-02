@@ -11,7 +11,6 @@
   const h = BT.h;
   const U = () => BT.core.utils;
   const FORMAT = 'book-tecnico-transfer';
-  const MASK = '••••••••';
   const ITER = 210000;
   const MONTHS = () => BT.session.MONTHS;
   const P = () => BT.data.providers;

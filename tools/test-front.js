@@ -612,6 +612,41 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     assert.ok(sx.blocks.some((b) => b.type === 'score') && g365.sections.some((x) => x.title === 'Exchange') && /26,3%/.test(sx.blocks.find((b) => b.type === 'text').data.html));
     ok('Microsoft 365: usa o menu feito à mão (sem provedor) e a seção "Security", com texto breve');
     assert.deepStrictEqual(J(BT.importer.m365.findings([{ kind: 'm365_domains', rows: [{ 'Domínio': 'x.com', SPF: 'Não verificado', DMARC: 'Não', 'Política DMARC': '' }] }]).map((r) => r.Achado)), ['DMARC ausente em x.com']); ok('Microsoft 365: domínio sem resposta de DNS não vira recomendação');
+    // mês sem nenhum item: a planilha copiada do mês anterior é esvaziada
+    {
+      const sec = { id: 'sg', title: 'Segurança', blocks: [{ id: 'mf', type: 'table', data: { title: 'Contas sem MFA', columns: [{ name: 'Nome' }, { name: 'Usuário' }], rows: [['A', 'a@x']] } }] };
+      const hs = { id: 'sh', title: 'Saúde dos serviços', blocks: [{ id: 'c1', type: 'chart', data: { origin: 'm365-hea-m365', kind: 'donut', labels: ['x'], series: [] } }, { id: 'h1', type: 'table', data: { title: 'Alertas do 365 no mês', columns: [{ name: 'ID' }], rows: [['1']] } }] };
+      const T3 = { meta: {}, groups: [{ id: 'g3', title: 'Microsoft 365', provider: 'm365', sections: [sec, hs] }] };
+      const empty = (k) => ({ kind: k, rows: [], fields: [] });
+      const list = await BT.importer.m365.items([empty('m365_mfa'), empty('m365_health'), empty('m365_admins')], { key: {} });
+      BT.importer.zip.prepare(list, T3);
+      assert.deepStrictEqual(J(list.map((x) => [x.kind, x.tableTitle])), [['clear', 'Contas sem MFA'], ['clear', 'Alertas do 365 no mês']]); // sem planilha no book: nada a fazer
+      await BT.importer.zip.applyItems(T3, list, {});
+      assert.deepStrictEqual(J([sec.blocks[0].data.rows, hs.blocks.map((b) => b.id), hs.blocks[0].data.rows]), [[['', '']], ['h1'], [['']]]);
+      const none = await BT.importer.m365.items([], { key: {} }); BT.importer.zip.prepare(none, T3); assert.strictEqual(none.length, 0);
+      ok('Microsoft 365: sem itens no mês, as linhas do mês anterior saem (e fonte que falhou não apaga nada)');
+      const D = (v) => BT.importer.m365.fromAssessment({ sheets: [sh('OneDrive', [{ OwnerDisplayName: 'A', LastContentModifiedDate: v }])] }).find((x) => x.kind === 'm365_onedrive').rows[0]['Última atividade'];
+      assert.deepStrictEqual([D('11/30/26'), D('30/11/26'), D('30/11/2026 10:00'), D('2026-11-30')], Array(4).fill('2026-11-30'));
+      ok('Microsoft 365: datas com o dia primeiro não viram mês 30');
+    }
+    // novo book só com a estrutura: nenhum número do mês anterior
+    {
+      vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'core', 'session.js'), 'utf8'), { window: { BT }, console });
+      const blk = (type, data) => ({ id: BT.uid('b'), type, include: true, data });
+      const src = { meta: {}, groups: [{ id: 'g', title: 'AWS', sections: [{ id: 's', title: 'S', autoText: true, blocks: [
+        blk('vm-panel', { title: 'VMs', show: { so: false }, vms: [{ n: 1 }] }), blk('backup-panel', { policies: [1], jobs: [2], resumo: 'meu' }), blk('object-storage', { buckets: [1] }), blk('storage-health', { devices: [1] }),
+        blk('monitor', { z: { a: 1 }, show: {} }), blk('topology', { title: 't', hidden: ['x'], model: { networks: [1], hubs: [], links: [] } }),
+        blk('score', { items: [{ label: 'Score', value: '80', detail: 'd' }], recs: { columns: ['a'], rows: [['x']] }, alerts: { columns: ['a'], rows: [['y']] }, history: [{ mes: '2026-10' }] }),
+        blk('chart', { source: 'manual', labels: ['a'], series: [{ name: 'n', values: [5] }] }),
+        blk('text', { html: '<p>Há 5 VMs.</p>', auto: '<p>Há 5  VMs.</p>' }), blk('text', { html: '<p>Escrito</p>' }), blk('text', { html: '<p>Mexido</p>', auto: '<p>Auto</p>' })] }] }] };
+      const out = J(BT.session.copyState(src, 'structure')); const s = out.groups[0].sections[0]; const d = s.blocks.map((b) => b.data);
+      assert.deepStrictEqual([d[0].vms, d[0].title, d[0].show, d[1].policies, d[1].jobs, d[1].resumo, d[2].buckets, d[3].devices, d[4].z], [[], 'VMs', { so: false }, [], [], 'meu', [], [], null]);
+      assert.deepStrictEqual([d[5].model.networks, d[5].hidden, d[6].items[0].value, d[6].items[0].label, d[6].recs.rows, d[6].alerts.rows, d[6].history, d[7].series[0].values], [[], ['x'], '', 'Score', [], [], undefined, ['']]);
+      assert.deepStrictEqual([d[8].html, d[9].html, d[10].html, s.autoText], ['', '<p>Escrito</p>', '<p>Mexido</p>', undefined]);
+      const all = J(BT.session.copyState(src, 'all')).groups[0].sections[0].blocks.map((b) => b.data);
+      assert.deepStrictEqual([all[0].vms.length, all[8].html, all[6].items[0].value], [1, '<p>Há 5 VMs.</p>', '80']);
+      ok('novo book "só a estrutura": painéis, score, topologia, gráficos e textos automáticos saem sem os dados do mês anterior');
+    }
     BT.data.providers = prevP;
   }
   const L = BT.importer.legacy;

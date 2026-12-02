@@ -84,7 +84,7 @@
 .lg-st.s5{color:var(--pink);background:rgba(220,82,130,.1)}
 .lg-lv{font-family:var(--mono);font-size:10px;text-transform:uppercase;padding:1px 6px;border-radius:6px;background:var(--sf3)}
 .lg-lv.error{color:var(--pink)}.lg-lv.warn{color:var(--warn)}.lg-lv.info{color:var(--sky)}
-.lg-act{font-family:var(--mono);font-size:10.5px;color:var(--p)}
+.lg-act{font-family:var(--mono);font-size:10.5px;color:var(--p-tx)}
 .lg-pre{font-family:var(--mono);font-size:9.5px;white-space:pre-wrap;color:var(--mt);margin-top:4px}
 
 /* GUID na tela do cliente */

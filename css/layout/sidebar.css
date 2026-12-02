@@ -38,7 +38,7 @@
 .ni.dragging{opacity:.35}
 .ni.drop-target{background:rgba(94,63,225,.22);outline:1px dashed var(--p)}
 .ni-add{padding:5px 10px 7px 43px;font-size:11px;color:var(--mt);cursor:pointer;display:block;width:100%;text-align:left}
-.ni-add:hover{color:var(--p)}
+.ni-add:hover{color:var(--p-tx)}
 .ni-cover{font-weight:600}
 
 /* Indicadores de soltar (drag & drop) */

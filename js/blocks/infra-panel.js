@@ -15,7 +15,6 @@
   const nf = (n, d = 0) => Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
   const pctTxt = (n) => nf(n, n % 1 ? 1 : 0) + '%';
   const sizeTxt = (gb) => (gb >= 1000 ? nf(gb / 1000, 2) + ' TB' : nf(gb, gb < 10 ? 1 : 1) + ' GB');
-  const bytesTxt = (b) => (b == null ? '—' : sizeTxt(b / 1e9));
 
   // ícones (traço, herdam a cor)
   const I = {
@@ -446,7 +445,7 @@
   /** Editor: "📋 Preencher pela planilha" — escolhe a planilha, confere as colunas e mostra os valores usados. */
   function fromTableEditor(type, block, ctx, changed) {
     const F = FROM[type]; const d = block.data;
-    const box = h('div', { class: 'ipn-src' });
+    const box = h('div', { class: 'ipn-from' });
     const draw = () => {
       box.innerHTML = '';
       const st = stateOf(ctx); const all = tablesOf(st);
@@ -466,22 +465,22 @@
         h('option', { value: '' }, '— não (dados da sincronização) —'),
         ...sorted.map((x) => h('option', { value: x.block.id, selected: !!(ft && ft.block === x.block.id) }, (x.section.id === secId ? '★ ' : '') + label(x)))
       ]);
-      box.append(h('div', { class: 'ipn-src-row' }, [h('b', {}, '📋 Preencher pela planilha'), sel]));
+      box.append(h('div', { class: 'ipn-from-row' }, [h('b', {}, '📋 Preencher pela planilha'), sel]));
       // sugestão: painel vazio e há planilha nesta seção
       const local = sorted.find((x) => x.section.id === secId && (x.block.data.rows || []).some(hasData));
-      if (!ft && local) box.append(h('div', { class: 'ipn-src-hint' }, [h('span', {}, `Esta seção tem a planilha "${local.block.data.title || local.section.title}". Os indicadores podem ser calculados a partir dela.`), h('button', { class: 'btn btn-sec btn-xs', onclick: () => set(local.block.id) }, 'Usar esta planilha')]));
-      if (ft && !t) { box.append(h('div', { class: 'ipn-src-hint warn' }, 'A planilha escolhida não existe mais neste book. Escolha outra ou volte para os dados da sincronização.')); return; }
+      if (!ft && local) box.append(h('div', { class: 'ipn-from-hint' }, [h('span', {}, `Esta seção tem a planilha "${local.block.data.title || local.section.title}". Os indicadores podem ser calculados a partir dela.`), h('button', { class: 'btn btn-sec btn-xs', onclick: () => set(local.block.id) }, 'Usar esta planilha')]));
+      if (ft && !t) { box.append(h('div', { class: 'ipn-from-hint warn' }, 'A planilha escolhida não existe mais neste book. Escolha outra ou volte para os dados da sincronização.')); return; }
       if (!ft || !t) return;
       const cols = t.block.data.columns || [];
       const provSel = h('select', { class: 'inp inp-sm', onchange: (e) => { ft.provider = e.target.value; changed(); draw(); } }, [h('option', { value: '' }, '—'), ...Object.values(BT.data.providers).filter((p) => !p.tool).map((p) => h('option', { value: p.key, selected: ft.provider === p.key }, p.label))]);
-      const grid = h('div', { class: 'ipn-src-map' }, [
+      const grid = h('div', { class: 'ipn-from-map' }, [
         ...(type === 'storage-health' ? [] : [h('label', {}, 'Cloud'), provSel]),
         ...F.fields.flatMap((f) => [h('label', {}, f.label), h('select', { class: 'inp inp-sm', onchange: (e) => { ft.map[f.key] = Number(e.target.value); changed(); draw(); } },
           [h('option', { value: '-1' }, '— não usar —'), ...cols.map((c, i) => h('option', { value: String(i), selected: (ft.map[f.key] ?? -1) === i }, c.name || 'Coluna ' + (i + 1)))])])
       ]);
       const rows = tableRows(t.block, ft.map);
       const used = rows.slice(0, 6).map((r) => F.values(r).join(' · ') || '—');
-      box.append(grid, h('div', { class: 'ipn-src-vals' }, [
+      box.append(grid, h('div', { class: 'ipn-from-vals' }, [
         h('div', { class: 'lbl' }, `Valores usados — ${rows.length} linha(s) da planilha`),
         ...(rows.length ? used.map((v) => h('div', {}, v)) : [h('div', { class: 'muted' }, 'A planilha ainda não tem linhas preenchidas.')]),
         rows.length > 6 ? h('div', { class: 'muted' }, `+ ${rows.length - 6} linha(s)`) : null,

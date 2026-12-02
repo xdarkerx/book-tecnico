@@ -93,7 +93,6 @@
 
     // ── Passo 2: seleção de linhas e colunas ──────────────
     function step2() {
-      const m = mapper();
       const side = h('div', { class: 'wz-side' });
       const main = h('div', { class: 'wz-main' });
 

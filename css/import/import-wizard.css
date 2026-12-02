@@ -9,7 +9,7 @@
 .wz-drop{border:2px dashed var(--bd2);border-radius:var(--r-lg);padding:40px 20px;text-align:center;cursor:pointer;background:var(--sf2);transition:all .15s}
 .wz-drop:hover,.wz-drop.ov{border-color:var(--p);background:rgba(94,63,225,.08)}
 .wz-drop .di{font-size:36px;margin-bottom:8px}
-.wz-drop b{color:var(--p)}
+.wz-drop b{color:var(--p-tx)}
 .wz-hint{font-size:11px;color:var(--mt);margin-top:6px;line-height:1.6}
 .wz-files{display:flex;flex-direction:column;gap:6px;margin-top:14px}
 .wz-file{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--bd);border-radius:var(--r);background:var(--sf2);font-size:12px}
@@ -40,7 +40,7 @@
 .wz-table input{accent-color:var(--p)}
 .wz-stats{display:flex;gap:8px;flex-wrap:wrap}
 .wz-stat{background:var(--sf3);border:1px solid var(--bd);border-radius:8px;padding:6px 12px;text-align:center}
-.wz-stat .v{font-family:var(--mono);font-weight:700;color:var(--p);font-size:15px}
+.wz-stat .v{font-family:var(--mono);font-weight:700;color:var(--p-tx);font-size:15px}
 .wz-stat .l{font-size:9px;color:var(--mt);text-transform:uppercase;letter-spacing:1px}
 .wz-modes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .wz-mode{border:1px solid var(--bd);border-radius:var(--r);padding:10px;text-align:left;background:var(--sf2);transition:all .15s}

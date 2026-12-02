@@ -31,7 +31,7 @@
       if (g.provider === 'm365') {
         const t = withCol(s, /^usuarios$/); if (!t) return '';
         const v = (re) => toNum(vals(t, re)[0]);
-        return `<p>O tenant Microsoft 365 tem ${pl(v(/^usuarios$/), 'usuário', 'usuários')}, sendo ${pl(v(/^ativos$/), 'conta ativa', 'contas ativas')} e ${n(v(/^bloqueados$/))} bloqueadas. ${pl(v(/^licenciados$/), 'conta tem', 'contas têm')} licença atribuída${v(/^dominios$/) ? ` e há ${pl(v(/^dominios$/), 'domínio verificado', 'domínios verificados')}` : ''}.</p>`;
+        return `<p>O tenant Microsoft 365 tem ${pl(v(/^usuarios$/), 'usuário', 'usuários')}, sendo ${pl(v(/^ativos$/), 'conta ativa', 'contas ativas')} e ${pl(v(/^bloqueados$/), 'bloqueada', 'bloqueadas')}. ${pl(v(/^licenciados$/), 'conta tem', 'contas têm')} licença atribuída${v(/^dominios$/) ? ` e há ${pl(v(/^dominios$/), 'domínio verificado', 'domínios verificados')}` : ''}.</p>`;
       }
       if (!tables(s).length) return '';
       // resumo da cloud, com o que já está nas outras seções do mesmo menu

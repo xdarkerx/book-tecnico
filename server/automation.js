@@ -18,7 +18,6 @@ const { zip } = require('./zipfile');
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const FORMATS = ['pdf', 'word', 'html'];
-const EXT = { pdf: 'pdf', word: 'doc', html: 'html' };
 let portOf = () => 0;
 let running = null; // uma geração por vez
 const queue = [];

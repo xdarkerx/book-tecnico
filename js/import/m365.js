@@ -12,7 +12,7 @@
   const gb = (v) => (txt(v) === '' ? '' : num(v).toFixed(2).replace('.', ','));
   const yes = (v) => /^(true|sim|yes|1|verdadeiro)$/i.test(txt(v));
   /** datas do Excel ("11/30/26", "2026-11-30 10:00") → AAAA-MM-DD */
-  const day = (v) => { const s = txt(v); let m = s.match(/^\d{4}-\d{2}-\d{2}/); if (m) return m[0]; m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); return m ? `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}` : s; };
+  const day = (v) => { const s = txt(v); let m = s.match(/^\d{4}-\d{2}-\d{2}/); if (m) return m[0]; m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/); if (!m) return s; const [mm, dd] = Number(m[1]) > 12 ? [m[2], m[1]] : [m[1], m[2]]; return `${m[3].length === 2 ? '20' + m[3] : m[3]}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`; };
   const size = (n) => (n >= 1024 ? (n / 1024).toFixed(2).replace('.', ',') + ' TB' : (Math.round(n * 10) / 10).toString().replace('.', ',') + ' GB');
   const sum = (rows, k) => rows.reduce((s, r) => s + num(r[k]), 0);
   const top = (rows, k, label, n = 8) => { const l = rows.map((r) => [label(r), num(r[k])]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1]); const rest = l.slice(n).reduce((s, x) => s + x[1], 0); return rest > 0 ? l.slice(0, n).concat([['Outros', rest]]) : l.slice(0, n); };
@@ -39,7 +39,7 @@
     if (has('OneDrive')) out.push(sheet('m365_onedrive', 'Contas OneDrive', S('OneDrive').map((r) => ({ 'Usuário': r.OwnerDisplayName, 'Conta': r.OwnerPrincipalName, 'Uso (GB)': gb(r.StorageUsedGB), 'Última atividade': day(r.LastContentModifiedDate) })).sort(by)));
     if (has('Mailboxes')) out.push(sheet('m365_mailboxes', 'Caixas de e-mail', S('Mailboxes').filter((r) => !yes(r.IsDeleted)).map((r) => ({ 'Nome': r.DisplayName, 'E-mail': r.PrimarySmtpAddress || r.UserPrincipalName, 'Uso (GB)': gb(r.TotalItemSizeGB), 'Itens': r.ItemCount, 'Última atividade': day(r.LastLogonTime), 'Criada em': day(r.CreatedDate) })).sort(by)));
     const rules = S('ExchangePolicies').filter((r) => /transport rule/i.test(r.PolicyType));
-    if (rules.length) out.push(sheet('m365_rules', 'Regras do Exchange', rules.map((r) => ({ 'Regra': r.Name, 'Estado': /^enabled$|^true$/i.test(txt(r.Enabled)) ? 'Ativa' : 'Desativada', 'O que faz': txt(r.Settings).replace(/^.*?Description=/s, '').replace(/\s+/g, ' ').slice(0, 400) }))));
+    if (has('ExchangePolicies')) out.push(sheet('m365_rules', 'Regras do Exchange', rules.map((r) => ({ 'Regra': r.Name, 'Estado': /^enabled$|^true$/i.test(txt(r.Enabled)) ? 'Ativa' : 'Desativada', 'O que faz': txt(r.Settings).replace(/^.*?Description=/s, '').replace(/\s+/g, ' ').slice(0, 400) }))));
     const ss = S('SecureScore')[0];
     if (ss) {
       out.push(sheet('score', 'Microsoft Secure Score', [{ 'Fonte': 'Microsoft Secure Score', 'Pontuação': String(Math.round(num(ss.ScorePercent) * 10) / 10), 'Máximo': '100', 'Classificação': `${String(num(ss.CurrentScore)).replace('.', ',')} de ${String(num(ss.MaxScore)).replace('.', ',')} pontos` }]));
@@ -88,6 +88,8 @@
     const get = (kind) => results.find((s) => s.kind === kind && s.rows.length);
     const data = (sh, dest, title, extra = {}) => { if (sh) out.push(Object.assign({}, base, { id: BT.uid('zi'), kind: 'data', path: `${label} · ${title} (${sh.rows.length})`, tokens: [], entry: { name: title, path: source }, destTitle: dest[0], newTitleHint: dest[1] || dest[0], destAlt: dest[2], forceMapper: 'raw', tableTitle: title,
       parsed: { name: title, sheets: [{ name: title, fields: sh.fields, rows: sh.rows, aoa: [] }] } }, extra)); };
+    // a fonte respondeu e não há nenhum item este mês: a planilha do mês anterior não pode continuar com os itens antigos
+    const gone = (kind, dest, title, extra = {}) => { if (kind === true || results.some((s) => s.kind === kind && !s.rows.length)) out.push(Object.assign({}, base, { id: BT.uid('zi'), kind: 'clear', path: `${label} · ${title} (nenhum item este mês)`, entry: { name: title }, destTitle: dest[0], newTitleHint: dest[1] || dest[0], destAlt: dest[2], tableTitle: title }, extra)); };
     const blocks = (id, dest, title, list) => { if (list.length) out.push(Object.assign({}, base, { id: BT.uid('zi'), kind: 'blocks', path: `${label} · ${title}`, entry: { name: title }, destTitle: dest[0], newTitleHint: dest[1] || dest[0], destAlt: dest[2], origin: `m365-${id}-${k}`, blocks: list })); };
     const kpi = (title, list) => ({ type: 'kpi', data: { title, items: list.map(([l, v]) => ({ label: l, value: String(v) })) } });
     const chart = (title, kind, list, unit = '', name = 'Quantidade') => ({ type: 'chart', data: { title, kind, source: 'manual', labels: list.map((x) => x[0]), series: [{ name, values: list.map((x) => Math.round(x[1] * 100) / 100) }], table: {}, showValues: true, legend: true, height: 240, unit } });
@@ -119,15 +121,15 @@
         ...(sum(mb.rows, 'Uso (GB)') ? [chart('Maiores caixas postais', 'bar', top(mb.rows, 'Uso (GB)', (r) => r.Nome || r['E-mail'], 10).filter((x) => x[0] !== 'Outros'), ' GB', 'GB')] : [])]);
       data(mb, EXO, 'Caixas de e-mail');
     }
-    data(get('m365_rules'), EXO, 'Regras do Exchange', { badges: ['Estado'] });
+    data(get('m365_rules'), EXO, 'Regras do Exchange', { badges: ['Estado'] }); gone('m365_rules', EXO, 'Regras do Exchange');
     const sc = results.filter((s) => /^score/.test(s.kind) && s.rows.length);
     if (sc.length) {
       const d = BT.blocks.scoreFromSheets('m365', sc, label); d.title = 'Microsoft Secure Score';
       if (BT.blocks.loadScoreHistory && key.ano) await BT.blocks.loadScoreHistory(d, key);
       out.push(Object.assign({}, base, { id: BT.uid('zi'), kind: 'blocks', path: `${label} · Microsoft Secure Score`, destTitle: SEC[0], newTitleHint: SEC[1], destAlt: SEC[2], origin: 'score-' + k, replaceEmptyType: 'score', entry: { name: 'Secure Score' }, blocks: [{ type: 'score', data: d }] }));
     }
-    data(get('m365_admins'), SEC, 'Administradores globais');
-    data(get('m365_mfa'), SEC, 'Contas sem MFA');
+    data(get('m365_admins'), SEC, 'Administradores globais'); gone('m365_admins', SEC, 'Administradores globais');
+    data(get('m365_mfa'), SEC, 'Contas sem MFA'); gone('m365_mfa', SEC, 'Contas sem MFA');
     data(get('m365_domains'), SEC, 'Autenticação de e-mail por domínio');
     const he = get('m365_health');
     if (he) {
@@ -135,11 +137,15 @@
       data(he, HEA, 'Alertas do 365 no mês', { badges: ['Tipo', 'Resolvido'] });
       blocks('hea', HEA, 'Alertas por serviço (gráfico)', [chart('Alertas por serviço', 'donut', Object.entries(cnt).sort((a, b) => b[1] - a[1]))]);
     }
+    gone('m365_health', HEA, 'Alertas do 365 no mês', { dropOrigin: `m365-hea-${k}` });
     const own = get('m365_findings'); // licença gratuita ou espaço extra (não é por pessoa) não é economia a revisar
     const noCost = get('m365_licenses') ? get('m365_licenses').rows.filter((l) => num(l.Compradas) >= 10000 || /STORAGE/i.test(l['Licença'])).map((l) => String(l['Licença'])) : [];
     const isNoCost = (x) => /licen/i.test(x['Área'] || '') && [...noCost, 'WINDOWS_STORE'].some((n) => String(x.Achado || '').endsWith(n));
     const f = own ? own.rows.filter((x) => !isNoCost(x)) : findings(results);
-    if (f.length) data(sheet('m365_findings', 'Melhorias', f), ['Melhorias'], 'Melhorias de segurança — Microsoft 365' + (account ? ' · ' + account : ''), { global: true, groupHint: 'opera', badges: ['Prioridade'] });
+    const impTitle = 'Melhorias de segurança — Microsoft 365' + (account ? ' · ' + account : '');
+    if (f.length) data(sheet('m365_findings', 'Melhorias', f), ['Melhorias'], impTitle, { global: true, groupHint: 'opera', badges: ['Prioridade'] });
+    // sem achados: só vale se a segurança foi mesmo lida (senão é só falta de dados)
+    else if (results.some((s) => s.kind === 'm365_findings') || ['m365_mfa', 'm365_domains', 'm365_admins'].every((x) => results.some((s) => s.kind === x))) gone(true, ['Melhorias'], impTitle, { global: true, groupHint: 'opera' });
     return out;
   }
 

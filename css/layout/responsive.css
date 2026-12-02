@@ -1,8 +1,8 @@
 /* ═══ Responsividade ═══ */
 @media (max-width:900px){
   .only-mobile{display:inline-flex!important}
-  .sb{position:fixed;left:0;top:0;bottom:0;transform:translateX(-100%);transition:transform .2s;box-shadow:var(--shadow)}
-  .app.sb-open .sb{transform:none}
+  .sb{position:fixed;left:0;top:0;bottom:0;transform:translateX(-100%);visibility:hidden;transition:transform .2s,visibility .2s;box-shadow:var(--shadow)}
+  .app.sb-open .sb{transform:none;visibility:visible}
   .app.sb-open .sb-backdrop{display:block;position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:40}
   .ct{padding:18px 14px 120px}
   .topbar{padding:0 10px;gap:6px}
@@ -11,5 +11,8 @@
   .hide-sm{display:none}
   .fg2,.fg3,.fg4{grid-template-columns:1fr!important}
   .blk-toolbar{flex-wrap:wrap}
+  .palette.compact{display:none} /* em telas pequenas: "＋ Adicionar bloco" na própria seção */
+  .heading-row{flex-wrap:wrap}
+  .blk .btn{white-space:normal}
 }
 @media (max-width:640px){.tb-status{display:none}}

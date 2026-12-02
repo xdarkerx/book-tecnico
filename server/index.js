@@ -61,6 +61,16 @@ function sameOrigin(req) {
   if (origin === 'null') return false; // página sandbox/arquivo tentando escrever
   try { return new URL(origin).host === req.headers.host; } catch (e) { return false; }
 }
+/** Só nesta máquina e sem login: a API só responde a endereços locais. Sem isso, um site aberto no navegador podia
+ *  apontar o próprio domínio para 127.0.0.1 (DNS rebinding) e ler os books e as senhas das conexões.
+ *  Outros nomes (ex.: proxy na mesma máquina): BOOK_ALLOWED_HOSTS=book.empresa.com,outro.local */
+const ALLOWED_HOSTS = String(process.env.BOOK_ALLOWED_HOSTS || '').toLowerCase().split(',').map((x) => x.trim()).filter(Boolean);
+function localHostOk(req) {
+  const addr = server.address();
+  if (auth.enabled() || !addr || !/^(127\.|::1$|::ffff:127\.)/.test(String(addr.address))) return true;
+  const name = String(req.headers.host || '').toLowerCase().replace(/:\d+$/, '');
+  return ['localhost', '127.0.0.1', '[::1]'].includes(name) || name.endsWith('.localhost') || ALLOWED_HOSTS.includes(name);
+}
 function readRaw(req, max = MAX_BODY) {
   return new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
@@ -98,6 +108,9 @@ function serveStatic(req, res, pathname) {
   let rel;
   try { rel = decodeURIComponent(pathname).replace(/^\/+/, '') || 'index.html'; } catch (e) { return send(res, 400, 'Endereço inválido', { 'Content-Type': 'text/plain; charset=utf-8' }); }
   if (rel.includes('\0')) return send(res, 400, 'Endereço inválido', { 'Content-Type': 'text/plain; charset=utf-8' });
+  // resolve ".." ANTES de conferir a pasta pública: "js/..%2fdata/…" começa com "js/", mas aponta para fora dela
+  rel = path.posix.normalize(rel.replace(/\\/g, '/')).replace(/^\/+/, '');
+  if (rel.split('/').includes('..') || rel.includes(':')) return send(res, 403, { error: 'Proibido' });
   if (!PUBLIC.some((p) => rel === p || rel.startsWith(p + '/'))) rel = 'index.html'; // URLs do app (?cliente=...) caem no index
   if (rel === 'index.html') {
     // monta a página com as partes de html/ (menu, header, paleta…)
@@ -105,7 +118,7 @@ function serveStatic(req, res, pathname) {
     catch (e) { console.error(e); return send(res, 500, 'Erro ao montar a página: ' + e.message, { 'Content-Type': 'text/plain; charset=utf-8' }); }
   }
   const file = path.normalize(path.join(ROOT, rel));
-  if (!file.startsWith(ROOT + path.sep)) return send(res, 403, { error: 'Proibido' });
+  if (!PUBLIC.some((p) => file === path.join(ROOT, p) || file.startsWith(path.join(ROOT, p) + path.sep))) return send(res, 403, { error: 'Proibido' });
   fs.readFile(file, (err, buf) => {
     if (err) return send(res, 404, 'Não encontrado', { 'Content-Type': 'text/plain; charset=utf-8' });
     send(res, 200, buf, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
@@ -333,6 +346,7 @@ async function handle(req, res, ip) {
   }
   try {
     if (url.pathname.startsWith('/api/')) {
+      if (!localHostOk(req)) throw httpError(403, 'Endereço não permitido. Abra por http://localhost ou inclua o nome em BOOK_ALLOWED_HOSTS.');
       // a resposta SAML vem do site da Microsoft (POST de outra origem) — é validada pela assinatura
       if (!['GET', 'HEAD'].includes(req.method) && url.pathname !== '/api/auth/saml/acs' && !sameOrigin(req)) throw httpError(403, 'Requisição de outra origem bloqueada.');
       return await api(req, res, url);

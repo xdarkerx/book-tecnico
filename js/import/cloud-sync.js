@@ -282,7 +282,6 @@
   }
 
   // ── Itens de revisão a partir das ferramentas ───────────────
-  const pct = (v) => (v == null ? '' : v);
   function toolItems(p, res, opts = {}) {
     const items = [];
     const base = { api: true, include: true, provider: p, dest: '', newTitle: '', how: 'new', note: '', groupHint: 'opera' };
