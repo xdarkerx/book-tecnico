@@ -143,7 +143,7 @@
         h('div', { class: 'set-help' }, 'Cada cliente salva em <pasta base>/<nome do cliente>, ou na pasta definida no próprio cliente. No container, a pasta precisa estar montada (veja BOOK_EXPORT_DIR no README).'),
         fld('Pasta base', baseF)
       ]),
-      h('div', { class: 'set-actions' }, [msg, h('button', { class: 'btn btn-primary btn-sm', onclick: save }, 'Salvar')]));
+      h('div', { class: 'set-actions' }, [msg, h('button', { class: 'btn btn-primary btn-sm', onclick: save }, '💾 Salvar')]));
   }
 
   BT.editor = BT.editor || {};

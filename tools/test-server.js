@@ -302,6 +302,25 @@ async function main() {
   const yTid = (await call('GET', '/api/trash', null, ana3)).data.items.find((i) => i.type === 'year').tid;
   assert.strictEqual((await call('DELETE', '/api/trash?tid=' + yTid, null, ana3)).status, 200);
   assert.ok(!(await call('GET', '/api/trash', null, ana3)).data.items.some((i) => i.tid === yTid)); ok('excluir definitivamente');
+  // templates: excluir vai para a lixeira, restaurar volta (com conflito: cópia ou substituir)
+  const tplSt = { meta: {}, groups: [{ id: 'g1', title: 'Menu', sections: [] }] };
+  await call('PUT', '/api/templates', { id: 'Meu modelo', name: 'Meu modelo', desc: 'x', state: tplSt }, ana3);
+  assert.strictEqual((await call('DELETE', '/api/templates?id=meu-modelo', null, ana3)).status, 200);
+  assert.ok(!(await call('GET', '/api/templates', null, ana3)).data.some((t) => t.id === 'meu-modelo'));
+  let tItem = (await call('GET', '/api/trash', null, ana3)).data.items.find((i) => i.type === 'template');
+  assert.ok(tItem && tItem.label === 'Meu modelo' && !tItem.template, 'template na lixeira, sem o conteúdo na listagem'); ok('excluir template: vai para a lixeira');
+  assert.strictEqual((await call('POST', '/api/trash/restore', { tid: tItem.tid }, ana3)).status, 200);
+  const tBack = (await call('GET', '/api/templates', null, ana3)).data.find((t) => t.id === 'meu-modelo');
+  assert.ok(tBack && tBack.state.groups[0].title === 'Menu'); ok('template restaurado da lixeira com o conteúdo');
+  await call('DELETE', '/api/templates?id=meu-modelo', null, ana3);
+  await call('PUT', '/api/templates', { id: 'Meu modelo', name: 'Meu modelo', state: tplSt }, ana3);
+  tItem = (await call('GET', '/api/trash', null, ana3)).data.items.find((i) => i.type === 'template');
+  assert.ok(tItem.activeExists);
+  assert.strictEqual((await call('POST', '/api/trash/restore', { tid: tItem.tid }, ana3)).status, 409);
+  await call('POST', '/api/trash/restore', { tid: tItem.tid, mode: 'copy' }, ana3);
+  assert.ok((await call('GET', '/api/templates', null, ana3)).data.some((t) => t.name === 'Meu modelo (restaurado)')); ok('template com o mesmo nome: restaura como cópia "(restaurado)"');
+  assert.strictEqual((await call('DELETE', '/api/templates?id=nao-existe', null, ana3)).status, 404);
+  for (const t of (await call('GET', '/api/trash', null, ana3)).data.items.filter((i) => i.type === 'template')) await call('DELETE', '/api/trash?tid=' + t.tid, null, ana3);
   const old = storage.api.kvList('trash')[0]; old.expiresAt = Date.now() - 1; storage.api.kvSet('trash', old._id, old);
   assert.strictEqual(await require('../server/trash').purgeExpired(), 1); ok('itens com mais de 30 dias são apagados sozinhos');
 
@@ -312,7 +331,7 @@ async function main() {
   const dblog = (await call('GET', '/api/logs?kind=db&q=saveBook', null, ana3)).data;
   assert.ok(dblog.length && dblog[0].backend === 'sqlite' && typeof dblog[0].ms === 'number'); ok('log de gravações no banco (operação, banco, tempo)');
   const audit = (await call('GET', '/api/logs?kind=audit', null, ana3)).data.map((e) => e.action);
-  assert.ok(['login', 'login.fail', 'trash.book', 'trash.year', 'trash.client', 'trash.restore', 'trash.purge', 'trash.expire', 'user.create', 'config.auth'].every((a) => audit.includes(a))); ok('auditoria: logins, usuários, exclusões, lixeira e configurações');
+  assert.ok(['login', 'login.fail', 'trash.book', 'trash.year', 'trash.client', 'trash.template', 'trash.restore', 'trash.purge', 'trash.expire', 'user.create', 'config.auth'].every((a) => audit.includes(a))); ok('auditoria: logins, usuários, exclusões, lixeira e configurações');
   assert.ok((await call('GET', '/api/logs?kind=app', null, ana3)).data.some((e) => /Entra ID/.test(e.msg))); ok('log de demais informações (ex.: sincronização do Entra)');
   assert.ok(!JSON.stringify((await call('GET', '/api/logs?kind=http&q=session', null, ana3)).data).includes('sid=abc')); ok('segredos não aparecem nos logs');
 

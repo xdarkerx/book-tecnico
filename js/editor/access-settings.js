@@ -44,7 +44,7 @@
 
       h('div', { class: 'subt' }, '🪟 Login Microsoft (SAML · Entra ID)'),
       samlSection(),
-      saveBar('Salvar login e acesso')
+      saveBar('💾 Salvar')
     ]);
   }
 
@@ -86,7 +86,7 @@
       h('div', { class: 'subt', style: { marginTop: 0 } }, '👥 Grupos do Microsoft Entra ID → papel'),
       h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: g.enabled, onchange: (e) => { g.enabled = e.target.checked; body.hidden = !g.enabled; } }), 'Definir administrador / usuário pelos grupos do Entra ID (recalculado a cada login Microsoft)']),
       body,
-      saveBar('Salvar grupos')
+      saveBar('💾 Salvar')
     ]);
   }
 
@@ -199,7 +199,7 @@
         h('li', {}, 'Sem resposta no prazo acima, o pedido pode assumir a edição — o outro usuário é desconectado (o que ele digitou fica salvo).'),
         h('li', {}, 'Fechar a aba ou voltar para a lista de clientes libera o book na hora; sem sinal do navegador por ~90 s, ele fica livre sozinho.')
       ]),
-      saveBar('Salvar edição simultânea')
+      saveBar('💾 Salvar')
     ]);
   }
   function drawLockHint() {

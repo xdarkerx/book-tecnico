@@ -312,7 +312,7 @@
   /** Aplica os itens no book T (sem tela). Usada pela revisão e pela geração automática no servidor.
    *  o: { opts: {kpi, charts, note, applyManifest}, risks: ['critica',…], manifest, meta, ctx } → devolve as seções alteradas. */
   async function applyItems(T, items, o = {}) {
-    const opts = Object.assign({ kpi: true, charts: true, note: false, texts: true, applyManifest: true }, o.opts || {});
+    const opts = Object.assign({ kpi: true, charts: true, note: false, texts: true, applyManifest: true }, reviewDefaults(), o.opts || {});
     const manifest = o.manifest || null, meta = o.meta || {}, ctx = o.ctx || null;
     const riskSel = new Set(o.risks || (BT.blocks.RISK_LEVELS || []).map((x) => x[0]));
       const touched = new Set();
@@ -538,7 +538,7 @@
       if (mf.mes) meta.mes = String(mf.mes).padStart(2, '0');
       if (mf.governanca) meta.governanca = mf.governanca;
     }
-    const opts = { kpi: true, charts: true, note: false, texts: true, applyManifest: true };
+    const opts = Object.assign({ kpi: true, charts: true, note: false, texts: true, applyManifest: true }, reviewDefaults()); // última importação / Importação padrão
     // Segurança: riscos das recomendações/alertas que entram no book
     const LV = BT.blocks.RISK_LEVELS || [];
     // começa no padrão do usuário (Configurações › Usuário › Importação padrão)
@@ -686,8 +686,17 @@
         if (firstSec) BT.editor.router.go(firstSec);
       }
       if (hooks.onApplied) { try { hooks.onApplied({ risks: [...riskSel] }); } catch (e) { console.warn(e); } }
+      // a próxima importação já vem com as mesmas escolhas (os riscos só contam se havia algum para escolher)
+      if (BT.auth && BT.auth.rememberImport) BT.auth.rememberImport({ review: { kpi: opts.kpi, charts: opts.charts, note: opts.note, texts: opts.texts }, risks: Object.keys(riskTotals()).length ? [...riskSel] : null });
       BT.ui.toast(`✓ ${items.some((i) => i.api) ? 'Dados da cloud aplicados' : legacy ? 'Sessão do book original aplicada' : 'ZIP aplicado'}: ${items.filter((i) => i.include).length} item(ns) em ${touched.size} seção(ões)`, { type: 'ok', ms: 6000 });
     }
+  }
+
+  /** Como os dados entram no book: padrão do usuário (Configurações › Usuário › Importação padrão), atualizado a cada importação. */
+  function reviewDefaults() {
+    const r = (BT.auth && BT.auth.importDefaults && BT.auth.importDefaults().review) || {};
+    const out = {}; ['kpi', 'charts', 'note', 'texts'].forEach((k) => { if (typeof r[k] === 'boolean') out[k] = r[k]; });
+    return out;
   }
 
   /** Texto do ZIP substitui o primeiro bloco de texto da seção (ou cria um). */

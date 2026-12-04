@@ -1,4 +1,4 @@
-/* ═══ Lixeira: books, anos e clientes excluídos ═══
+/* ═══ Lixeira: books, anos, clientes e templates excluídos ═══
  * Excluir não apaga: move para a lixeira com quem excluiu e quando. O administrador pode restaurar
  * ou excluir definitivamente. Itens não restaurados somem sozinhos depois de N dias (padrão 30).
  *
@@ -93,20 +93,30 @@ async function deleteClient(cliente, me) {
   return Object.assign(r, { trash: item.tid });
 }
 
+/** Template salvo pelo usuário: vai para a lixeira com o conteúdo inteiro (item.template). */
+async function deleteTemplate(id, me) {
+  const t = (await db().listTemplates()).find((x) => x.id === slug(id));
+  if (!t) throw httpError(404, 'Template não encontrado.');
+  const item = await put({ type: 'template', typeLabel: 'Template', guid: t.state && t.state.guid || '', templateId: t.id, label: t.name, deletedBy: who(me), template: t }, []);
+  await db().deleteTemplate(t.id);
+  return { ok: true, trash: item.tid };
+}
+
 // ── listar / restaurar / excluir de vez ─────────────────
 async function list() {
   const items = (await db().kvList('trash')).sort((a, b) => b.deletedAt - a.deletedAt);
   const live = new Set((await db().listBooks({})).map((e) => e.key));
   const liveClients = new Set((await db().listClients()).map((c) => c.slug));
+  const liveTpl = new Set((await db().listTemplates()).map((t) => t.id));
   const byLabel = {};
   items.forEach((i) => { byLabel[i.type + i.label] = (byLabel[i.type + i.label] || 0) + 1; });
   return items.map((i) => {
     const conflicts = i.books.filter((b) => live.has(b.key)).map((b) => b.key);
-    const { connections, ...rest } = i; // credenciais não vão para o navegador
+    const { connections, template, ...rest } = i; // credenciais (e o conteúdo do template) não vão para o navegador
     return Object.assign(rest, {
       hasConnections: !!connections,
       conflicts,
-      activeExists: i.type === 'client' ? liveClients.has(i.cliente) : conflicts.length > 0,
+      activeExists: i.type === 'client' ? liveClients.has(i.cliente) : i.type === 'template' ? liveTpl.has(i.templateId) : conflicts.length > 0,
       duplicates: byLabel[i.type + i.label] // quantas vezes o mesmo nome está na lixeira
     });
   });
@@ -122,6 +132,7 @@ async function freeName(base, exists) {
 async function restore(tid, mode, me) {
   const item = await db().kvGet('trash', tid);
   if (!item) throw httpError(404, 'Item não está mais na lixeira.');
+  if (item.type === 'template') return restoreTemplate(item, mode, me);
   const live = new Set((await db().listBooks({})).map((e) => e.key));
   const conflicts = item.books.filter((b) => live.has(b.key)).map((b) => b.key);
   const clientLive = item.type === 'client' && (await db().listClients()).some((c) => c.slug === item.cliente);
@@ -167,6 +178,24 @@ async function restore(tid, mode, me) {
   return { ok: true, restored, cliente: targetCliente !== item.clienteNome ? slug(targetCliente) : item.cliente, mode: mode || 'normal' };
 }
 
+async function restoreTemplate(item, mode, me) {
+  const t = item.template;
+  const all = await db().listTemplates();
+  const cur = all.find((x) => x.id === t.id);
+  if (cur && !mode) throw conflictError('Já existe um template com o mesmo nome. Substituir o atual ou restaurar como cópia?', { conflicts: [t.id] });
+  let out = t;
+  if (cur && mode === 'copy') {
+    const name = await freeName(t.name, async (n) => all.some((x) => x.id === slug(n)));
+    out = Object.assign({}, t, { id: name, name });
+  } else if (cur && mode === 'replace') {
+    await put({ type: 'template', typeLabel: 'Template', guid: cur.state && cur.state.guid || '', templateId: cur.id, label: cur.name, deletedBy: who(me), template: cur, reason: `Substituído pela restauração de "${item.label}"` }, []);
+  }
+  await db().saveTemplate(out);
+  await removeItem(item);
+  logs.audit('trash.restore', `Template "${item.label}" restaurado${cur && mode === 'copy' ? ` como cópia ("${out.name}")` : cur ? ' substituindo o atual' : ''}`, { tid: item.tid, mode: mode || 'normal' });
+  return { ok: true, restored: 1, template: slug(out.id), mode: cur ? mode : 'normal' };
+}
+
 async function removeItem(item) {
   for (const b of item.books) await db().kvDel('trash_books', `${item.tid}|${b.key}`);
   await db().kvDel('trash', item.tid);
@@ -191,4 +220,4 @@ function setRetention(days) {
   return { days: Math.round(d) };
 }
 
-module.exports = { deleteBook, deleteYear, deleteClient, list, restore, purge, purgeExpired, retentionDays, setRetention, decorateClients, clientGuid, yearGuid };
+module.exports = { deleteTemplate, deleteBook, deleteYear, deleteClient, list, restore, purge, purgeExpired, retentionDays, setRetention, decorateClients, clientGuid, yearGuid };

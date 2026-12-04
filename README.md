@@ -166,7 +166,8 @@ Em **＋ Novo book**, escolha cliente, ano, mês (vem o **mês anterior**: em de
 - **InfraCloud:** completo, com todas as clouds (servidores, rede, segurança, storage, backup) e operações.
 - **Network:** topologia, conectividade, VCN/VPC/VNet, subnets, segurança de rede, LB, DNS e firewall.
 - **Backup:** indicadores, política, jobs, falhas, cobertura por cloud, testes de restore e retenção.
-- **Em branco**, ou **templates personalizados** criados em *Arquivo › Salvar como template*.
+- **Em branco**, ou **templates personalizados** criados em *Arquivo › Salvar como template*. Para excluir um template
+  personalizado, use o 🗑 no cartão dele (em *Novo book*): ele vai para a lixeira e o administrador pode restaurar.
 
 Também dá para copiar outro book do cliente (só estrutura e textos, ou tudo), criar a partir de um ZIP ou
 usar ⧉ na lista para gerar o próximo mês.
@@ -222,6 +223,8 @@ marcado em todos os books. Dá para mudar em cada importação.
 - **Segurança:** riscos das recomendações e alertas (ex.: só Crítica e Alta).
 - **Servidores, storage e redes:** todos os recursos ou só os criados no mês.
 - **Auto scaling e clusters:** separar (resumo por grupo) ou listar junto com as VMs.
+- **Como os dados entram no book:** indicadores (KPIs), gráficos de distribuição, nota com a origem dos dados (fonte) e
+  textos breves. Cada importação guarda o que foi usado na revisão, para a próxima já vir igual; dá para mudar aqui.
 
 Com login, os padrões ficam no seu usuário e valem em qualquer computador. Sem login, ficam no navegador.
 
@@ -391,7 +394,7 @@ copiado (⧉ próximo mês) mantém o que estava no original e os books antigos 
 |---|---|
 | Comparativo mensal | "Ocultar itens sem mudança" ligado. Liga sozinho quando existe o book do mês anterior; sem ele, fica desligado |
 | Cloud Security Score (todas as clouds) | Recomendações ligadas; problemas/alertas desligados; comparativo e evolução ligados (só aparecem com pontuação de um mês anterior) |
-| Topologia de rede | Compacto |
+| Topologia de rede | Detalhado |
 | Sincronização e importação | Zabbix só Desastre e Alta; servidores sem alerta de fora; riscos de segurança só Crítica e Alta; backup só políticas / agendamentos |
 
 Quem salvar os próprios padrões em **Usuário › Importação padrão** usa os dele (com **↺ Voltar ao padrão da equipe**).
@@ -407,9 +410,9 @@ desenhado a partir da API, no lugar da imagem vazia de topologia:
 | Azure | VNets e subnets, gateway de VPN/ExpressRoute, Azure Firewall, Bastion, NAT, peerings e conexões VPN/ExpressRoute |
 | GCP | Redes VPC e subnets por região, Cloud NAT, Cloud VPN, Interconnect, peerings e saída para a internet |
 
-Três estilos: **Hierárquico** (padrão: árvore de cima para baixo — a cloud ou o vCenter no topo, os switches/hubs
+Dois estilos: **Detalhado** (padrão: árvore de cima para baixo — a cloud ou o vCenter no topo, os switches/hubs
 como vDS, vSwitch, DRG e Transit Gateway desenhados como equipamentos, e as redes embaixo, com linhas em ângulo reto),
-**Compacto** (cartões com etiquetas) e **Detalhado** (subnets e linhas até cada rede). No editor dá para trocar o
+e **Compacto** (cartões com etiquetas). No editor dá para trocar o
 estilo, esconder redes e ligar/desligar subnets e gateways; a escolha feita no editor continua na próxima sincronização.
 
 #### Painéis de Storage e Backup
@@ -620,6 +623,8 @@ Para clientes cuja rede só é alcançada por um jump server: o app desktop roda
 
 ### 🗑️ Lixeira (com GUID)
 Cada **cliente, ano e book tem um GUID**. Excluir não apaga: vai para a lixeira com **quem excluiu e quando**.
+- Templates personalizados excluídos também vão para a lixeira (sem GUID; restaurar com o mesmo nome de um template
+  que já existe também oferece cópia ou substituir).
 - Em **⚙️ › Lixeira**, o admin busca (nome, GUID, quem excluiu), **restaura** ou **exclui definitivamente**.
 - Recriar algo com o mesmo nome gera um GUID novo: a lixeira mostra os dois lado a lado (**"duplicado: existe um ativo"**).
 - Restaurar com conflito pergunta: **restaurar como cópia** ("InfraCloud (restaurado)", GUID novo) ou **substituir o atual** (o atual vai para a lixeira).

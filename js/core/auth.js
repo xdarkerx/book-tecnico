@@ -33,6 +33,14 @@
       try { localStorage.removeItem('bt-import-defaults'); } catch (e) { /* sem armazenamento */ }
       if (A.info.user) { await BT.api.savePrefs({ importDefaults: null }); A.info.user.prefs = Object.assign({}, A.info.user.prefs, { importDefaults: null }); }
     },
+    /** Depois de aplicar uma importação: guarda como os dados entraram no book (indicadores, gráficos, nota com a
+     *  origem, textos e riscos) para a próxima vir igual. Editável em Configurações › Usuário › Importação padrão. */
+    async rememberImport({ review, risks }) {
+      const cur = A.importDefaults();
+      const next = Object.assign({}, A.myImportDefaults() || {}, review ? { review: Object.assign({}, cur.review, review) } : {}, risks ? { risks } : {});
+      if (JSON.stringify(next.review) === JSON.stringify(cur.review) && JSON.stringify(next.risks || cur.risks) === JSON.stringify(cur.risks)) return; // nada mudou
+      try { await A.saveImportDefaults(next); } catch (e) { /* fica só nesta importação */ }
+    },
     async saveImportDefaults(d) {
       try { localStorage.setItem('bt-import-defaults', JSON.stringify(d)); } catch (e) { /* sem armazenamento */ }
       if (A.info.user) {
