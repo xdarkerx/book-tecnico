@@ -6,8 +6,9 @@
 .tb-title{display:flex;flex-direction:column;min-width:0;flex:1}
 .tb-doc{font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tb-status{font-family:var(--mono);font-size:9px;letter-spacing:1.5px;text-transform:uppercase;color:var(--mt)}
-.tb-status{display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tb-status::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--mt);flex-shrink:0}
+/* bloco (não flex): assim o texto longo termina em "…" em vez de ser cortado no meio da letra */
+.tb-status{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tb-status::before{content:'';display:inline-block;vertical-align:middle;width:6px;height:6px;border-radius:50%;background:var(--mt);margin:-2px 6px 0 0}
 .tb-status.saving{color:var(--sky)}
 .tb-status.saving::before{background:var(--sky);animation:pulse 1s infinite}
 .tb-status.ok::before{background:var(--ok)}

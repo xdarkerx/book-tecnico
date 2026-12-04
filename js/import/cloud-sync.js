@@ -50,6 +50,13 @@
   }
 
   const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'm365', 'snmp', 'zabbix', 'glpi', 'wazuh', 'defender'];
+  // categorias das fontes (abas das Conexões e fontes da sincronização)
+  const CATS = [['Clouds e Microsoft 365', ['oci', 'aws', 'azure', 'gcp', 'm365']], ['On-premises', ['vmware', 'ovm', 'snmp']],
+    ['Monitoramento e chamados', ['zabbix', 'glpi']], ['Segurança', ['wazuh', 'defender']]];
+  /** Agrupa itens (ou chaves "aws~hml") pelas categorias, na ordem de CATS; grupos vazios saem. */
+  const byCat = (keys) => CATS.map(([label, ps]) => [label, keys.filter((k) => ps.includes(typeOf(k)))]).filter(([, l]) => l.length);
+  /** Linha com o nome da categoria à esquerda e os botões dela à direita. */
+  const catRows = (keys, mk) => h('div', { class: 'cat-rows' }, byCat(keys).map(([label, l]) => h('div', { class: 'cat-row' }, [h('span', { class: 'cat-lbl' }, label), h('div', { class: 'cprow' }, l.map(mk))])));
 
   const ADV = ['userClientId', 'userApproved']; // ficam depois do botão Entrar
   const USER_TENANT = ['tenantId', 'Tenant do cliente (ID ou domínio)', 'vazio = o da sua conta'];
@@ -164,7 +171,7 @@
   async function connections(clienteSlug, nome, startTab) {
     if (BT.api.mode !== 'server') return BT.ui.toast('Conexões exigem o servidor: rode "npm run dev".', { type: 'err', ms: 6000 });
     const data = await BT.api.getConnections(clienteSlug);
-    data.nome = data.nome || nome; data.providers = data.providers || {};
+    data.nome = nome || data.nome || clienteSlug; data.providers = data.providers || {};
     let cur = typeOf(startTab || 'oci');
     let curKey = cur; // conta aberta dentro da aba
     const tabs = h('div', { class: 'cx-tabs' });
@@ -172,10 +179,9 @@
     const result = h('div');
     const drawTabs = () => {
       tabs.innerHTML = '';
-      ORDER.forEach((p, i) => {
-        if (['snmp', 'zabbix', 'wazuh'].includes(p)) tabs.appendChild(h('span', { class: 'cx-sep' }));
-        tabs.appendChild(h('button', { class: p === cur ? 'on' : '', onclick: () => { cur = p; curKey = p; drawTabs(); drawForm(); } }, [P()[p].icon + ' ' + P()[p].label + (accountsOf(data.providers, p).length > 1 ? ` (${accountsOf(data.providers, p).length})` : ''), h('span', { class: 'dot' + (accountsOf(data.providers, p).some((k) => isOn(data.providers[k])) ? ' ok' : '') })]));
-      });
+      byCat(ORDER).forEach(([label, ps]) => tabs.appendChild(h('div', { class: 'cat-row' }, [h('span', { class: 'cat-lbl' }, label), h('div', { class: 'cx-tab-group' }, ps.map((p) =>
+        h('button', { class: p === cur ? 'on' : '', onclick: () => { cur = p; curKey = p; drawTabs(); drawForm(); } }, [P()[p].icon + ' ' + P()[p].label + (accountsOf(data.providers, p).length > 1 ? ` (${accountsOf(data.providers, p).length})` : ''), h('span', { class: 'dot' + (accountsOf(data.providers, p).some((k) => isOn(data.providers[k])) ? ' ok' : '') })])))])));
+
     };
     const drawForm = () => {
       if (!data.providers[curKey]) curKey = cur;
@@ -642,7 +648,11 @@
       BT.importer.zip.review(items, null, null, '🔄 Sincronizar — revisar e escolher itens', { onApplied: saveProfile });
     };
     const btn = h('button', { class: 'btn btn-primary btn-sm', onclick: go }, '🔄 Buscar dados');
-    kindsBox.append(h('div', { class: 'lbl', style: { margin: '16px 0 8px' } }, 'O que buscar nas clouds'), h('div', { class: 'cprow' }, KINDS.map(([k, l]) => chk(selK, k, l, refresh))),
+    const KCATS = [['Infraestrutura', ['servers', 'storage', 'network', 'backup']], ['Inventário', ['baseline', 'tenant']], ['Segurança', ['score', 'vulns']]];
+    const kRow = ([label, ks]) => { const l = KINDS.filter(([k]) => ks.includes(k)); return l.length ? h('div', { class: 'cat-row' }, [h('span', { class: 'cat-lbl' }, label), h('div', { class: 'cprow' }, l.map(([k, t]) => chk(selK, k, t, refresh)))]) : null; };
+    const kOther = KINDS.filter(([k]) => !KCATS.some(([, ks]) => ks.includes(k)));
+    kindsBox.append(h('div', { class: 'lbl', style: { margin: '16px 0 8px' } }, 'O que buscar nas clouds'),
+      h('div', { class: 'cat-rows' }, [...KCATS.map(kRow), kOther.length ? kRow(['Outros', kOther.map(([k]) => k)]) : null]),
       h('div', { class: 'lbl', style: { margin: '14px 0 8px' } }, 'Servidores, storage e redes'), scope,
       h('div', { class: 'lbl', style: { margin: '14px 0 8px' } }, 'Auto scaling e clusters (EKS, OKE, AKS, GKE)'), mgScope,
       h('div', { class: 'cx-help', style: { marginTop: '6px' } }, 'VMs de Auto Scaling, instance pool, scale set e nós de Kubernetes mudam o tempo todo: por padrão saem da lista de servidores e entram numa tabela "Auto scaling e clusters" com um resumo por grupo.'),
@@ -655,7 +665,7 @@
     const m = BT.ui.modal.open({
       title: '🔄 Sincronizar dados', size: 'md',
       body: [h('div', { class: 'lbl', style: { marginBottom: '8px' } }, 'Fontes configuradas'),
-        h('div', { class: 'cprow' }, configured.map((k) => chk(selP, k, P()[typeOf(k)].icon + ' ' + labelOf(k), refresh))),
+        catRows(configured, (k) => chk(selP, k, P()[typeOf(k)].icon + ' ' + labelOf(k), refresh)),
         kindsBox, vulnBox, periodBox, zbxBox,
         h('div', { class: 'cx-help', style: { marginTop: '14px' } }, 'Na próxima tela você confere o destino de cada item no book e escolhe as linhas antes de aplicar.')],
       footer: [h('button', { class: 'btn btn-ghost btn-sm', onclick: () => connections(key.cliente, BT.store.state.meta.cliente) }, '🔑 Conexões'), status, h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Cancelar'), btn]

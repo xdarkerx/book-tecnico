@@ -313,7 +313,7 @@ async function api(req, res, url) {
     case 'DELETE /api/book': await locks.assertCanSave(q, me); return send(res, 200, await trash.deleteBook(q, me));
     case 'GET /api/templates': return send(res, 200, await storage.api.listTemplates());
     case 'PUT /api/templates': return send(res, 200, await storage.api.saveTemplate(await readBody(req)));
-    case 'DELETE /api/templates': await storage.api.deleteTemplate(q.id); return send(res, 200, { ok: true });
+    case 'DELETE /api/templates': return send(res, 200, await trash.deleteTemplate(q.id, me));
     case 'GET /api/connections': return send(res, 200, maskConnections(await storage.api.getConnections(q.cliente)));
     // ⇅ Transferir books (com as senhas): o front cifra com a senha do arquivo antes de baixar. Só administrador (com login ligado).
     case 'GET /api/connections/export': {
@@ -323,7 +323,11 @@ async function api(req, res, url) {
     }
     case 'PUT /api/connections': {
       const body = await readBody(req);
-      await storage.api.saveConnections(q.cliente, mergeConnections(await storage.api.getConnections(q.cliente), body));
+      const merged = mergeConnections(await storage.api.getConnections(q.cliente), body);
+      await storage.api.saveConnections(q.cliente, merged);
+      // auditoria: só quais provedores ficaram ligados (nunca chaves ou senhas)
+      const on = Object.entries(merged.providers || {}).filter(([, c]) => c && c.enabled !== false).map(([k]) => k);
+      logs.audit('connections.save', `Conexões do cliente ${q.cliente} salvas${on.length ? ': ' + on.join(', ') : ' (nenhuma ligada)'}`);
       return send(res, 200, { ok: true });
     }
     case 'POST /api/cloud/test': {

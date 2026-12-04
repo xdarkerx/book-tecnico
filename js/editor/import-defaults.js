@@ -21,6 +21,8 @@
     const ociParts = new Set(Array.isArray(d.ociExportParts) ? d.ociExportParts : OX.FACTORY_PARTS);
     const ociOthers = h('input', { type: 'checkbox', checked: !!d.ociExportOthers });
     let zipNew = d.zipNewSections !== false;
+    const rv = Object.assign({ kpi: true, charts: true, note: false, texts: true }, d.review || {});
+    const rvSw = (k, label, help) => h('label', { class: 'switch', title: help || '' }, [h('input', { type: 'checkbox', checked: !!rv[k], onchange: (e) => (rv[k] = e.target.checked) }), label]);
     const msg = h('div');
     // cartão de escolha (ícone, título e explicação) para "criar seção nova ou não"
     const choice = (name, cur, v, icon, title, help, set) => h('label', { class: 'zip-choice' }, [
@@ -34,8 +36,8 @@
       msg.innerHTML = '';
       if (!sev.size) return msg.appendChild(h('div', { class: 'db-result err' }, 'Escolha ao menos uma severidade do Zabbix.'));
       try {
-        await BT.auth.saveImportDefaults({ zabbixSeverities: [...sev], risks: [...risks], newOnly, zabbixAllHosts: allHosts.checked, backupMode, managed,
-          ociExportParts: [...ociParts], ociExportOthers: ociOthers.checked, zipNewSections: zipNew });
+        await BT.auth.saveImportDefaults(Object.assign({}, BT.auth.myImportDefaults() || {}, { review: rv, zabbixSeverities: [...sev], risks: [...risks], newOnly, zabbixAllHosts: allHosts.checked, backupMode, managed,
+          ociExportParts: [...ociParts], ociExportOthers: ociOthers.checked, zipNewSections: zipNew }));
         BT.ui.toast(BT.auth.user ? 'Padrões de importação salvos no seu usuário ✓' : 'Padrões de importação salvos neste navegador ✓', { type: 'ok' });
         render(); // mostra que agora são os seus
       } catch (e) { msg.appendChild(h('div', { class: 'db-result err' }, e.message)); }
@@ -62,6 +64,16 @@
         h('div', { class: 'cprow', role: 'radiogroup' }, [['split', 'Separar (resumo por grupo / cluster)'], ['list', 'Listar junto com as VMs']].map(([v, l]) =>
           h('label', { class: 'cp' }, [h('input', { type: 'radio', name: 'imp-mg', checked: managed === v, onchange: () => (managed = v) }), l])))
       ]),
+      // ── como os dados entram no book (revisão da sincronização e do ZIP) ──
+      h('div', { class: 'card set-card' }, [
+        h('div', { class: 'subt', style: { marginTop: 0 } }, '🧩 Como os dados entram no book'),
+        h('div', { class: 'set-help' }, 'Opções da revisão, antes de aplicar (sincronização e ZIP). Cada importação guarda aqui o que você usou, para a próxima já vir igual. Mude aqui quando quiser.'),
+        h('div', { class: 'imp-review' }, [
+          rvSw('kpi', 'Gerar indicadores (KPIs) para dados de cloud'),
+          rvSw('charts', 'Gráficos de distribuição'),
+          rvSw('note', 'Nota com a origem dos dados (fonte)', 'Texto abaixo da planilha dizendo de onde vieram os dados e quando'),
+          rvSw('texts', 'Textos breves das seções', 'Só onde ainda não há texto escrito')])
+      ]),
       // ── só para arquivos ZIP (⬆ Importar › ZIP): separado das opções de sincronização ──
       h('div', { class: 'card set-card' }, [
         h('div', { class: 'subt', style: { marginTop: 0 } }, '🗜️ Importação de ZIP'),
@@ -81,7 +93,7 @@
           if (!(await BT.ui.modal.confirm('Apagar os seus padrões de importação e voltar a usar o padrão da equipe?', { okText: 'Redefinir', title: '↺ Redefinir' }))) return;
           try { await BT.auth.resetImportDefaults(); BT.ui.toast('Redefinido: usando o padrão da equipe ✓', { type: 'ok' }); render(); } catch (e) { BT.ui.toast(e.message, { type: 'err' }); }
         } }, '↺ Redefinir'),
-        h('button', { class: 'btn btn-primary btn-sm', onclick: save }, 'Salvar')]));
+        h('button', { class: 'btn btn-primary btn-sm', onclick: save }, '💾 Salvar')]));
   }
 
   BT.editor = BT.editor || {};

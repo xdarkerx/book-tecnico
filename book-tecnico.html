@@ -88,31 +88,31 @@
       <button class="sess-chip hide-sm" id="btn-session" title="Voltar para Clientes › Ano › Books">🗂 <span id="sess-label">—</span></button>
       <div class="tb-actions">
         <div class="dropdown" id="dd-import">
-          <button class="btn btn-ghost btn-sm" data-dd-toggle title="Trazer dados de cloud">☁️ <span class="hide-sm">Dados de cloud</span> ▾</button>
+          <button class="btn btn-ghost btn-sm" data-dd-toggle title="Dados de cloud" aria-label="Dados de cloud">☁️ <span class="hide-sm">Dados de cloud</span> ▾</button>
           <div class="dropdown-menu">
-            <button data-action="sync">🔄 Sincronizar (clouds · on-premises · ferramentas)</button>
-            <button data-action="connections">🔑 Conexões do cliente</button>
+            <button data-action="sync">🔄 Sincronizar (clouds · on-premises · ferramentas)…</button>
+            <button data-action="connections">🔑 Conexões do cliente…</button>
             <hr>
-            <button data-action="file">📄 Importar arquivo CSV/XLSX</button>
-            <button data-action="zip">📦 Importar ZIP ou sessão do book original (.json)</button>
+            <button data-action="file">📄 Importar arquivo CSV/XLSX…</button>
+            <button data-action="zip">📦 Importar ZIP ou sessão do book original (.json)…</button>
           </div>
         </div>
         <div class="dropdown" id="dd-file">
-          <button class="btn btn-ghost btn-sm" data-dd-toggle>📁 <span class="hide-sm">Arquivo</span> ▾</button>
+          <button class="btn btn-ghost btn-sm" data-dd-toggle title="Arquivo" aria-label="Arquivo">📁 <span class="hide-sm">Arquivo</span> ▾</button>
           <div class="dropdown-menu">
             <button data-action="clients">🗂 Clientes › Ano › Books</button>
             <button data-action="new">🆕 Novo book…</button>
-            <button data-action="template">⭐ Salvar como template</button>
+            <button data-action="template">⭐ Salvar como template…</button>
             <button data-action="zip-template">⬇ Baixar modelo de ZIP</button>
             <hr>
-            <button data-action="open">📂 Abrir projeto (.json)</button>
+            <button data-action="open">📂 Abrir projeto (.json)…</button>
             <button data-action="save">💾 Salvar projeto (.json)</button>
             <hr>
             <button data-action="settings">⚙️ Configurações</button>
           </div>
         </div>
         <div id="tb-user"></div>
-        <button class="btn-icon" id="btn-settings" title="⚙️ Configurações globais (menus padrão dos novos books, comparativo, onde salvar)">⚙️</button>
+        <button class="btn-icon" id="btn-settings" title="Configurações" aria-label="Configurações">⚙️</button>
         <div class="dropdown dd-right" id="dd-export">
           <button class="btn btn-primary btn-sm" id="btn-export" data-dd-toggle title="Exportar">⬇ <span class="hide-sm">Exportar ▾</span></button>
           <div class="dropdown-menu">
@@ -153,7 +153,7 @@
     <span class="pvt">Pré-visualização · clique numa seção para editá-la</span>
     <div class="pv-actions">
       <button class="btn btn-ghost btn-sm" id="pv-export">⬇ Exportar</button>
-      <button class="btn btn-sec btn-sm" id="pv-close">✕ Fechar</button>
+      <button class="btn btn-ghost btn-sm" id="pv-close">✕ Fechar</button>
     </div>
   </div>
   <div class="pvwrap"><div id="book-out"></div></div>
@@ -216,7 +216,7 @@
             <div class="subt">📈 Comparativo mensal</div>
             <label class="switch"><input type="checkbox" id="set-compare"> Incluir a seção "Comparativo mensal" nos novos books (dá para desligar em cada book)</label>
             <div class="set-foot">
-              <button class="btn btn-primary btn-sm" id="set-save">Salvar opções de book</button>
+              <button class="btn btn-primary btn-sm" id="set-save">💾 Salvar</button>
             </div>
           </div>
         </div>
@@ -239,8 +239,8 @@
                 <input class="inp inp-sm mono" id="set-mongo-db" placeholder="book_tecnico" autocomplete="off" spellcheck="false">
               </div>
               <div class="db-mongo-act">
-                <button class="btn btn-ghost btn-sm" id="set-mongo-test">🔌 Testar conexão</button>
-                <button class="btn btn-sec btn-sm" id="set-mongo-save">Salvar conexão</button>
+                <button class="btn btn-ghost btn-sm" id="set-mongo-test">⚡ Testar conexão</button>
+                <button class="btn btn-sec btn-sm" id="set-mongo-save">💾 Salvar conexão</button>
               </div>
               <div class="db-result" id="set-mongo-result" hidden></div>
             </div>
@@ -273,7 +273,7 @@
             <div class="subt" style="margin-top:0">📋 Padrões da equipe</div>
             <div class="set-help">Valem para todos os usuários. Quem salvar os próprios padrões em <b>Usuário › Importação padrão</b> usa os dele.</div>
             <div id="set-team-defaults"><!-- render: settings.js --></div>
-            <div class="set-foot"><button class="btn btn-primary btn-sm" id="set-save-defaults">Salvar padrões da equipe</button></div>
+            <div class="set-foot"><button class="btn btn-primary btn-sm" id="set-save-defaults">💾 Salvar</button></div>
           </div>
         </div>
         <div class="set-panel" data-panel="mail" hidden><div id="set-mail"><!-- render: automation-ui.js --></div></div>

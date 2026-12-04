@@ -16,3 +16,4 @@
   .blk .btn{white-space:normal}
 }
 @media (max-width:640px){.tb-status{display:none}}
+@media (max-width:1100px){.sess-chip{max-width:170px}}

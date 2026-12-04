@@ -189,7 +189,7 @@
     ].filter(Boolean);
     while (items[0] && items[0].tagName === 'HR') items.shift(); // sem servidor: começa direto no Transferir
     return h('div', { class: 'dropdown' }, [
-      h('button', { class: 'btn btn-sec btn-sm', 'data-dd-toggle': '', 'aria-haspopup': 'menu', title: 'Conexões, transferir books e book automático' }, '🧰 Mais ▾'),
+      h('button', { class: 'btn btn-ghost btn-sm', 'data-dd-toggle': '', 'aria-haspopup': 'menu', title: 'Conexões, transferir books e book automático' }, '🧰 Mais ▾'),
       h('div', { class: 'dropdown-menu dd-wide', role: 'menu' }, items)
     ]);
   }
@@ -258,7 +258,7 @@
     // "só estrutura" deixa planilhas, imagens e KPIs vazios
     const mode = await new Promise((resolve) => {
       const md = BT.ui.modal.open({
-        title: '⧉ Criar o próximo mês', size: 'sm',
+        title: '⧉ Criar o próximo mês', size: 'sm', onClose: () => resolve(null), // ✕ ou Esc: cancela (antes a promessa ficava pendurada)
         body: [h('p', {}, `Criar ${b.cliente} · ${MONTHS()[m - 1]}/${a} · ${b.area} a partir deste book.`),
           h('div', { class: 'cx-help' }, 'Copiar tudo: mantém equipe, ferramentas, escopo, planilhas e imagens; ao sincronizar, os dados das clouds e ferramentas são substituídos pelos do novo mês (é o que o book automático faz). Só estrutura e textos: planilhas, imagens e KPIs começam vazios.')],
         footer: [h('button', { class: 'btn btn-ghost btn-sm', onclick: () => { md.close(); resolve(null); } }, 'Cancelar'), h('span', { class: 'spacer' }),
@@ -302,9 +302,24 @@
     const tplGrid = h('div', { class: 'tpl-grid' });
     const drawTpl = () => {
       tplGrid.innerHTML = '';
-      templates.forEach((t) => tplGrid.appendChild(h('button', { type: 'button', class: 'tpl' + (t.id === F.tpl ? ' on' : ''), onclick: () => {
-        F.tpl = t.id; if (!F.areaTouched && t.area) { F.area = t.area; areaIn.value = t.area; } drawTpl();
-      } }, [h('span', { class: 'tpl-ic' }, t.icon), h('b', {}, t.name), h('small', {}, t.desc)])));
+      templates.forEach((t) => {
+        const card = h('button', { type: 'button', class: 'tpl' + (t.id === F.tpl ? ' on' : ''), onclick: () => {
+          F.tpl = t.id; if (!F.areaTouched && t.area) { F.area = t.area; areaIn.value = t.area; } drawTpl();
+        } }, [h('span', { class: 'tpl-ic' }, t.icon), h('b', {}, t.name), h('small', {}, t.desc)]);
+        // templates salvos pelo usuário podem ser excluídos (vão para a lixeira; o administrador restaura)
+        tplGrid.appendChild(!t.custom ? card : h('div', { class: 'tpl-wrap' }, [card, h('button', { type: 'button', class: 'mini-btn tpl-del', title: 'Excluir template', 'aria-label': `Excluir o template ${t.name}`, onclick: () => removeTpl(t) }, '🗑')]));
+      });
+    };
+    const removeTpl = async (t) => {
+      const where = BT.api.mode === 'server' ? ' Ele vai para a lixeira (⚙️ Configurações › Lixeira), de onde um administrador pode restaurar.' : ' Não dá para desfazer.';
+      if (!(await BT.ui.modal.confirm(`Excluir o template "${t.name}"? Books já criados com ele não mudam.${where}`, { danger: true, okText: 'Excluir', title: 'Excluir template' }))) return;
+      try {
+        await BT.api.deleteTemplate(t.id);
+        templates.splice(templates.indexOf(t), 1);
+        if (F.tpl === t.id) F.tpl = 'infracloud';
+        drawTpl();
+        BT.ui.toast(BT.api.mode === 'server' ? `Template "${t.name}" foi para a lixeira.` : `Template "${t.name}" excluído.`, { type: 'ok' });
+      } catch (e) { BT.ui.toast(e.message, { type: 'err' }); }
     };
     if (!F.area) { F.area = (templates.find((t) => t.id === F.tpl) || {}).area || 'InfraCloud'; areaIn.value = F.area; }
     drawTpl();

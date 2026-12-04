@@ -46,7 +46,7 @@
       result[id] = h('div', { class: 'db-result', hidden: true });
       const body = h('div', { class: 'bk-fields', hidden: !obj.enabled }, [hint ? h('div', { class: 'set-help' }, hint) : null, ...fields, h('div', { class: 'db-mongo-act' }, [h('button', { class: 'btn btn-ghost btn-sm', onclick: (e) => busy(e.currentTarget, async () => {
         try { const r = await BT.api.backupTest(id, collect()); show(result[id], true, `✓ Gravou em ${r.where}${r.note ? ' — ' + r.note : ''}`); } catch (x) { show(result[id], false, x.message); }
-      }) }, '🔌 Testar destino')]), result[id]]);
+      }) }, '⚡ Testar destino')]), result[id]]);
       return h('div', { class: 'bk-dest' }, [h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: obj.enabled, onchange: (e) => { obj.enabled = e.target.checked; body.hidden = !obj.enabled; } }), h('b', {}, title)]), body]);
     };
     const o = c.oci;
@@ -74,7 +74,7 @@
           h('div', { class: 'fd' }, [h('label', {}, 'Segurança'), h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: c.ftp.secure, onchange: (e) => (c.ftp.secure = e.target.checked) }), 'FTPS (TLS explícito)'])])])
       ]),
       dest('oci', 'Bucket da Oracle (OCI Object Storage)', o, [field('Autenticação', ociMode), h('div', { style: { marginTop: '8px' } }, [ociPar, ociKey]), h('div', { style: { marginTop: '8px', maxWidth: '260px' } }, field('Prefixo (pasta no bucket)', inp(o, 'prefix')))]),
-      h('div', { class: 'set-foot' }, h('button', { class: 'btn btn-primary btn-sm', onclick: (e) => busy(e.currentTarget, async () => { try { await BT.api.saveBackupConfig(collect()); BT.ui.toast('Backup configurado ✓', { type: 'ok' }); render(); } catch (x) { BT.ui.toast(x.message, { type: 'err', ms: 7000 }); } }) }, 'Salvar backup'))
+      h('div', { class: 'set-foot' }, h('button', { class: 'btn btn-primary btn-sm', onclick: (e) => busy(e.currentTarget, async () => { try { await BT.api.saveBackupConfig(collect()); BT.ui.toast('Backup configurado ✓', { type: 'ok' }); render(); } catch (x) { BT.ui.toast(x.message, { type: 'err', ms: 7000 }); } }) }, '💾 Salvar'))
     ]);
   }
   const collect = () => ({ password: c.password, keep: c.keep, schedule: c.schedule, local: c.local, network: c.network, ftp: c.ftp, oci: c.oci });
