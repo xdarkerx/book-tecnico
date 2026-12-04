@@ -1,18 +1,17 @@
 /* ═══ Bloco: Cloud Security Score (pontuação, recomendações e alertas de segurança por cloud) ═══
  * Preenchido à mão, pela sincronização (OCI Cloud Guard, AWS Security Hub, Azure Defender for Cloud)
  * ou pelo ZIP: <cloud>/security-score.csv, security-recomendacoes.csv, security-alertas.csv.
- * data: { title, provider, items: [{ label, value (0–100), source, detail, desc, risk }],
+ * data: { title, provider, items: [{ label, value, scale?, source, detail, desc, risk }],
+ *   value: 0–100% por padrão; scale = faixa própria "de X até Y" e nomes/limites das faixas (score-scale.js)
  *         recs: { columns, rows }, alerts: { columns, rows }, note }
  * As colunas de recomendações/alertas seguem o formato de cada cloud (FORMATS).
  */
 (function (BT) {
   const h = BT.h;
   const num = (v) => { const n = parseFloat(String(v).replace(',', '.').replace('%', '')); return isFinite(n) ? Math.max(0, Math.min(100, n)) : null; };
-  // escala de 4 níveis: Bad < 60 · Fair 60–79 · Good 80–89 · Excellent ≥ 90
-  const LEVELS4 = [[90, '#1a7f5a', 'Excellent'], [80, '#00a37a', 'Good'], [60, '#d99a00', 'Fair'], [0, '#d64545', 'Bad']];
-  const level = (n) => { if (n == null) return { c: '#9098b8', t: '—' }; const l = LEVELS4.find(([min]) => n >= min); return { c: l[1], t: l[2] }; };
-  const fmt = (n) => (n == null ? '—' : (Math.round(n * 10) / 10).toString().replace('.', ',') + '%');
-  const filled = (b) => (b.data.items || []).filter((i) => num(i.value) != null);
+  // escala, faixas (Excellent ≥ 90 · Good · Fair · Bad por padrão) e formato do valor de cada item: score-scale.js
+  const S = BT.blocks.scoreScale;
+  const filled = (b) => (b.data.items || []).filter((i) => S.value(i) != null);
   /** Descrição e risk score do item. Books antigos tinham tudo no detalhe ("Excelente · risk score 2186"): separa aqui. */
   function parts(i) {
     let desc = String(i.desc || '').trim(), risk = String(i.risk || '').trim(), detail = String(i.detail || '').trim();
@@ -30,6 +29,8 @@
     aws: { recsTitle: 'Controles reprovados (Security Hub)', recs: ['Controle', 'Título', 'Severidade', 'Recursos reprovados', 'Região'], alertsTitle: 'Findings críticos e altos (GuardDuty, Inspector…)', alerts: ['Título', 'Produto', 'Severidade', 'Recurso', 'Última ocorrência'] },
     azure: { recsTitle: 'Recomendações (Defender for Cloud)', recs: ['Recomendação', 'Severidade', 'Recursos não íntegros', 'Assinatura'], alertsTitle: 'Alertas de segurança (Defender for Cloud)', alerts: ['Alerta', 'Severidade', 'Recurso', 'Data', 'Status', 'Assinatura'] },
     gcp: { recsTitle: 'Achados (Security Command Center)', recs: ['Achado', 'Categoria', 'Severidade', 'Recursos afetados', 'Projeto'], alertsTitle: 'Ameaças (Security Command Center)', alerts: ['Alerta', 'Severidade', 'Recurso', 'Data', 'Status', 'Projeto'] },
+    vmware: { recsTitle: 'Recomendações de segurança (vSphere / Skyline)', recs: ['Recomendação', 'Severidade', 'Objeto', 'Cluster / Host'], alertsTitle: 'Alarmes de segurança (vCenter)', alerts: ['Alarme', 'Severidade', 'Objeto', 'Data', 'Status'] },
+    ovm: { recsTitle: 'Recomendações de segurança (Oracle VM)', recs: ['Recomendação', 'Severidade', 'Servidor', 'Server Pool'], alertsTitle: 'Eventos e alertas (Oracle VM Manager)', alerts: ['Evento', 'Severidade', 'Objeto', 'Data', 'Status'] },
     m365: { recsTitle: 'Ações recomendadas (Microsoft Secure Score)', recs: ['Recomendação', 'Categoria', 'Pontos atuais', 'Pontos possíveis'], alertsTitle: 'Alertas de segurança', alerts: ['Alerta', 'Severidade', 'Recurso', 'Data', 'Status'] },
     generic: { recsTitle: 'Recomendações', recs: ['Recomendação', 'Severidade', 'Recurso', 'Status'], alertsTitle: 'Alertas', alerts: ['Alerta', 'Severidade', 'Recurso', 'Data', 'Status'] }
   };
@@ -41,7 +42,7 @@
   const SEVCLS = (v) => { const s = String(v).toLowerCase(); return /cr[ií]tic|critical|disaster|desastre/.test(s) ? 'br' : /alta|high/.test(s) ? 'br' : /m[ée]dia|medium|moderate/.test(s) ? 'by' : /baixa|low|minor/.test(s) ? 'bg_' : /info/.test(s) ? 'bx' : ''; };
   const isSevCol = (c) => /severidade|risco|severity|risk/i.test(c);
   // níveis de risco que dá para escolher na importação (tela de revisão da sincronização e do ZIP)
-  const LEVELS = [['critica', 'Crítica'], ['alta', 'Alta'], ['media', 'Média'], ['baixa', 'Baixa'], ['info', 'Informativa']];
+  const LEVELS = BT.data.levels.LEVELS.risks.map(([k, l]) => [k, l]); // lista única: js/data/levels.js
   const levelOf = (v) => {
     const s = String(v || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
     return /critic|disaster|desastre/.test(s) ? 'critica' : /alta|high/.test(s) ? 'alta' : /media|medium|moderate/.test(s) ? 'media' : /baixa|low|minor/.test(s) ? 'baixa' : /info/.test(s) ? 'info' : '';
@@ -74,20 +75,22 @@
   // ── comparativo: pontuação dos books dos meses anteriores (data.history = [{ label, mes: 'AAAA-MM', value }], data.month = mês do book) ──
   const MES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
   const mesLabel = (m) => { const [y, mo] = String(m).split('-'); return `${MES[Number(mo) - 1] || mo}/${String(y).slice(2)}`; };
-  const hist = (d, label) => (d.history || []).filter((x) => x.label === label && d.month && x.mes < d.month && num(x.value) != null);
+  const hist = (d, label) => (d.history || []).filter((x) => x.label === label && d.month && x.mes < d.month && S.parse(x.value) != null);
   /** Meses anteriores com pontuação guardada (do mais antigo ao mais recente). */
-  const prevMonths = (d) => [...new Set((d.history || []).filter((x) => d.month && x.mes < d.month && num(x.value) != null).map((x) => x.mes))].sort();
+  const prevMonths = (d) => [...new Set((d.history || []).filter((x) => d.month && x.mes < d.month && S.parse(x.value) != null).map((x) => x.mes))].sort();
   /** Mês usado no comparativo: o escolhido no editor ou, por padrão, o mais recente que tiver pontuação. */
   const compareMonth = (d) => { const ms = prevMonths(d); return ms.includes(d.compareWith) ? d.compareWith : ms[ms.length - 1] || ''; };
   /** Pontuação do mês de comparação e a variação ("▲ +7 pts"). Sem mês anterior, não mostra nada. */
   function compare(d, i) {
     if (!show(d).compare || !d.month) return null;
     const cm = compareMonth(d); if (!cm) return null;
-    const prev = hist(d, i.label).find((x) => x.mes === cm); const n = num(i.value);
+    const prev = hist(d, i.label).find((x) => x.mes === cm); const n = S.value(i);
     if (!prev || n == null) return null;
-    const p = num(prev.value); const diff = Math.round((n - p) * 10) / 10;
-    const arrow = diff > 0 ? `▲ +${fmtN(diff)} pts` : diff < 0 ? `▼ ${fmtN(diff)} pts` : '= sem variação';
-    return { text: `${mesLabel(prev.mes)}: ${fmt(p)} · ${arrow}`, color: diff > 0 ? '#00a37a' : diff < 0 ? '#d64545' : '#9098b8' };
+    const p = S.value(i, prev.value); const diff = Math.round((n - p) * 10) / 10;
+    const unit = S.of(i).pct ? ' pts' : '';
+    const arrow = diff > 0 ? `▲ +${fmtN(diff)}${unit}` : diff < 0 ? `▼ ${fmtN(diff)}${unit}` : '= sem variação';
+    const better = S.pos(i) - S.pos(i, prev.value); // escala invertida: subir o número pode ser piorar
+    return { text: `${mesLabel(prev.mes)}: ${S.text(i, prev.value)} · ${arrow}`, color: better > 0 ? '#00a37a' : better < 0 ? '#d64545' : '#9098b8' };
   }
   const fmtN = (n) => String(n).replace('.', ',');
   const chart = (data, ctx) => BT.blocks.renderBook({ type: 'chart', include: true, data: Object.assign({ source: 'manual', table: {}, showValues: true, legend: true, height: 220, unit: '' }, data) }, ctx);
@@ -98,18 +101,20 @@
       const items = filled(b).filter((i) => hist(d, i.label).length);
       if (items.length) {
         const months = [...new Set(items.flatMap((i) => hist(d, i.label).map((x) => x.mes)))].sort().slice(-5).concat(d.month);
-        const series = items.map((i) => ({ name: i.label || 'Score', values: months.map((m) => (m === d.month ? num(i.value) : (hist(d, i.label).find((x) => x.mes === m) || {}).value ?? '')) }));
-        out += chart({ title: 'Evolução da pontuação', kind: 'line', labels: months.map(mesLabel), series, unit: '%', legend: series.length > 1, height: 200 }, ctx);
+        const series = items.map((i) => ({ name: i.label || 'Score', values: months.map((m) => { const v = m === d.month ? i.value : (hist(d, i.label).find((x) => x.mes === m) || {}).value; return v == null ? '' : S.value(i, v) ?? ''; }) }));
+        out += chart({ title: 'Evolução da pontuação', kind: 'line', labels: months.map(mesLabel), series, unit: items.every((i) => S.of(i).pct) ? '%' : '', legend: series.length > 1, height: 200 }, ctx);
       }
     }
     return out;
   }
 
-  /** Cartão largo de uma pontuação: medidor em anel, nível, escala 0–100 e o resumo de riscos (recomendações / problemas). */
+  /** Cartão largo de uma pontuação: medidor em anel, nível, régua da escala e o resumo de riscos (recomendações / problemas). */
   function hero(d, i, risk, sh) {
-    const n = num(i.value); const lv = level(n); const p = parts(i);
+    const n = S.pos(i); const lv = S.level(i); const p = parts(i); const sc = S.of(i); const vt = S.text(i);
     const r = 46; const L = 2 * Math.PI * r; const len = ((n || 0) / 100) * L;
-    const ring = `<svg width="132" height="132" viewBox="0 0 120 120" role="img" aria-label="${BT.esc(fmt(n))}"><circle cx="60" cy="60" r="${r}" fill="none" stroke="#eeedf7" stroke-width="11"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="${lv.c}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${len} ${L - len}" transform="rotate(-90 60 60)"/><text x="60" y="64" text-anchor="middle" font-size="24" font-weight="800" fill="${lv.c}" font-family="Poppins,Segoe UI,Arial">${BT.esc(fmt(n))}</text><text x="60" y="80" text-anchor="middle" font-size="8" fill="#5f6788" font-family="Poppins,Segoe UI,Arial">de 100</text></svg>`;
+    const fs = vt.length > 7 ? 15 : vt.length > 5 ? 19 : 24; // número grande (escala em pontos) cabe no anel
+    const rl = S.ruler(i);
+    const ring = `<svg width="132" height="132" viewBox="0 0 120 120" role="img" aria-label="${BT.esc(vt)}"><circle cx="60" cy="60" r="${r}" fill="none" stroke="#eeedf7" stroke-width="11"/><circle cx="60" cy="60" r="${r}" fill="none" stroke="${lv.c}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${len} ${L - len}" transform="rotate(-90 60 60)"/><text x="60" y="64" text-anchor="middle" font-size="${fs}" font-weight="800" fill="${lv.c}" font-family="Poppins,Segoe UI,Arial">${BT.esc(vt)}</text><text x="60" y="80" text-anchor="middle" font-size="8" fill="#5f6788" font-family="Poppins,Segoe UI,Arial">${BT.esc(sc.pct ? 'de 100' : `${S.text(i, sc.min)}–${S.text(i, sc.max)}`)}</text></svg>`;
     const c = compare(d, i);
     const tiles = [];
     if (sh.recs && risk.recs) tiles.push(['Recomendações', risk.recs, '#5E3FE1']);
@@ -120,7 +125,7 @@
       <div class="bsh-info"><div class="bsh-kick">Cloud Security Score</div><div class="bsh-name">${BT.esc(i.label || 'Score')}</div>
         ${i.source || p.detail ? `<div class="bsh-src">${BT.esc([i.source, p.detail].filter(Boolean).join(' · '))}</div>` : ''}
         ${p.desc || p.risk ? `<div class="bsh-meta">${p.desc ? `<span><small>Descrição</small><b>${BT.esc(p.desc)}</b></span>` : ''}${p.risk ? `<span><small>Risk score</small><b>${BT.esc(p.risk)}</b></span>` : ''}</div>` : ''}
-        <div class="bsh-scale"><div class="bsh-track"><span class="z1"></span><span class="z2"></span><span class="z3"></span><span class="z4"></span><i style="left:${Math.max(0, Math.min(100, n || 0))}%"></i></div><div class="bsh-marks"><span>0</span><span style="left:60%">60</span><span style="left:80%">80</span><span style="left:90%">90</span><span style="left:100%">100</span></div><div class="bsh-legend"><span><b style="background:#d64545"></b>Bad &lt; 60</span><span><b style="background:#d99a00"></b>Fair 60–79</span><span><b style="background:#00a37a"></b>Good 80–89</span><span><b style="background:#1a7f5a"></b>Excellent ≥ 90</span></div></div>
+        <div class="bsh-scale"><div class="bsh-track">${rl.zones.map((z, k) => `<span style="width:${z.to - z.from}%;background:${z.b.pale}${k === 0 ? ';border-radius:4px 0 0 4px' : k === 3 ? ';border-radius:0 4px 4px 0' : ''}"></span>`).join('')}<i style="left:${n || 0}%"></i></div><div class="bsh-marks">${rl.marks.map(([pp, t], k) => `<span${k ? ` style="left:${pp}%"` : ''}>${BT.esc(t)}</span>`).join('')}</div><div class="bsh-legend">${rl.legend.map((x) => `<span><b style="background:${x.c}"></b>${BT.esc(x.t)}</span>`).join('')}</div></div>
         ${c ? `<div class="bsh-cmp" style="color:${c.color};border-color:${c.color}33;background:${c.color}0f">${BT.esc(c.text)}</div>` : ''}</div>
       ${tiles.length ? `<div class="bsh-risk">${tiles.map(([l, v, col]) => `<div style="--c:${col}"><b>${v}</b><span>${BT.esc(l)}</span></div>`).join('')}</div>` : ''}
     </div>`;
@@ -176,17 +181,22 @@
         d.items.forEach((it, i) => {
           if (!it.desc && !it.risk) { const p = parts(it); if (p.desc || p.risk) Object.assign(it, p); } // detalhe antigo "Excelente · risk score N" vira os dois campos
           const set = (k) => (e) => { it[k] = e.target.value; ctx.save(); if (k === 'value') badge.replaceWith(badge = mk()); };
-          const mk = () => { const n = num(it.value); const lv = level(n); return h('span', { class: 'score-badge', style: { background: n == null ? '#5f6788' : lv.c } }, n == null ? '—' : lv.t); };
+          const mk = () => { const lv = S.level(it); return h('span', { class: 'score-badge', style: { background: S.value(it) == null ? '#5f6788' : lv.c } }, lv.t); };
           let badge = mk();
+          const sc = S.of(it);
+          const valIn = h('input', { class: 'inp score-val', value: it.value, placeholder: sc.pct ? '0–100' : `${sc.min}–${sc.max}`, inputmode: 'decimal', oninput: set('value') });
+          // escala do item (0–100% ou de X até Y) e as faixas: muda o selo e o placeholder na hora
+          const scaleEd = S.editor(it, () => { ctx.save(); badge.replaceWith(badge = mk()); const s2 = S.of(it); valIn.placeholder = s2.pct ? '0–100' : `${s2.min}–${s2.max}`; });
           list.appendChild(h('div', { class: 'score-row' }, [
             h('input', { class: 'inp', value: it.label, placeholder: 'Cloud / conta (ex.: AWS · PRD)', oninput: set('label') }),
-            h('input', { class: 'inp score-val', value: it.value, placeholder: '0–100', inputmode: 'decimal', oninput: set('value') }),
+            valIn,
             badge,
             h('input', { class: 'inp', value: it.source || '', placeholder: 'Fonte (ex.: Security Hub)', oninput: set('source') }),
             h('input', { class: 'inp', value: it.desc || '', placeholder: 'Descrição (ex.: Excelente)', oninput: set('desc') }),
             h('input', { class: 'inp score-risk', value: it.risk || '', placeholder: 'Risk score (ex.: 2186)', inputmode: 'decimal', oninput: set('risk') }),
             h('input', { class: 'inp', value: it.detail || '', placeholder: 'Detalhe (ex.: 120 de 150 controles)', oninput: set('detail') }),
-            h('button', { class: 'btn-icon', title: 'Remover', onclick: () => { d.items.splice(i, 1); ctx.save(); draw(); } }, '✕')
+            h('button', { class: 'btn-icon', title: 'Remover', onclick: () => { d.items.splice(i, 1); ctx.save(); draw(); } }, '✕'),
+            scaleEd
           ]));
         });
         list.appendChild(h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { d.items.push({ label: '', value: '', source: '', detail: '', desc: '', risk: '' }); ctx.save(); draw(); } }, '＋ Pontuação'));
@@ -199,15 +209,15 @@
         const p = e.target.value;
         if ((rowsOf(d.recs).length || rowsOf(d.alerts).length) && !(await BT.ui.modal.confirm('Trocar o formato muda as colunas de recomendações e alertas e apaga as linhas atuais. Continuar?', { okText: 'Trocar', danger: true }))) { e.target.value = d.provider; return; }
         Object.assign(d, scoreTables(p)); ctx.save(); drawGrids();
-      } }, [['oci', 'OCI'], ['aws', 'AWS'], ['azure', 'Azure'], ['gcp', 'GCP'], ['generic', 'Genérico']].map(([v, l]) => h('option', { value: v, selected: v === (d.provider || 'generic') }, l)));
+      } }, BT.data.providerList.filter((v) => FORMATS[v]).map((v) => h('option', { value: v, selected: v === (d.provider || 'generic') }, BT.data.providers[v].label)));
       const sh = show(d);
       // comparativo e evolução só ficam disponíveis quando há mês anterior com pontuação
       const needsHist = { compare: true, evolution: true };
       const boxes = {};
-      const toggle = (k, label) => h('label', { class: 'cp' }, [boxes[k] = h('input', { type: 'checkbox', checked: sh[k], onchange: (e) => { d.show = Object.assign(show(d), { [k]: e.target.checked }); ctx.save(); drawHist(); } }), label]);
-      const showRow = h('div', { class: 'score-show' }, [h('span', { class: 'lbl' }, 'Mostrar no book'), h('div', { class: 'cprow' }, [
+      const toggle = (k, label) => { const el = BT.ui.opt.check(sh[k], label, (on) => { d.show = Object.assign(show(d), { [k]: on }); ctx.save(); drawHist(); }); boxes[k] = el.input; return el; };
+      const showRow = BT.ui.opt.group('Mostrar no book', [
         toggle('recs', '💡 Recomendações'), toggle('alerts', '🚨 Problemas / alertas'),
-        toggle('compare', '↔️ Comparativo com o mês passado'), toggle('evolution', '📈 Gráfico de evolução')])]);
+        toggle('compare', '↔️ Comparativo com o mês passado'), toggle('evolution', '📈 Gráfico de evolução')]);
       const histInfo = h('div', { class: 'set-help', style: { margin: '4px 0 0', display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' } });
       const drawHist = () => {
         const ms = prevMonths(d);
@@ -244,9 +254,9 @@
     word(b, ctx) {
       const d = b.data; const f = fmtOf(d.provider); const sh = show(d);
       const rows = filled(b).map((i) => {
-        const n = num(i.value); const lv = level(n); const p = parts(i);
+        const lv = S.level(i); const p = parts(i);
         return `<tr><td style="border:1px solid #e8e6f8;padding:6pt;font-family:Arial;font-size:9pt">${BT.esc(i.label || 'Score')}</td>
-          <td style="border:1px solid #e8e6f8;padding:6pt;font-family:Arial;font-size:14pt;font-weight:bold;color:${lv.c};text-align:center">${fmt(n)}</td>
+          <td style="border:1px solid #e8e6f8;padding:6pt;font-family:Arial;font-size:14pt;font-weight:bold;color:${lv.c};text-align:center">${BT.esc(S.text(i))}</td>
           <td style="border:1px solid #e8e6f8;padding:6pt;font-family:Arial;font-size:9pt;color:${lv.c}">${lv.t}${(() => { const c = compare(d, i); return c ? `<br><span style="font-size:7.5pt;color:${c.color}">${BT.esc(c.text)}</span>` : ''; })()}</td>
           <td style="border:1px solid #e8e6f8;padding:6pt;font-family:Arial;font-size:8pt;color:#666">${BT.esc([i.source, p.detail].filter(Boolean).join(' · '))}${[p.desc && 'Descrição: <b>' + BT.esc(p.desc) + '</b>', p.risk && 'Risk score: <b>' + BT.esc(p.risk) + '</b>'].filter(Boolean).map((x) => '<br>' + x).join('')}</td></tr>`;
       }).join('');
@@ -296,7 +306,7 @@
       try { st = await BT.api.getBook({ cliente: key.cliente, ano: String(dt.getFullYear()), mes: mes.slice(5), area: key.area }); } catch (e) { /* sem book naquele mês */ }
       for (const g of (st && st.groups) || []) for (const s2 of g.sections || []) for (const b of s2.blocks || []) {
         if (b.type !== 'score') continue;
-        for (const it of (b.data && b.data.items) || []) if (labels.includes(it.label) && num(it.value) != null && !out.some((x) => x.label === it.label && x.mes === mes)) out.push({ label: it.label, mes, value: String(it.value) });
+        for (const it of (b.data && b.data.items) || []) if (labels.includes(it.label) && S.parse(it.value) != null && !out.some((x) => x.label === it.label && x.mes === mes)) out.push({ label: it.label, mes, value: String(it.value) });
       }
     }
     d.history = out.sort((a2, b2) => a2.mes.localeCompare(b2.mes));

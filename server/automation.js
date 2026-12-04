@@ -15,6 +15,7 @@ const logs = require('./logs');
 const mail = require('./mail');
 const chromium = require('./chromium');
 const { zip } = require('./zipfile');
+const levels = require('../js/data/levels'); // severidades e riscos: lista única do app
 
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const FORMATS = ['pdf', 'word', 'html'];
@@ -59,9 +60,9 @@ async function saveProfile(cliente, p = {}) {
     sources: Array.isArray(p.sources) ? p.sources.map(String).slice(0, 50) : [], kinds: Array.isArray(p.kinds) ? p.kinds.map(String).slice(0, 20) : [],
     newOnly: !!p.newOnly, backupMode: ['jobs', 'policies', 'both'].includes(p.backupMode) ? p.backupMode : 'both',
     managed: p.managed === 'list' ? 'list' : 'split', // auto scaling e clusters: resumo à parte ou junto com as VMs
-    vulns: { severities: Array.isArray(p.vulns && p.vulns.severities) ? p.vulns.severities.filter((s) => ['Crítica', 'Alta', 'Média', 'Baixa', 'Informativa'].includes(s)) : ['Crítica', 'Alta'] },
-    zabbix: { severities: Array.isArray(p.zabbix && p.zabbix.severities) ? p.zabbix.severities.map(Number).filter((n) => n >= 0 && n <= 5) : [0, 1, 2, 3, 4, 5], onlyWithAlerts: !!(p.zabbix && p.zabbix.onlyWithAlerts) },
-    risks: Array.isArray(p.risks) ? p.risks.filter((r) => ['critica', 'alta', 'media', 'baixa', 'info'].includes(r)) : undefined, savedAt: Date.now()
+    vulns: { severities: Array.isArray(p.vulns && p.vulns.severities) ? levels.clean('vulns', p.vulns.severities) : ['Crítica', 'Alta'] },
+    zabbix: { severities: Array.isArray(p.zabbix && p.zabbix.severities) ? levels.clean('zabbix', p.zabbix.severities).map(Number) : levels.values('zabbix'), onlyWithAlerts: !!(p.zabbix && p.zabbix.onlyWithAlerts) },
+    risks: Array.isArray(p.risks) ? levels.clean('risks', p.risks) : undefined, savedAt: Date.now()
   };
   await db().kvSet('automation', cur.cliente, Object.assign(cur, { profile: prof, area: cur.area || String(p.area || '') }));
   return prof;
@@ -121,7 +122,7 @@ async function run(cliente, o = {}) {
     const files = [];
     for (const f of cfg.formats) {
       if (f === 'html') files.push({ name: `${fileBase}.html`, data: Buffer.from(await page.eval('BT.automation.html()'), 'utf8') });
-      if (f === 'word') files.push({ name: `${fileBase}.doc`, data: Buffer.from(await page.eval('BT.automation.word()'), 'utf8') });
+      if (f === 'word') files.push({ name: `${fileBase}.docx`, data: Buffer.from(await page.eval('BT.automation.word()'), 'base64') });
       if (f === 'pdf') { await page.eval('BT.automation.pdf()'); files.push({ name: `${fileBase}.pdf`, data: await page.pdf() }); }
     }
     await page.eval('BT.automation.leave()').catch(() => {});

@@ -187,12 +187,7 @@
     try { S.storageInfo = await BT.api.storageStatus(); BT.api.storage = S.storageInfo; } catch (e) { /* mantém o anterior */ }
     drawStorage();
   }
-  /** Desabilita o botão e mostra ⏳ enquanto a ação roda. */
-  async function busy(btn, fn) {
-    if (btn.disabled) return;
-    const txt = btn.textContent; btn.disabled = true; btn.textContent = '⏳ ' + txt.replace(/^\S+\s/, '');
-    try { await fn(); } finally { btn.disabled = false; if (btn.textContent.startsWith('⏳')) btn.textContent = txt; }
-  }
+  const busy = (btn, fn) => BT.ui.opt.busy(btn, fn); // botão travado com ⏳ (peça padrão)
 
   // ── Padrões da equipe: o que já vem marcado nos books novos e nas importações (BT.data.defaults) ──
   function drawTeamDefaults() {
@@ -201,40 +196,38 @@
     const cur = D.load(S.defaults); // de fábrica + o que a equipe já salvou
     const b = S.defaults.blockDefaults = JSON.parse(JSON.stringify(cur.blocks));
     const im = S.defaults.importDefaults = JSON.parse(JSON.stringify(cur.import));
-    const chk = (obj, k, label) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: !!obj[k], onchange: (e) => (obj[k] = e.target.checked) }), label]);
-    const inList = (arr, v, label) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: arr.includes(v), onchange: (e) => { const i = arr.indexOf(v); if (e.target.checked && i < 0) arr.push(v); if (!e.target.checked && i >= 0) arr.splice(i, 1); } }), label]);
-    const radio = (obj, k, name, opts) => h('div', { class: 'cprow', role: 'radiogroup' }, opts.map(([v, l]) => h('label', { class: 'cp' }, [h('input', { type: 'radio', name, checked: obj[k] === v, onchange: () => (obj[k] = v) }), l])));
+    const O = BT.ui.opt;
+    const chk = (obj, k, label) => O.check(!!obj[k], label, (on) => (obj[k] = on));
+    const inList = (arr, v, label) => O.check(arr.includes(v), label, (on) => { const i = arr.indexOf(v); if (on && i < 0) arr.push(v); if (!on && i >= 0) arr.splice(i, 1); });
+    // severidade por controle deslizante: grava a lista (nível escolhido e os mais graves) direto no padrão da equipe
+    const slider = (levels, obj, k, label, def) => BT.ui.levelSlider({ levels, label, selected: obj[k] || def || [], onChange: (vals) => (obj[k] = vals) });
+    const radio = (obj, k, name, opts) => O.radios(opts, obj[k], (v) => (obj[k] = v), name);
+    const help = (t) => h('div', { class: 'set-help' }, t);
+    const L = BT.data.levels.LEVELS;
+    const ociOpts = (BT.importer && BT.importer.ociExport && BT.importer.ociExport.OPTIONS) || [];
     box.append(
       h('div', { class: 'subt', style: { marginTop: '14px' } }, '✅ O que já vem marcado nos books novos'),
-      h('div', { class: 'set-help' }, 'Vale para books criados do zero. Um book copiado (⧉ próximo mês) mantém o que estava no original.'),
-      h('div', { class: 'lbl', style: { margin: '10px 0 6px' } }, '📈 Comparativo mensal'),
-      h('div', { class: 'cprow' }, [chk(b, 'compareHideUnchanged', 'Ocultar itens sem mudança')]),
-      h('div', { class: 'set-help' }, 'O comparativo liga sozinho quando existe o book do mês anterior; sem ele, fica desligado.'),
-      h('div', { class: 'lbl', style: { margin: '12px 0 6px' } }, '🛡️ Cloud Security Score (todas as clouds)'),
-      h('div', { class: 'cprow' }, [chk(b.scoreShow, 'recs', '💡 Recomendações'), chk(b.scoreShow, 'alerts', '🚨 Problemas / alertas'),
-        chk(b.scoreShow, 'compare', '↔️ Comparativo com o mês passado'), chk(b.scoreShow, 'evolution', '📈 Gráfico de evolução')]),
-      h('div', { class: 'set-help' }, 'Comparativo e evolução só aparecem quando há pontuação de um mês anterior.'),
-      h('div', { class: 'lbl', style: { margin: '12px 0 6px' } }, '🗺️ Topologia de rede'),
-      radio(b, 'topologyStyle', 'td-topo', [['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']]),
+      help('Vale para books criados do zero. Um book copiado (⧉ próximo mês) mantém o que estava no original.'),
+      O.group('📈 Comparativo mensal', [chk(b, 'compareHideUnchanged', 'Ocultar itens sem mudança')],
+        [help('O comparativo liga sozinho quando existe o book do mês anterior; sem ele, fica desligado.')]),
+      O.group('🛡️ Cloud Security Score (todas as clouds)', [chk(b.scoreShow, 'recs', '💡 Recomendações'), chk(b.scoreShow, 'alerts', '🚨 Problemas / alertas'),
+        chk(b.scoreShow, 'compare', '↔️ Comparativo com o mês passado'), chk(b.scoreShow, 'evolution', '📈 Gráfico de evolução')],
+      [help('Comparativo e evolução só aparecem quando há pontuação de um mês anterior.')]),
+      O.group('🗺️ Topologia de rede', radio(b, 'topologyStyle', 'td-topo', [['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']])),
       h('div', { class: 'subt' }, '📥 Importação padrão da equipe'),
-      h('div', { class: 'set-help' }, 'O que já vem marcado ao sincronizar e ao revisar uma importação.'),
-      h('div', { class: 'lbl', style: { margin: '10px 0 6px' } }, '📡 Zabbix — severidades dos alertas'),
-      h('div', { class: 'cprow' }, [[5, '🟥 Desastre'], [4, '🟧 Alta'], [3, '🟨 Média'], [2, '🟦 Atenção'], [1, 'ℹ️ Informação'], [0, '⬜ Não classificado']].map(([v, l]) => inList(im.zabbixSeverities, v, l))),
-      h('div', { class: 'cprow', style: { marginTop: '6px' } }, [chk(im, 'zabbixAllHosts', 'Incluir servidores sem nenhum alerta no período (Monitoramento)')]),
-      h('div', { class: 'lbl', style: { margin: '12px 0 6px' } }, '🛡️ Segurança — riscos das recomendações e alertas'),
-      h('div', { class: 'cprow' }, (BT.blocks.RISK_LEVELS || []).map(([k, l]) => inList(im.risks, k, l))),
-      h('div', { class: 'lbl', style: { margin: '12px 0 6px' } }, '🗄️ Backup'),
-      radio(im, 'backupMode', 'td-bk', [['policies', 'Só as políticas / agendamentos'], ['jobs', 'Só os backups feitos no mês'], ['both', 'Backups feitos e políticas']]),
-      h('div', { class: 'lbl', style: { margin: '12px 0 6px' } }, '⚙️ Auto scaling e clusters (EKS, OKE, AKS, GKE)'),
-      radio(im, 'managed', 'td-mg', [['split', 'Separar (resumo por grupo / cluster)'], ['list', 'Listar junto com as VMs']]),
+      help('O que já vem marcado ao sincronizar e ao revisar uma importação.'),
+      O.section('📡 Zabbix — severidades dos alertas', [slider(L.zabbix, im, 'zabbixSeverities', 'Severidade mínima'),
+        h('div', { class: 'src-grid', style: { marginTop: '8px' } }, [chk(im, 'zabbixAllHosts', 'Incluir servidores sem nenhum alerta no período (Monitoramento)')])]),
+      O.section('🛡️ Segurança — riscos das recomendações e alertas', slider(L.risks, im, 'risks', 'Risco mínimo')),
+      O.section('🐞 Vulnerabilidades (CVEs)', slider(L.vulns, im, 'vulnSeverities', 'Severidade mínima', ['Crítica', 'Alta'])),
+      O.group('🗄️ Backup', radio(im, 'backupMode', 'td-bk', [['policies', 'Só as políticas / agendamentos'], ['jobs', 'Só os backups feitos no mês'], ['both', 'Backups feitos e políticas']])),
+      O.group('⚙️ Auto scaling e clusters (EKS, OKE, AKS, GKE)', radio(im, 'managed', 'td-mg', [['split', 'Separar (resumo por grupo / cluster)'], ['list', 'Listar junto com as VMs']])),
       h('div', { class: 'subt' }, '🗜️ Importação de ZIP da equipe'),
-      h('div', { class: 'set-help' }, 'Vale só para arquivos ZIP. A sincronização com a cloud não usa estas opções.'),
-      h('div', { class: 'lbl', style: { margin: '10px 0 6px' } }, '📂 Arquivo que não tem seção correspondente no book'),
-      radio(im, 'zipNewSections', 'td-zipnew', [[true, '➕ Criar seção nova'], [false, '🚫 Não criar (vem desmarcado na revisão)']]),
-      h('div', { class: 'lbl', style: { margin: '12px 0 6px' } }, '☁️ Export em CSV da OCI (baseline) — o que vem marcado'),
-      h('div', { class: 'cprow' }, ((BT.importer && BT.importer.ociExport && BT.importer.ociExport.OPTIONS) || []).map(([v, l]) => inList(im.ociExportParts || (im.ociExportParts = []), v, l))),
-      h('div', { class: 'cprow', style: { marginTop: '6px' } }, [chk(im, 'ociExportOthers', 'Outros CSVs do export (identidade, limites, rotas, security lists…)')]),
-      h('div', { class: 'cprow', style: { marginTop: '10px' } }, [h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { S.defaults.blockDefaults = JSON.parse(JSON.stringify(D.FACTORY.blocks)); S.defaults.importDefaults = JSON.parse(JSON.stringify(D.FACTORY.import)); drawTeamDefaults(); } }, '↺ Voltar ao padrão de fábrica')])
+      help('Vale só para arquivos ZIP. A sincronização com a cloud não usa estas opções.'),
+      O.group('📂 Arquivo que não tem seção correspondente no book', radio(im, 'zipNewSections', 'td-zipnew', [[true, '➕ Criar seção nova'], [false, '🚫 Não criar (vem desmarcado na revisão)']])),
+      O.group('☁️ Export em CSV da OCI (baseline) — o que vem marcado', ociOpts.map(([v, l]) => inList(im.ociExportParts || (im.ociExportParts = []), v, l)),
+        [h('div', { class: 'src-grid', style: { marginTop: '8px' } }, [chk(im, 'ociExportOthers', 'Outros CSVs do export (identidade, limites, rotas, security lists…)')])]),
+      h('div', { class: 'set-foot' }, h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { S.defaults.blockDefaults = JSON.parse(JSON.stringify(D.FACTORY.blocks)); S.defaults.importDefaults = JSON.parse(JSON.stringify(D.FACTORY.import)); drawTeamDefaults(); } }, '↺ Voltar ao padrão de fábrica'))
     );
   }
 

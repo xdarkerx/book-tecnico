@@ -51,12 +51,13 @@
 
   const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'm365', 'snmp', 'zabbix', 'glpi', 'wazuh', 'defender'];
   // categorias das fontes (abas das Conexões e fontes da sincronização)
-  const CATS = [['Clouds e Microsoft 365', ['oci', 'aws', 'azure', 'gcp', 'm365']], ['On-premises', ['vmware', 'ovm', 'snmp']],
-    ['Monitoramento e chamados', ['zabbix', 'glpi']], ['Segurança', ['wazuh', 'defender']]];
+  // Microsoft 365 fica por último e separado: poucos clientes usam
+  const CATS = [['Cloud', ['oci', 'aws', 'azure', 'gcp']], ['On-premises', ['vmware', 'ovm', 'snmp']],
+    ['Monitoramento e segurança', ['zabbix', 'glpi', 'wazuh', 'defender']], ['Microsoft 365', ['m365'], 'sep']];
   /** Agrupa itens (ou chaves "aws~hml") pelas categorias, na ordem de CATS; grupos vazios saem. */
-  const byCat = (keys) => CATS.map(([label, ps]) => [label, keys.filter((k) => ps.includes(typeOf(k)))]).filter(([, l]) => l.length);
-  /** Linha com o nome da categoria à esquerda e os botões dela à direita. */
-  const catRows = (keys, mk) => h('div', { class: 'cat-rows' }, byCat(keys).map(([label, l]) => h('div', { class: 'cat-row' }, [h('span', { class: 'cat-lbl' }, label), h('div', { class: 'cprow' }, l.map(mk))])));
+  const byCat = (keys) => CATS.map(([label, ps, sep]) => [label, keys.filter((k) => ps.includes(typeOf(k))), sep]).filter(([, l]) => l.length);
+  /** Bloco de uma categoria: título pequeno em cima e os botões numa grade de 4 colunas (alinhados entre as categorias). */
+  const catBlock = (label, kids, sep) => h('div', { class: 'src-cat' + (sep ? ' src-cat-sep' : '') }, [h('div', { class: 'src-cat-lbl' }, label), h('div', { class: 'src-grid' }, kids)]);
 
   const ADV = ['userClientId', 'userApproved']; // ficam depois do botão Entrar
   const USER_TENANT = ['tenantId', 'Tenant do cliente (ID ou domínio)', 'vazio = o da sua conta'];
@@ -179,8 +180,11 @@
     const result = h('div');
     const drawTabs = () => {
       tabs.innerHTML = '';
-      byCat(ORDER).forEach(([label, ps]) => tabs.appendChild(h('div', { class: 'cat-row' }, [h('span', { class: 'cat-lbl' }, label), h('div', { class: 'cx-tab-group' }, ps.map((p) =>
-        h('button', { class: p === cur ? 'on' : '', onclick: () => { cur = p; curKey = p; drawTabs(); drawForm(); } }, [P()[p].icon + ' ' + P()[p].label + (accountsOf(data.providers, p).length > 1 ? ` (${accountsOf(data.providers, p).length})` : ''), h('span', { class: 'dot' + (accountsOf(data.providers, p).some((k) => isOn(data.providers[k])) ? ' ok' : '') })])))])));
+      byCat(ORDER).forEach(([label, ps, sep]) => tabs.appendChild(catBlock(label, ps.map((p) => {
+        const n = accountsOf(data.providers, p).length; const on = accountsOf(data.providers, p).some((k) => isOn(data.providers[k]));
+        return h('button', { class: 'src-tile' + (p === cur ? ' on' : ''), 'aria-pressed': String(p === cur), title: on ? 'Conectado' : 'Não configurado', onclick: () => { cur = p; curKey = p; drawTabs(); drawForm(); } },
+          [h('span', { class: 'src-ic', 'aria-hidden': 'true' }, P()[p].icon), h('span', { class: 'src-name', title: P()[p].label }, P()[p].label + (n > 1 ? ` (${n})` : '')), h('span', { class: 'dot' + (on ? ' ok' : '') })]);
+      }), sep)));
 
     };
     const drawForm = () => {
@@ -329,7 +333,7 @@
   }
 
   // ── Vulnerabilidades (CVEs): mesmo formato para clouds, Wazuh e Defender ──
-  const VSEV = [['Crítica', '🟥 Crítica'], ['Alta', '🟧 Alta'], ['Média', '🟨 Média'], ['Baixa', '🟦 Baixa'], ['Informativa', 'ℹ️ Informativa']];
+  const VSEV = BT.data.levels.labeled('vulns'); // lista única: js/data/levels.js
   /** sh: sheet "vulns" (uma linha por CVE) → indicadores + gráfico por severidade e a planilha, em Operações › Vulnerabilidades. */
   function vulnItems(sh, { provider, account = '', primary, label, key, severities }) {
     const sevs = severities && severities.length ? severities : ['Crítica', 'Alta'];
@@ -595,30 +599,35 @@
       statusTxt.textContent = t;
       if (total) { const pct = Math.round((done / total) * 100); bar.hidden = false; barFill.style.width = Math.max(3, pct) + '%'; bar.setAttribute('aria-valuenow', String(pct)); statusTxt.textContent = `${t} (${done + 1} de ${total})`; }
     };
-    const chk = (set, v, label, cb) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: set.has(v), onchange: (e) => { e.target.checked ? set.add(v) : set.delete(v); cb && cb(); } }), label]);
+    const chk = (set, v, label, cb) => BT.ui.opt.check(set.has(v), label, (on) => { on ? set.add(v) : set.delete(v); cb && cb(); });
+    const radioGrid = (label, opts, cur, fn) => h('div', { class: 'src-grid', role: 'radiogroup', 'aria-label': label }, BT.ui.opt.radios(opts, cur, fn));
     const kindsBox = h('div'); const periodBox = h('div'); const zbxBox = h('div'); const vulnBox = h('div');
     // vulnerabilidades: quais severidades entram no book (clouds com a opção marcada, Wazuh e Defender)
     const vulnSev = new Set(defs.vulnSeverities || ['Crítica', 'Alta']);
     // Zabbix: severidades a importar e se entram os servidores sem nenhum alerta no período
-    const ZSEV = [['5', '🟥 Desastre'], ['4', '🟧 Alta'], ['3', '🟨 Média'], ['2', '🟦 Atenção'], ['1', 'ℹ️ Informação'], ['0', '⬜ Não classificado']];
     const zbxSev = new Set(defs.zabbixSeverities.map(String));
     const zbxAll = h('input', { type: 'checkbox', checked: defs.zabbixAllHosts !== false });
     // servidores, storage e redes: todos ou só os criados no mês do book
     let newOnly = !!defs.newOnly;
-    const scope = h('div', { class: 'cprow', role: 'radiogroup', 'aria-label': 'Quais recursos' }, [[false, 'Todos os recursos'], [true, 'Só os criados no mês']].map(([v, l]) =>
-      h('label', { class: 'cp' }, [h('input', { type: 'radio', name: 'sync-scope', checked: newOnly === v, onchange: () => (newOnly = v) }), l])));
+    const scope = radioGrid('Quais recursos', [[false, 'Todos os recursos'], [true, 'Só os criados no mês']], newOnly, (v) => (newOnly = v));
     // VMs de auto scaling e nós de cluster (EKS, OKE, AKS, GKE): resumo por grupo à parte (padrão) ou junto com as VMs
     let managedMode = defs.managed === 'list' ? 'list' : 'split';
-    const mgScope = h('div', { class: 'cprow', role: 'radiogroup', 'aria-label': 'Auto scaling e clusters' }, [['split', 'Separar (resumo por grupo / cluster)'], ['list', 'Listar junto com as VMs']].map(([v, l]) =>
-      h('label', { class: 'cp' }, [h('input', { type: 'radio', name: 'sync-managed', checked: managedMode === v, onchange: () => (managedMode = v) }), l])));
+    const mgScope = radioGrid('Auto scaling e clusters', [['split', 'Separar (resumo por grupo / cluster)'], ['list', 'Listar junto com as VMs']], managedMode, (v) => (managedMode = v));
     // backup: o que foi feito no mês, as políticas de agendamento ou os dois
     let backupMode = defs.backupMode || 'policies';
-    const bkScope = h('div', { class: 'cprow', role: 'radiogroup', 'aria-label': 'O que trazer de backup' }, [['policies', 'Só as políticas / agendamentos'], ['jobs', 'Só os backups feitos no mês'], ['both', 'Backups feitos e políticas']].map(([v, l]) =>
-      h('label', { class: 'cp' }, [h('input', { type: 'radio', name: 'sync-bk', checked: backupMode === v, onchange: () => (backupMode = v) }), l])));
-    zbxBox.append(h('div', { class: 'lbl', style: { margin: '16px 0 8px' } }, 'Zabbix — severidades dos alertas'), h('div', { class: 'cprow' }, ZSEV.map(([v, l]) => chk(zbxSev, v, l))),
-      h('label', { class: 'switch', style: { marginTop: '10px' } }, [zbxAll, 'Incluir servidores sem nenhum alerta no período (Monitoramento)']));
-    vulnBox.append(h('div', { class: 'lbl', style: { margin: '16px 0 8px' } }, 'Vulnerabilidades (CVEs) — severidades'), h('div', { class: 'cprow' }, VSEV.map(([v, l]) => chk(vulnSev, v, l))),
-      h('div', { class: 'cx-help', style: { marginTop: '6px' } }, 'Entram em Operações › Vulnerabilidades, uma linha por CVE com os servidores afetados. Nas clouds, marque "🐞 Vulnerabilidades (CVEs)" acima para usar o serviço de segurança da cloud (OCI Vulnerability Scanning, Amazon Inspector, Defender for Cloud, Security Command Center).'));
+    const bkScope = radioGrid('O que trazer de backup', [['policies', 'Só as políticas / agendamentos'], ['jobs', 'Só os backups feitos no mês'], ['both', 'Backups feitos e políticas']], backupMode, (v) => (backupMode = v));
+    // layout em linhas: nome à esquerda, grade de botões à direita (aproveita a largura e corta a rolagem)
+    const sec = (t) => h('div', { class: 'lbl src-sec' }, t);
+    const row = (label, kids, sep) => h('div', { class: 'src-row' + (sep ? ' src-cat-sep' : '') }, [h('div', { class: 'src-row-lbl' }, label), h('div', { class: 'src-row-body' }, kids)]);
+    const help = (t) => h('div', { class: 'cx-help src-help' }, t);
+    // severidade por controle deslizante: escolhe o nível mínimo, entram ele e os mais graves
+    const slider = (levels, set) => BT.ui.levelSlider({ levels, selected: [...set], onChange: (vals) => { set.clear(); vals.forEach((v) => set.add(String(v))); } });
+    zbxBox.append(sec('Zabbix'), h('div', { class: 'src-rows' }, [
+      row('Severidade dos alertas', [slider(BT.data.levels.LEVELS.zabbix, zbxSev),
+        h('label', { class: 'switch', style: { marginTop: '10px' } }, [zbxAll, 'Incluir servidores sem nenhum alerta no período (Monitoramento)'])])]));
+    vulnBox.append(sec('Vulnerabilidades (CVEs)'), h('div', { class: 'src-rows' }, [
+      row('Severidade', [slider(BT.data.levels.LEVELS.vulns, vulnSev),
+        help('Entram em Operações › Vulnerabilidades, uma linha por CVE com os servidores afetados. Nas clouds, marque "🐞 Vulnerabilidades (CVEs)" acima para usar o serviço de segurança da cloud (OCI Vulnerability Scanning, Amazon Inspector, Defender for Cloud, Security Command Center).')])]));
     const refresh = () => {
       kindsBox.hidden = ![...selP].some((k) => !P()[typeOf(k)].tool && !P()[typeOf(k)].saas);
       vulnBox.hidden = !([...selP].some((k) => ['wazuh', 'defender'].includes(typeOf(k))) || (selK.has('vulns') && !kindsBox.hidden));
@@ -649,25 +658,25 @@
     };
     const btn = h('button', { class: 'btn btn-primary btn-sm', onclick: go }, '🔄 Buscar dados');
     const KCATS = [['Infraestrutura', ['servers', 'storage', 'network', 'backup']], ['Inventário', ['baseline', 'tenant']], ['Segurança', ['score', 'vulns']]];
-    const kRow = ([label, ks]) => { const l = KINDS.filter(([k]) => ks.includes(k)); return l.length ? h('div', { class: 'cat-row' }, [h('span', { class: 'cat-lbl' }, label), h('div', { class: 'cprow' }, l.map(([k, t]) => chk(selK, k, t, refresh)))]) : null; };
+    const kRow = ([label, ks]) => { const l = KINDS.filter(([k]) => ks.includes(k)); return l.length ? row(label, h('div', { class: 'src-grid' }, l.map(([k, t]) => chk(selK, k, t, refresh)))) : null; };
     const kOther = KINDS.filter(([k]) => !KCATS.some(([, ks]) => ks.includes(k)));
-    kindsBox.append(h('div', { class: 'lbl', style: { margin: '16px 0 8px' } }, 'O que buscar nas clouds'),
-      h('div', { class: 'cat-rows' }, [...KCATS.map(kRow), kOther.length ? kRow(['Outros', kOther.map(([k]) => k)]) : null]),
-      h('div', { class: 'lbl', style: { margin: '14px 0 8px' } }, 'Servidores, storage e redes'), scope,
-      h('div', { class: 'lbl', style: { margin: '14px 0 8px' } }, 'Auto scaling e clusters (EKS, OKE, AKS, GKE)'), mgScope,
-      h('div', { class: 'cx-help', style: { marginTop: '6px' } }, 'VMs de Auto Scaling, instance pool, scale set e nós de Kubernetes mudam o tempo todo: por padrão saem da lista de servidores e entram numa tabela "Auto scaling e clusters" com um resumo por grupo.'),
-      h('div', { class: 'lbl', style: { margin: '14px 0 8px' } }, 'Backup'), bkScope,
-      h('div', { class: 'cx-help', style: { marginTop: '6px' } }, 'Busca em todos os compartimentos/grupos/projetos. Os backups feitos são só os do mês do book.'));
-    periodBox.append(h('div', { class: 'lbl', style: { margin: '16px 0 8px' } }, 'Período (Zabbix / GLPI)'), h('div', { class: 'fg fg2', style: { maxWidth: '360px' } }, [
+    kindsBox.append(sec('O que buscar nas clouds'),
+      h('div', { class: 'src-rows' }, [...KCATS.map(kRow), kOther.length ? kRow(['Outros', kOther.map(([k]) => k)]) : null]),
+      sec('Opções da busca nas clouds'),
+      h('div', { class: 'src-rows' }, [
+        row('Servidores, storage e redes', scope),
+        row('Auto scaling e clusters', [mgScope, help('VMs de Auto Scaling, instance pool, scale set e nós de Kubernetes (EKS, OKE, AKS, GKE) mudam o tempo todo: por padrão saem da lista de servidores e entram numa tabela "Auto scaling e clusters" com um resumo por grupo.')]),
+        row('Backup', [bkScope, help('Busca em todos os compartimentos/grupos/projetos. Os backups feitos são só os do mês do book.')])]));
+    periodBox.append(sec('Período (Zabbix / GLPI)'), h('div', { class: 'src-rows' }, [row('Datas', h('div', { class: 'src-dates' }, [
       h('div', { class: 'fd' }, [h('label', {}, 'De'), h('input', { type: 'date', value: per.from, onchange: (e) => (per.from = e.target.value) })]),
-      h('div', { class: 'fd' }, [h('label', {}, 'Até'), h('input', { type: 'date', value: per.to, onchange: (e) => (per.to = e.target.value) })])]));
+      h('div', { class: 'fd' }, [h('label', {}, 'Até'), h('input', { type: 'date', value: per.to, onchange: (e) => (per.to = e.target.value) })])]))]));
     refresh();
     const m = BT.ui.modal.open({
-      title: '🔄 Sincronizar dados', size: 'md',
-      body: [h('div', { class: 'lbl', style: { marginBottom: '8px' } }, 'Fontes configuradas'),
-        catRows(configured, (k) => chk(selP, k, P()[typeOf(k)].icon + ' ' + labelOf(k), refresh)),
+      title: '🔄 Sincronizar dados', size: 'md sync-modal',
+      body: [sec('Fontes configuradas'),
+        h('div', { class: 'src-rows' }, byCat(configured).map(([label, l, sep]) => row(label, h('div', { class: 'src-grid' }, l.map((k) => chk(selP, k, P()[typeOf(k)].icon + ' ' + labelOf(k), refresh))), sep))),
         kindsBox, vulnBox, periodBox, zbxBox,
-        h('div', { class: 'cx-help', style: { marginTop: '14px' } }, 'Na próxima tela você confere o destino de cada item no book e escolhe as linhas antes de aplicar.')],
+        help('Na próxima tela você confere o destino de cada item no book e escolhe as linhas antes de aplicar.')],
       footer: [h('button', { class: 'btn btn-ghost btn-sm', onclick: () => connections(key.cliente, BT.store.state.meta.cliente) }, '🔑 Conexões'), status, h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Cancelar'), btn]
     });
   }

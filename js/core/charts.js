@@ -102,7 +102,28 @@
   }
 
   /** Barras horizontais com trilho (estilo "distribuição" do book). */
+  /** Barras horizontais com várias séries (ex.: mês anterior × mês atual): uma barra fina por série em cada rótulo. */
+  function barMulti(o) {
+    const W = o.width, n = o.series.length, barH = 7, gap = 3, rowH = Math.max(22, n * (barH + gap) + 8);
+    const labelW = Math.min(220, W * 0.36), tw = W - labelW - 60, top = o.legend ? 26 : 6;
+    const max = Math.max(1, ...o.series.flatMap((s) => s.values.map(num)));
+    let g = o.legend ? legendHtml(o.series, 0, 4) : '';
+    o.labels.forEach((l, i) => {
+      const y = top + i * rowH;
+      g += `<text x="0" y="${y + rowH / 2 + 3}" font-size="10" fill="#3d4466" font-family="${FONT}">${esc(trunc(l, 34))}</text>`;
+      o.series.forEach((s, si) => {
+        const v = num(s.values[i]), by = y + 4 + si * (barH + gap);
+        g += `<rect x="${labelW}" y="${by}" width="${tw}" height="${barH}" rx="3.5" fill="#eeeef8"/>`;
+        g += `<rect x="${labelW}" y="${by}" width="${v > 0 ? Math.max(3, (v / max) * tw) : 0}" height="${barH}" rx="3.5" fill="${color(si, s)}"/>`;
+        if (o.showValues) g += `<text x="${W}" y="${by + 7}" font-size="9.5" text-anchor="end" fill="#8890b0" font-family="${MONO}">${fmt(v)}${esc(o.unit)}</text>`;
+      });
+    });
+    o.height = top + o.labels.length * rowH + 4;
+    return g;
+  }
+
   function bar(o) {
+    if (o.series.length > 1) return barMulti(o);
     const s = o.series[0] || { values: [] };
     const total = s.values.reduce((a, v) => a + num(v), 0) || 1;
     const max = Math.max(...s.values.map(num), 1);

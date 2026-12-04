@@ -78,7 +78,14 @@
       const p = [];
       if (sc) {
         const list = sc.data.items.filter((i) => String(i.value).trim());
-        p.push(list.length === 1 ? `A pontuação de segurança está em ${esc(String(list[0].value).replace('.', ','))}%${list[0].desc ? ` (${esc(list[0].desc)})` : ''}.` : `A pontuação de segurança é medida em ${n(list.length)} escopos, entre ${esc(String(Math.min(...list.map((i) => toNum(String(i.value).replace('.', ','))))).replace('.', ','))}% e ${esc(String(Math.max(...list.map((i) => toNum(String(i.value).replace('.', ','))))).replace('.', ','))}%.`);
+        // valor com a escala de cada item (0–100% ou de X até Y, ver score-scale.js)
+        const SS = BT.blocks && BT.blocks.scoreScale;
+        const txt = (i) => (SS ? SS.text(i) : String(i.value).replace('.', ',') + '%');
+        const allPct = !SS || list.every((i) => SS.of(i).pct);
+        const vals = list.map((i) => toNum(String(i.value).replace('.', ',')));
+        p.push(list.length === 1 ? `A pontuação de segurança está em ${esc(txt(list[0]))}${list[0].desc ? ` (${esc(list[0].desc)})` : ''}.`
+          : allPct ? `A pontuação de segurança é medida em ${n(list.length)} escopos, entre ${esc(String(Math.min(...vals)).replace('.', ','))}% e ${esc(String(Math.max(...vals)).replace('.', ','))}%.`
+            : `A pontuação de segurança é medida em ${n(list.length)} escopos: ${list.map((i) => `${esc(i.label || 'Score')} ${esc(txt(i))}`).join('; ')}.`);
         const r = ((sc.data.recs && sc.data.recs.rows) || []).length; if (r) p.push(`Há ${pl(r, 'recomendação em aberto', 'recomendações em aberto')}, que devem ser tratadas por ordem de risco.`);
       }
       if (g.provider === 'm365') {

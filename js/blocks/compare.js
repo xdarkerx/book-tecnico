@@ -6,7 +6,7 @@
  *   prev: { label, key, fetchedAt, metrics:{ id:{label, value} } } ← foto do outro book (guardada no bloco)
  *   selected: [ids] | null,               ← métricas escolhidas (null = todas)
  *   manual: [{ label, prev, cur }],       ← linhas digitadas à mão
- *   showChart, chartKind ('column'|'bar'), showTable, hideUnchanged, hideIfNoDiff, showChanges (lista o que entrou/saiu)
+ *   showChart, chartKind ('column'|'bar' — linha não serve para dois meses; valores antigos 'line' viram colunas), showTable, hideUnchanged, hideIfNoDiff, showChanges (lista o que entrou/saiu)
  * }
  * Métricas automáticas: quantidade de linhas de cada planilha, valores numéricos de indicadores (KPI)
  * e totais do relatório Zabbix (hosts, alertas). Cada linha diz onde está (menu › seção), o que é comparado
@@ -202,7 +202,7 @@
 
   function chartSvg(d, rows, state, width = 640) {
     const r = rows.filter((x) => x.prev || x.cur).slice(0, 14);
-    return BT.charts.svg({ kind: d.chartKind || 'column', labels: r.map((x) => shortLabel(x)), series: [{ name: (d.prev && d.prev.label) || 'Anterior', values: r.map((x) => (x.prevMissing ? 0 : x.prev)) }, { name: curLabel(state), values: r.map((x) => x.cur) }], width, height: Number(d.height) || 260, showValues: true, legend: true });
+    return BT.charts.svg({ kind: d.chartKind === 'bar' ? 'bar' : 'column', labels: r.map((x) => shortLabel(x)), series: [{ name: (d.prev && d.prev.label) || 'Anterior', values: r.map((x) => (x.prevMissing ? 0 : x.prev)) }, { name: curLabel(state), values: r.map((x) => x.cur) }], width, height: Number(d.height) || 260, showValues: true, legend: true });
   }
 
   function summaryText(rows) {
@@ -241,8 +241,9 @@
       // ── mês de comparação ──
       const status = h('span', { class: 'cmp-status' });
       const monthSel = h('select', { class: 'inp inp-sm' });
-      const yearIn = h('input', { class: 'inp inp-sm', style: { width: '76px' }, type: 'number' });
-      const auto = h('label', { class: 'chk' }, [h('input', { type: 'checkbox', checked: !d.against, onchange: (e) => { d.against = e.target.checked ? null : Object.assign({}, prevMonth(k ? k.mes : 1, k ? k.ano : 2026)); fillMonth(); load(); } }), 'Mês anterior (automático)']);
+      const yearIn = h('input', { class: 'inp inp-sm', type: 'number', 'aria-label': 'Ano' });
+      monthSel.setAttribute('aria-label', 'Mês');
+      const auto = BT.ui.opt.check(!d.against, 'Mês anterior (automático)', (on) => { d.against = on ? null : Object.assign({}, prevMonth(k ? k.mes : 1, k ? k.ano : 2026)); fillMonth(); load(); });
       MONTHS().forEach((n, i) => monthSel.appendChild(h('option', { value: pad(i + 1) }, n)));
       const fillMonth = () => {
         const t = targetKey(d) || { mes: '01', ano: '' };
@@ -265,9 +266,16 @@
       }
 
       // ── opções ──
-      const chk = (key, txt) => h('label', { class: 'chk' }, [h('input', { type: 'checkbox', checked: !!d[key], onchange: (e) => { d[key] = e.target.checked; save(); } }), txt]);
-      const kindSel = h('select', { class: 'inp inp-sm', onchange: (e) => { d.chartKind = e.target.value; save(); } }, [['column', '📊 Colunas'], ['bar', '📶 Barras'], ['line', '📈 Linha']].map(([v, l]) => h('option', { value: v, selected: (d.chartKind || 'column') === v }, l)));
-      const opts = h('div', { class: 'img-opts' }, [chk('showChart', 'Gráfico'), kindSel, chk('showTable', 'Tabela de variação'), chk('hideUnchanged', 'Ocultar itens sem mudança'), h('label', { class: 'chk' }, [h('input', { type: 'checkbox', checked: d.showChanges !== false, onchange: (e) => { d.showChanges = e.target.checked; save(); } }), 'Listar o que entrou e saiu']), chk('hideIfNoDiff', 'Não mostrar no book se nada mudou')]);
+      // o que aparece no book (botões em grade) e, com gráfico ligado, o tipo do gráfico logo abaixo
+      const O = BT.ui.opt;
+      const chk = (key, txt, def) => O.check(def ? d[key] !== false : !!d[key], txt, (on) => { d[key] = on; save(); kindBox.hidden = d.showChart === false; });
+      // dois meses lado a lado: colunas ou barras (linha e pizza não servem para comparar métricas diferentes)
+      const kindBox = O.group('Tipo de gráfico', O.radios([['column', '📊 Colunas'], ['bar', '📶 Barras']], d.chartKind === 'bar' ? 'bar' : 'column', (v) => { d.chartKind = v; save(); }));
+      kindBox.hidden = d.showChart === false;
+      const opts = h('div', {}, [
+        O.group('Mostrar no book', [chk('showChart', '📊 Gráfico', true), chk('showTable', '📋 Tabela de variação'), chk('showChanges', '↕️ Listar o que entrou e saiu', true)]),
+        kindBox,
+        O.group('Quando não houver mudança', [chk('hideUnchanged', 'Ocultar itens sem mudança'), chk('hideIfNoDiff', 'Não mostrar o comparativo no book')])]);
 
       // ── métricas ──
       const metricsBox = h('div', { class: 'cmp-metrics' });
@@ -331,8 +339,7 @@
 
       const body = h('div', { class: 'cmp-body', style: { display: d.enabled === false ? 'none' : '' } }, [
         BT.blocks.titleInput(block, ctx),
-        h('div', { class: 'img-opts' }, [h('span', { class: 'lbl' }, 'Comparar com'), auto, monthSel, yearIn, btn]),
-        h('div', { class: 'cmp-st' }, status),
+        BT.ui.opt.group('Comparar com', [auto, monthSel, yearIn, btn], [h('div', { class: 'cmp-st' }, status)]),
         opts, metricsBox, customBox, manualBox, h('div', { class: 'lbl', style: { marginTop: '12px' } }, 'Prévia'), preview
       ]);
       fillMonth();

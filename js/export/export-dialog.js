@@ -3,7 +3,7 @@
   const h = BT.h;
   const FORMATS = [
     ['pdf', '📄 PDF', 'Abre a impressão do navegador → "Salvar como PDF"'],
-    ['word', '📝 Word (.doc)', 'Documento editável no Microsoft Word, com imagens'],
+    ['word', '📝 Word (.docx)', 'Documento editável no Microsoft Word, com imagens'],
     ['html', '🌐 HTML', 'Página única com o book, para enviar ou publicar']
   ];
 

@@ -47,7 +47,7 @@
       const body = h('div', { class: 'bk-fields', hidden: !obj.enabled }, [hint ? h('div', { class: 'set-help' }, hint) : null, ...fields, h('div', { class: 'db-mongo-act' }, [h('button', { class: 'btn btn-ghost btn-sm', onclick: (e) => busy(e.currentTarget, async () => {
         try { const r = await BT.api.backupTest(id, collect()); show(result[id], true, `✓ Gravou em ${r.where}${r.note ? ' — ' + r.note : ''}`); } catch (x) { show(result[id], false, x.message); }
       }) }, '⚡ Testar destino')]), result[id]]);
-      return h('div', { class: 'bk-dest' }, [h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: obj.enabled, onchange: (e) => { obj.enabled = e.target.checked; body.hidden = !obj.enabled; } }), h('b', {}, title)]), body]);
+      return h('div', { class: 'bk-dest' }, [BT.ui.opt.toggle(obj.enabled, h('b', {}, title), (on) => { obj.enabled = on; body.hidden = !obj.enabled; }), body]);
     };
     const o = c.oci;
     const ociPar = h('div', { hidden: o.mode !== 'par' }, [field('URL pré-autenticada do bucket', inp(o, 'parUrl', { placeholder: 'https://objectstorage.sa-saopaulo-1.oraclecloud.com/p/…/n/…/b/…/o/', spellcheck: 'false' }), 'Crie em Bucket › Solicitações pré-autenticadas, com acesso a objetos do bucket (leitura e gravação) e listagem. Para apagar os antigos, use uma regra de ciclo de vida no bucket.')]);
@@ -64,17 +64,17 @@
       h('div', { class: 'fg fg3' }, [
         field('Senha do backup (criptografia)', inp(c, 'password', { type: 'password', autocomplete: 'new-password', placeholder: 'sem senha = sem criptografia' }), 'Guarde em lugar seguro: sem ela não dá para restaurar.'),
         field('Manter os últimos', inp(c, 'keep', { type: 'number', min: 1, max: 365 }), 'backups em cada destino'),
-        h('div', { class: 'fd' }, [h('label', {}, 'Agendamento'), h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: s.enabled, onchange: (e) => (s.enabled = e.target.checked) }), 'Todo dia às']), h('input', { class: 'inp inp-sm', type: 'time', value: s.time, style: { marginTop: '6px', maxWidth: '130px' }, oninput: (e) => (s.time = e.target.value) })])
+        h('div', { class: 'fd' }, [h('label', {}, 'Agendamento'), BT.ui.opt.toggle(s.enabled, 'Todo dia às', (on) => (s.enabled = on)), h('input', { class: 'inp inp-sm', type: 'time', value: s.time, style: { marginTop: '6px', maxWidth: '130px' }, oninput: (e) => (s.time = e.target.value) })])
       ]),
       dest('local', 'Pasta local do servidor', c.local, [field('Pasta', inp(c.local, 'path'))]),
       dest('network', 'Caminho de rede', c.network, [field('Caminho', inp(c.network, 'path', { placeholder: '\\\\servidor\\backups\\book-tecnico  ou  /backup-rede' }))], 'Windows: caminho UNC com permissão de escrita para o usuário do serviço. Container: monte o compartilhamento como volume (veja o docker-compose.yml) e use o caminho montado.'),
       dest('ftp', 'FTP / FTPS', c.ftp, [
         h('div', { class: 'fg fg3' }, [field('Servidor', inp(c.ftp, 'host', { placeholder: 'ftp.empresa.com.br' })), field('Porta', inp(c.ftp, 'port', { type: 'number' })), field('Pasta', inp(c.ftp, 'dir'))]),
         h('div', { class: 'fg fg3', style: { marginTop: '8px' } }, [field('Usuário', inp(c.ftp, 'user', { autocomplete: 'off' })), field('Senha', inp(c.ftp, 'password', { type: 'password', autocomplete: 'new-password' })),
-          h('div', { class: 'fd' }, [h('label', {}, 'Segurança'), h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: c.ftp.secure, onchange: (e) => (c.ftp.secure = e.target.checked) }), 'FTPS (TLS explícito)'])])])
+          h('div', { class: 'fd' }, [h('label', {}, 'Segurança'), BT.ui.opt.toggle(c.ftp.secure, 'FTPS (TLS explícito)', (on) => (c.ftp.secure = on))])])
       ]),
       dest('oci', 'Bucket da Oracle (OCI Object Storage)', o, [field('Autenticação', ociMode), h('div', { style: { marginTop: '8px' } }, [ociPar, ociKey]), h('div', { style: { marginTop: '8px', maxWidth: '260px' } }, field('Prefixo (pasta no bucket)', inp(o, 'prefix')))]),
-      h('div', { class: 'set-foot' }, h('button', { class: 'btn btn-primary btn-sm', onclick: (e) => busy(e.currentTarget, async () => { try { await BT.api.saveBackupConfig(collect()); BT.ui.toast('Backup configurado ✓', { type: 'ok' }); render(); } catch (x) { BT.ui.toast(x.message, { type: 'err', ms: 7000 }); } }) }, '💾 Salvar'))
+      BT.ui.opt.saveBar(async () => { await BT.api.saveBackupConfig(collect()); BT.ui.toast('Backup configurado ✓', { type: 'ok' }); render(); })
     ]);
   }
   const collect = () => ({ password: c.password, keep: c.keep, schedule: c.schedule, local: c.local, network: c.network, ftp: c.ftp, oci: c.oci });
@@ -124,11 +124,8 @@
     });
   }
 
-  async function busy(btn, fn) {
-    if (btn.disabled) return;
-    btn.disabled = true;
-    try { await fn(); } catch (e) { BT.ui.toast(e.message, { type: 'err', ms: 7000 }); } finally { btn.disabled = false; }
-  }
+  // botão travado enquanto roda + erro na tela: peça padrão (BT.ui.opt.busy)
+  function busy(btn, fn) { return BT.ui.opt.busy(btn, fn); }
 
   BT.editor.backup = { render, renderDbDelete };
 })(window.BT);

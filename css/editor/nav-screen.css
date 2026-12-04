@@ -6,22 +6,6 @@ body.start-open{overflow:hidden}
 .st-logo{height:26px}
 .st-title{font-size:30px;font-weight:800;letter-spacing:-.8px;margin-top:18px}
 .st-sub{color:var(--mt);margin-top:4px;font-size:13px}
-.st-back{position:absolute;right:0;top:0}
-.st-grid{display:grid;grid-template-columns:1.05fr 1fr;gap:18px;align-items:start}
-.st-card{padding:22px}
-.st-radios{display:flex;flex-direction:column;gap:6px}
-.st-radio{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--bd);border-radius:var(--r);background:var(--sf2);cursor:pointer;font-family:var(--sans)!important;text-transform:none!important;letter-spacing:0!important}
-.st-radio:has(input:checked){border-color:var(--p);background:rgba(94,63,225,.14)}
-.st-radio input{accent-color:var(--p)}
-.st-radio b{display:block;font-size:12.5px;color:var(--tx)}
-.st-radio small{display:block;font-size:10.5px;color:var(--mt)}
-.st-from{display:flex;flex-direction:column;gap:6px;margin-top:8px;padding-left:12px;border-left:2px solid var(--p)}
-.st-actions{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
-.st-actions .btn{flex:1}
-.st-links{display:flex;gap:16px;margin-top:14px;flex-wrap:wrap}
-.st-links button{color:var(--sky);font-size:11.5px}
-.st-links button:hover{text-decoration:underline}
-.st-list{display:flex;flex-direction:column;gap:6px;margin-top:10px;max-height:56vh;overflow-y:auto}
 .st-item{display:flex;align-items:center;gap:4px;border:1px solid var(--bd);border-radius:var(--r);background:var(--sf2);padding-right:6px}
 .st-item:hover{border-color:var(--bd2)}
 .st-item.on{border-color:var(--p)}
@@ -30,11 +14,9 @@ body.start-open{overflow:hidden}
 .st-open span{font-size:11.5px;color:var(--tx2)}
 .st-open small{font-family:var(--mono);font-size:9px;color:var(--mt);letter-spacing:.5px}
 .st-empty{color:var(--mt);padding:24px;text-align:center;font-size:12px}
-.st-note{font-size:10.5px;color:var(--mt);margin-top:14px;line-height:1.5}
 .sess-chip{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--bd2);border-radius:20px;font-size:11px;color:var(--tx2);max-width:300px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sess-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .sess-chip:hover{border-color:var(--p);color:var(--tx-strong)}
-@media (max-width:860px){.st-grid{grid-template-columns:1fr}.st-back{position:static;margin-top:12px}}
 
 /* ═══ Navegação Clientes › Ano › Books ═══ */
 .nv-top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
@@ -107,27 +89,50 @@ body.start-open{overflow:hidden}
 .tpl-wrap:hover .tpl-del,.tpl-del:focus-visible{opacity:1}
 .nb-copy{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
 .nb-copy select{width:auto}
-.crumb-chip{display:inline-flex;gap:6px;align-items:center}
 @media (max-width:700px){.nv-month{grid-template-columns:1fr}.nv-month-h{padding-top:0}}
 /* conexões de cloud */
-.cx-tabs{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
-.cx-tab-group{display:flex;gap:6px;flex-wrap:wrap}
-.cat-rows{display:flex;flex-direction:column;gap:6px}
-.cat-row{display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px}
-.cat-lbl{font-size:11px;font-weight:600;color:var(--mt);white-space:nowrap}
-@media (max-width:640px){.cat-row{grid-template-columns:1fr;gap:4px}}
-.cx-tabs button{padding:7px 14px;border-radius:20px;border:1px solid var(--bd);font-size:12px;color:var(--tx2)}
-.cx-tabs button.on{border-color:var(--p);background:rgba(94,63,225,.18);color:var(--tx-strong)}
-.cx-tabs .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bd2);margin-left:6px}
-.cx-tabs .dot.ok{background:var(--ok)}
+/* Opções em grade (Conexões, Sincronizar e Configurações): título pequeno EM CIMA e os botões embaixo.
+   Os botões esticam até o fim da linha: 2 = metade cada, 3 = um terço, no máximo 4 por linha.
+   Com 5, 6 ou 9 itens ficam 3 por linha (evita sobrar um botão sozinho). Microsoft 365 separado no fim. */
+.cx-tabs{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
+.src-cat-lbl,.src-row-lbl{font-size:11px;font-weight:600;color:var(--tx2);margin-bottom:6px}
+.src-grid,.cprow{--cols:4;display:flex;flex-wrap:wrap;gap:8px}
+.src-grid:has(> :nth-child(5):last-child),.src-grid:has(> :nth-child(6):last-child),.src-grid:has(> :nth-child(9):last-child),
+.cprow:has(> :nth-child(5):last-child),.cprow:has(> :nth-child(6):last-child),.cprow:has(> :nth-child(9):last-child){--cols:3}
+.src-grid > *,.cprow > .cp{flex:1 1 calc((100% - (var(--cols) - 1) * 8px) / var(--cols));min-width:0}
+.src-cat-sep{border-top:1px dashed var(--bd2);padding-top:12px;margin-top:2px}
+.src-tile,.src-grid .cp,.cprow .cp{display:flex;align-items:center;gap:8px;min-height:40px;padding:8px 14px;border-radius:var(--r);border:1px solid var(--bd);background:var(--sf2);font-size:12px;font-weight:600;color:var(--tx2);text-align:left;justify-content:flex-start;white-space:normal;line-height:1.25;transition:border-color .15s,background .15s,color .15s}
+.src-tile:hover,.src-grid .cp:hover,.cprow .cp:hover{border-color:var(--bd2);color:var(--tx)}
+.src-grid .cp:has(input:checked),.cprow .cp:has(input:checked){border-color:var(--p);background:rgba(94,63,225,.14);color:var(--tx-strong)}
+.src-grid .cp:has(input:focus-visible),.cprow .cp:has(input:focus-visible){box-shadow:var(--focus)}
+.src-grid .cp:has(input:disabled),.cprow .cp:has(input:disabled){opacity:.5;cursor:not-allowed}
+.src-tile.on{border-color:var(--p);background:rgba(94,63,225,.14);color:var(--tx-strong)}
+.src-tile:focus-visible{outline:none;box-shadow:var(--focus)}
+.src-ic{font-size:15px;line-height:1;flex-shrink:0}
+.src-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.src-tile .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--bd2);flex-shrink:0}
+.src-tile .dot.ok{background:var(--ok)}
+/* Sincronizar: seções com título, cada grupo com o nome em cima (igual às Conexões) */
+.modal.sync-modal{max-width:880px}
+.src-sec{margin:18px 0 10px;padding-top:14px;border-top:1px solid var(--bd)}
+.modal-bd > .src-sec:first-child{margin-top:0;padding-top:0;border-top:0}
+.src-rows{display:flex;flex-direction:column;gap:12px}
+.src-row.src-cat-sep{border-top:1px dashed var(--bd2);padding-top:12px;margin-top:2px}
+.src-help{margin:6px 0 0}
+.src-dates{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.src-dates input{width:100%}
+/* blocos do editor: grupos de opções com título em cima; campos e botões da grade com a mesma altura */
+.opt-group{margin:0 0 12px}
+.src-grid > .inp,.src-grid > select,.src-grid > .btn{min-height:40px;width:auto}
+.opt-field{display:flex;align-items:center;gap:8px;min-height:40px;padding:4px 4px 4px 12px;border:1px solid var(--bd);border-radius:var(--r);background:var(--sf2);font-size:12px;font-weight:600;color:var(--tx2)}
+.opt-field .inp{flex:1;min-width:0;border:0;background:transparent;min-height:30px}
+@media (max-width:700px){.src-grid,.cprow{--cols:2 !important}}
 .cx-help{font-size:11px;color:var(--mt);line-height:1.6;margin-bottom:12px}
 .cx-help code{font-family:var(--mono);color:var(--sky);font-size:10.5px}
 .cx-result{margin-top:12px;padding:10px 12px;border-radius:var(--r);font-size:12px}
 .cx-result.ok{background:rgba(0,196,154,.08);border:1px solid rgba(0,196,154,.3);color:var(--ok)}
 .cx-result.err{background:rgba(220,82,130,.08);border:1px solid rgba(220,82,130,.3);color:var(--pink)}
 .fd textarea.inp{min-height:90px;font-family:var(--mono);font-size:10.5px}
-.sync-kinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
-.cx-sep{width:1px;background:var(--bd2);margin:4px 4px}
 .cx-mode{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .cx-ms{margin:14px 0;padding:12px 14px;border:1px solid var(--bd2);border-radius:var(--r);background:var(--sf2);font-size:12px;color:var(--tx2);display:flex;flex-direction:column;gap:8px}
 .cx-ms-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.cx-ms-on{color:var(--tx)}.cx-ms-on b{color:var(--ok)}
@@ -171,3 +176,10 @@ body.start-open{overflow:hidden}
 /* revisão da importação: riscos de segurança a importar (zip-import.js) */
 .wz-risks{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px;padding:10px 12px;border:1px solid var(--bd);border-radius:var(--r);background:var(--sf2)}
 .wz-risks .cprow{margin:0}
+/* botão da grade com título e explicação embaixo (BT.ui.opt: check/radios com <b> + <small>) */
+.cp > span{min-width:0}
+.cp > span > b{display:block;font-size:12.5px;color:inherit}
+.cp > span > small{display:block;font-size:11px;font-weight:400;color:var(--mt);line-height:1.45;margin-top:2px}
+.cp:has(> span > small){align-items:flex-start;padding-top:10px;padding-bottom:10px}
+/* itens soltos de um bloco de opções (slider, chave, grade extra) ganham um respiro entre si */
+.opt-group > :not(.src-row-lbl) + *{margin-top:8px}

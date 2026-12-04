@@ -37,3 +37,23 @@ select option{background:var(--sf2)}
 /* interruptor dentro de um campo (.fd): mantém o visual de chave */
 .fd .switch input[type=checkbox]{width:28px;height:16px;border-radius:10px;background:var(--bd2)}
 .fd .switch input[type=checkbox]:checked{background:var(--p)}
+/* Controle deslizante de nível (BT.ui.levelSlider): severidade mínima do Zabbix, vulnerabilidades e riscos.
+   O trilho fica alinhado ao centro de cada rótulo (margem de meia coluna dos dois lados). */
+.lvl-slider{--n:5;padding:10px 14px 8px;border:1px solid var(--bd);border-radius:var(--r);background:var(--sf2)}
+.lvl-head{font-size:12px;color:var(--tx2);margin-bottom:6px}
+.lvl-head label{font-weight:600}
+.lvl-now{font-weight:700}
+.lvl-which{color:var(--mt)}
+.lvl-track{padding:0 calc(50% / var(--n))}
+.lvl-track input[type=range]{--fill:0%;width:100%;height:6px;margin:8px 0;-webkit-appearance:none;appearance:none;border-radius:3px;cursor:pointer;
+  background:linear-gradient(90deg,var(--p) 0 var(--fill),var(--bd2) var(--fill) 100%)}
+.lvl-track input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;border-radius:50%;background:#fff;border:3px solid var(--p);box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.lvl-track input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#fff;border:3px solid var(--p)}
+.lvl-track input[type=range]:focus-visible{outline:none;box-shadow:var(--focus)}
+.lvl-ticks{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr))}
+.lvl-tick{display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px 2px;border:0;background:none;cursor:pointer;font-size:11px;font-weight:600;color:var(--mt);border-radius:var(--r-sm);text-align:center;line-height:1.2}
+.lvl-tick:hover{color:var(--tx)}
+.lvl-tick:focus-visible{outline:none;box-shadow:var(--focus)}
+.lvl-dot{width:10px;height:10px;border-radius:50%;background:var(--bd2);transition:background .15s}
+.lvl-tick.on{color:var(--tx-strong)}
+.lvl-tick.on .lvl-dot{background:var(--lv)}

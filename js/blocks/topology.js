@@ -314,33 +314,28 @@
       const save = () => { ctx.save(); redraw(); };
       const nets = (d.model && d.model.networks) || [];
       d.hidden = d.hidden || [];
-      nets.forEach((n) => list.appendChild(h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: !d.hidden.includes(n.id), onchange: (e) => { d.hidden = e.target.checked ? d.hidden.filter((x) => x !== n.id) : [...d.hidden, n.id]; save(); } }), `${n.name}${n.cidr ? ' (' + n.cidr + ')' : ''}`])));
+      nets.forEach((n) => list.appendChild(BT.ui.opt.check(!d.hidden.includes(n.id), `${n.name}${n.cidr ? ' (' + n.cidr + ')' : ''}`, (on) => { d.hidden = on ? d.hidden.filter((x) => x !== n.id) : [...d.hidden, n.id]; save(); })));
       // detalhado (padrão): árvore com ícones · compacto: cartões com etiquetas, subnets só se pedir
       const subOn = () => d.showSubnets === true && !!d.styleByUser;
-      const subChk = h('input', { type: 'checkbox', checked: subOn(), onchange: (e) => { d.style = styleOf(d); d.styleByUser = true; d.showSubnets = e.target.checked; save(); } });
       // a lista de subnets só existe no compacto: no detalhado a opção some (não faria nada)
-      const subLbl = h('label', { class: 'switch' }, [subChk, 'Mostrar subnets']);
-      const styleRow = h('div', { class: 'tone-row', style: { marginTop: '8px' } });
-      const drawStyle = () => { subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; styleRow.innerHTML = ''; [['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']].forEach(([k, l]) => styleRow.appendChild(h('button', { class: styleOf(d) === k ? 'on' : '', onclick: () => { d.style = k; d.styleByUser = true; subChk.checked = subOn(); drawStyle(); save(); } }, l))); };
-      drawStyle();
+      const subLbl = BT.ui.opt.check(subOn(), '🔀 Mostrar subnets', (on) => { d.style = styleOf(d); d.styleByUser = true; d.showSubnets = on; save(); });
+      const showSub = () => { subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; subLbl.input.checked = subOn(); };
+      const styleRow = BT.ui.opt.group('Estilo do desenho', BT.ui.opt.radios([['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']], styleOf(d), (k) => { d.style = k; d.styleByUser = true; showSub(); save(); }));
+      showSub();
       redraw();
       // de qual cloud vem o desenho + "🔄 Atualizar pela sincronização" (só Redes dessa cloud; preenche este bloco)
       const clouds = Object.values((BT.data && BT.data.providers) || {}).filter((p) => !p.tool && !p.saas && p.key !== 'generic');
-      const provSel = h('select', { class: 'inp inp-sm', style: { maxWidth: '220px' }, onchange: (e) => { d.provider = e.target.value; ctx.save(); } },
+      const provSel = h('select', { class: 'inp inp-sm', 'aria-label': 'Cloud do desenho', onchange: (e) => { d.provider = e.target.value; ctx.save(); } },
         [h('option', { value: '' }, '— qualquer cloud —'), ...clouds.map((p) => h('option', { value: p.key, selected: d.provider === p.key }, p.label))]);
-      const syncRow = h('div', { class: 'cprow', style: { margin: '8px 0', alignItems: 'center' } }, [
-        h('span', { class: 'lbl' }, 'Cloud'), provSel,
+      const syncRow = BT.ui.opt.group('Cloud do desenho', [provSel,
         h('button', { class: 'btn btn-ghost btn-xs', title: 'Busca só as Redes dessa cloud e atualiza este desenho (as redes ocultas e o estilo continuam)', onclick: () => BT.importer.cloud.sync({ providers: d.provider ? [d.provider] : [], kinds: ['network'] }) }, '🔄 Atualizar pela sincronização')]);
       return h('div', {}, [
         BT.blocks.titleInput(block, ctx),
         syncRow,
         nets.length ? null : h('div', { class: 'muted', style: { margin: '6px 0' } }, 'Preenchido ao sincronizar "🌐 Redes" desta cloud (Sincronizar dados).'),
         styleRow,
-        h('div', { class: 'img-opts', style: { marginTop: '8px' } }, [
-          subLbl,
-          h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: d.showGateways !== false, onchange: (e) => { d.showGateways = e.target.checked; save(); } }), 'Mostrar gateways'])
-        ]),
-        nets.length ? h('div', { class: 'lbl', style: { margin: '10px 0 6px' } }, 'Redes no desenho') : null, nets.length ? list : null,
+        BT.ui.opt.group('Mostrar no desenho', [subLbl, BT.ui.opt.check(d.showGateways !== false, '🚪 Mostrar gateways', (on) => { d.showGateways = on; save(); })]),
+        nets.length ? h('div', { class: 'src-row-lbl' }, 'Redes no desenho') : null, nets.length ? list : null,
         preview
       ]);
     },

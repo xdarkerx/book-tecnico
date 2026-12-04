@@ -68,14 +68,9 @@
       const redraw = () => { preview.innerHTML = chartSvg(d, BT.store.state, 640); };
       const save = () => { ctx.save(); redraw(); };
 
-      const kinds = h('div', { class: 'tone-row' });
-      const drawKinds = () => { kinds.innerHTML = ''; C().KINDS.forEach(([k, l]) => kinds.appendChild(h('button', { class: d.kind === k ? 'on' : '', onclick: () => { d.kind = k; drawKinds(); save(); } }, l))); };
-      drawKinds();
+      const kinds = BT.ui.opt.choice(C().KINDS, d.kind, (k) => { d.kind = k; save(); }, { label: 'Tipo de gráfico' });
 
-      const srcSel = h('select', { class: 'inp inp-sm', style: { width: 'auto' }, onchange: (e) => { d.source = e.target.value; drawPanel(); save(); } }, [
-        h('option', { value: 'manual', selected: d.source !== 'table' }, 'Dados manuais'),
-        h('option', { value: 'table', selected: d.source === 'table' }, 'De uma planilha do book')
-      ]);
+      const srcSel = BT.ui.opt.group('Origem dos dados', BT.ui.opt.radios([['manual', '✍️ Dados manuais'], ['table', '📋 De uma planilha do book']], d.source === 'table' ? 'table' : 'manual', (v) => { d.source = v; drawPanel(); save(); }));
 
       function drawPanel() {
         panel.innerHTML = '';
@@ -116,17 +111,18 @@
           ]));
       }
 
-      const opts = h('div', { class: 'img-opts', style: { marginTop: '10px' } }, [
-        h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: d.showValues !== false, onchange: (e) => { d.showValues = e.target.checked; save(); } }), 'Mostrar valores']),
-        h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: d.legend !== false, onchange: (e) => { d.legend = e.target.checked; save(); } }), 'Legenda']),
-        h('span', { class: 'lbl' }, 'Altura'), h('input', { class: 'inp inp-sm', type: 'number', min: 140, max: 520, step: 20, style: { width: '80px' }, value: d.height || 260, oninput: (e) => { d.height = Number(e.target.value) || 260; save(); } }),
-        h('span', { class: 'lbl' }, 'Unidade'), h('input', { class: 'inp inp-sm', style: { width: '70px' }, placeholder: '%, GB…', value: d.unit || '', oninput: (e) => { d.unit = e.target.value; save(); } })
-      ]);
+      const O = BT.ui.opt;
+      const opts = h('div', { style: { marginTop: '10px' } }, [O.group('Opções do gráfico', [
+        O.check(d.showValues !== false, '🔢 Mostrar valores', (on) => { d.showValues = on; save(); }),
+        O.check(d.legend !== false, '🏷️ Legenda', (on) => { d.legend = on; save(); }),
+        O.field('Altura', h('input', { class: 'inp inp-sm', type: 'number', min: 140, max: 520, step: 20, value: d.height || 260, oninput: (e) => { d.height = Number(e.target.value) || 260; save(); } })),
+        O.field('Unidade', h('input', { class: 'inp inp-sm', placeholder: '%, GB…', value: d.unit || '', oninput: (e) => { d.unit = e.target.value; save(); } }))
+      ])]);
 
       drawPanel(); redraw();
       // planilha de origem mudou → atualiza a prévia
       const off = BT.on('store:content', BT.core.utils.debounce(() => { if (!document.body.contains(preview)) return off(); if (d.source === 'table') redraw(); }, 300));
-      return h('div', {}, [BT.blocks.titleInput(block, ctx), kinds, h('div', { class: 'img-opts' }, [h('span', { class: 'lbl' }, 'Origem dos dados'), srcSel]), panel, opts, preview]);
+      return h('div', {}, [BT.blocks.titleInput(block, ctx), h('div', { class: 'src-row-lbl' }, 'Tipo de gráfico'), kinds, srcSel, panel, opts, preview]);
     },
 
     render: (b, ctx) => BT.blocks.titleHtml(b, ctx) + `<div class="bchart">${chartSvg(b.data, ctx.state, 640)}</div>`,

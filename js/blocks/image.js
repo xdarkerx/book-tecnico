@@ -69,12 +69,12 @@
         if (files.length) { e.preventDefault(); addFiles(files); }
       });
 
-      const layout = h('select', { class: 'inp inp-sm', style: { width: 'auto' }, onchange: (e) => { d.layout = e.target.value; ctx.save(); } }, [
+      const layout = BT.ui.opt.group('Layout', BT.ui.opt.radios([
         ['full', 'Uma por linha (largura total)'], ['grid2', 'Grade de 2 colunas'], ['grid3', 'Grade de 3 colunas']
-      ].map(([v, l]) => h('option', { value: v, selected: d.layout === v }, l)));
+      ], d.layout || 'grid2', (v) => { d.layout = v; ctx.save(); }));
 
       draw();
-      root.append(BT.blocks.titleInput(block, ctx), h('div', { class: 'img-opts' }, [h('span', { class: 'lbl' }, 'Layout'), layout]), drop, grid);
+      root.append(BT.blocks.titleInput(block, ctx), layout, drop, grid);
       return root;
     },
 

@@ -14,6 +14,7 @@ const storage = require('../storage');
 const logs = require('../logs');
 const graph = require('./graph');
 const { httpError, clientIp } = require('../storage/common');
+const levels = require('../../js/data/levels'); // severidades e riscos: lista única do app
 
 const COOKIE = 'bt_auth';
 const SESSION_DAYS = 7;
@@ -379,13 +380,13 @@ async function savePrefs(req, body = {}) {
   if (body.importDefaults === null) delete prefs.importDefaults; // volta a seguir o padrão da equipe
   else if (body.importDefaults && typeof body.importDefaults === 'object') {
     const d = body.importDefaults; const out = {};
-    if (Array.isArray(d.zabbixSeverities)) out.zabbixSeverities = [...new Set(d.zabbixSeverities.map(Number).filter((n) => n >= 0 && n <= 5))];
-    if (Array.isArray(d.risks)) out.risks = [...new Set(d.risks.filter((r) => ['critica', 'alta', 'media', 'baixa', 'info'].includes(r)))];
+    if (Array.isArray(d.zabbixSeverities)) out.zabbixSeverities = levels.clean('zabbix', d.zabbixSeverities).map(Number);
+    if (Array.isArray(d.risks)) out.risks = levels.clean('risks', d.risks);
     if (d.newOnly != null) out.newOnly = !!d.newOnly;
     if (d.zabbixAllHosts != null) out.zabbixAllHosts = !!d.zabbixAllHosts;
     if (['jobs', 'policies', 'both'].includes(d.backupMode)) out.backupMode = d.backupMode;
     if (['split', 'list'].includes(d.managed)) out.managed = d.managed;
-    if (Array.isArray(d.vulnSeverities)) out.vulnSeverities = d.vulnSeverities.filter((s) => ['Crítica', 'Alta', 'Média', 'Baixa', 'Informativa'].includes(s));
+    if (Array.isArray(d.vulnSeverities)) out.vulnSeverities = levels.clean('vulns', d.vulnSeverities);
     if (Array.isArray(d.ociExportParts)) out.ociExportParts = [...new Set(d.ociExportParts.filter((s) => typeof s === 'string' && /^[a-z_]{1,40}$/.test(s)))].slice(0, 60);
     if (d.ociExportOthers != null) out.ociExportOthers = !!d.ociExportOthers;
     if (d.zipNewSections != null) out.zipNewSections = !!d.zipNewSections;

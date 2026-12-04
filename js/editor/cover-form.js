@@ -39,7 +39,7 @@
           h('div', { class: 'fd' }, [h('label', {}, 'Período · time (identificação do book)'), h('div', { class: 'inp', style: { opacity: '.8' }, title: 'Para outro período ou time, crie um novo book (⧉ próximo mês)' }, `${months[Number(m.mes) - 1] || '—'}/${m.ano || '—'} · ${m.area || '—'}`)]),
           field('Responsável', 'responsavel', { placeholder: 'ex.: Luiz Silva — Tech Lead' }),
           field('Área técnica (como aparece na capa)', 'areaTecnica', { value: BT.book.coverArea(m), list: 'dl-cover-area', placeholder: 'ex.: MSP, Governança, Segurança' }),
-          field('Time (como aparece na capa)', 'time', { value: BT.book.coverTime(m), list: 'dl-cover-time', placeholder: m.area || 'ex.: InfraCloud' }),
+          field('Time (como aparece na capa)', 'time', { value: BT.book.coverTime(m), list: 'dl-cover-time', placeholder: m.area || 'ex.: InfraCloud', span: true }),
           h('datalist', { id: 'dl-cover-time' }, BT.session.AREAS.map((a) => h('option', { value: a }))),
           h('datalist', { id: 'dl-cover-area' }, ['MSP', 'Governança', 'Segurança'].map((a) => h('option', { value: a }))),
 
@@ -59,7 +59,7 @@
           gov('Vigência', 'vigencia', '01/09/2027'), gov('Classificação', 'classificacao', 'Uso Interno – Controlado'), gov('Versão', 'versao', '1.0'), gov('Total de páginas', 'paginas', '11')
         ]),
         h('div', { class: 'subt' }, '⚙️ Opções'),
-        h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: !!m.mostrarSumario, onchange: (e) => { m.mostrarSumario = e.target.checked; BT.store.touch(); } }), 'Incluir sumário após a capa'])
+        BT.ui.opt.toggle(!!m.mostrarSumario, 'Incluir sumário após a capa', (on) => { m.mostrarSumario = on; BT.store.touch(); })
       ]),
       h('div', { class: 'subt' }, '👁 Prévia da capa'),
       preview,

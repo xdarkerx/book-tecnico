@@ -35,7 +35,7 @@
   }
 
   const html = () => BT.exporters.htmlString(BT.store.state);
-  const word = () => BT.exporters.wordString(BT.store.state);
+  const word = () => BT.exporters.wordBase64(BT.store.state); // .docx em base64
 
   /** Prepara a impressão (o servidor gera o PDF pelo DevTools do Chromium). Espera as imagens. */
   async function pdf() {

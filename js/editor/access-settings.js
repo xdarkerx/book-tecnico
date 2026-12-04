@@ -9,7 +9,7 @@
   const h = BT.h;
   let cfg = null, users = [];
   const $ = (id) => document.getElementById(id);
-  const sw = (id, label, checked, onchange, disabled) => h('label', { class: 'switch' }, [h('input', { type: 'checkbox', id, checked, disabled, onchange }), label]);
+  const sw = (id, label, checked, onchange, disabled) => BT.ui.opt.toggle(checked, label, (_, e) => onchange(e), { id, disabled });
   const field = (label, inp, hint) => h('div', { class: 'fd' }, [h('label', { for: inp.id }, label), inp, hint ? h('small', { class: 'auth-hint' }, hint) : null]);
 
   async function render() {
@@ -23,11 +23,7 @@
     l.appendChild(lockCard());
     drawLockHint();
   }
-  const saveBar = (label) => h('div', { class: 'set-foot' }, h('button', { class: 'btn btn-primary btn-sm', onclick: (e) => busySave(e.currentTarget) }, label));
-  async function busySave(btn) {
-    btn.disabled = true;
-    try { await save(); BT.ui.toast('Salvo ✓', { type: 'ok' }); } catch (e) { BT.ui.toast(e.message, { type: 'err', ms: 7000 }); } finally { btn.disabled = false; }
-  }
+  const saveBar = (label) => BT.ui.opt.saveBar(async () => { await save(); BT.ui.toast('Salvo ✓', { type: 'ok' }); }, { label });
 
   // ── Login, usuários e SAML ─────────────────────────────
   function loginCard() {
@@ -68,7 +64,7 @@
       ])]),
       h('div', { class: 'subt' }, '🔄 Sincronização periódica (Microsoft Graph)'),
       h('div', { class: 'set-help' }, 'Cria os usuários dos grupos antes do 1º login, ajusta o papel e desativa quem saiu dos grupos. Usuários com senha local nunca são alterados. Precisa de um App Registration com client secret e permissões de aplicativo GroupMember.Read.All e User.Read.All (com consentimento do administrador).'),
-      h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: gr.enabled, onchange: (e) => (gr.enabled = e.target.checked) }), 'Sincronizar automaticamente']),
+      BT.ui.opt.toggle(gr.enabled, 'Sincronizar automaticamente', (on) => (gr.enabled = on)),
       h('div', { class: 'fg fg3', style: { marginTop: '10px' } }, [
         field('Tenant ID', inp('gr-tenant', 'tenantId', { placeholder: '00000000-…', spellcheck: 'false' })),
         field('Client ID (Application ID)', inp('gr-client', 'clientId', { placeholder: '00000000-…', spellcheck: 'false' })),
@@ -84,7 +80,7 @@
     ]);
     return h('div', { class: 'card set-card' }, [
       h('div', { class: 'subt', style: { marginTop: 0 } }, '👥 Grupos do Microsoft Entra ID → papel'),
-      h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: g.enabled, onchange: (e) => { g.enabled = e.target.checked; body.hidden = !g.enabled; } }), 'Definir administrador / usuário pelos grupos do Entra ID (recalculado a cada login Microsoft)']),
+      BT.ui.opt.toggle(g.enabled, 'Definir administrador / usuário pelos grupos do Entra ID (recalculado a cada login Microsoft)', (on) => { g.enabled = on; body.hidden = !g.enabled; }),
       body,
       saveBar('💾 Salvar')
     ]);
