@@ -37,7 +37,7 @@
       ]));
     };
     let timer = null;
-    const tabs = h('div', { class: 'cx-tabs', role: 'tablist' }, TABS.map(([k, l]) => h('button', { role: 'tab', 'aria-selected': String(k === kind), class: k === kind ? 'on' : '', onclick: () => { kind = k; render(); } }, l)));
+    const tabs = BT.ui.opt.choice(TABS, kind, (k) => { kind = k; render(); }, { tabs: true, label: 'Tipo de log' });
     box.appendChild(h('div', { class: 'card set-card' }, [
       h('div', { class: 'subt', style: { marginTop: 0 } }, '📜 Logs e auditoria'),
       h('div', { class: 'set-help' }, 'Guardados em data/logs (um arquivo por dia). Requisições, banco e demais informações: 90 dias; auditoria: 1 ano. Senhas e tokens nunca são registrados.'),
@@ -45,7 +45,7 @@
       h('div', { class: 'tr-tools' }, [
         h('input', { class: 'inp inp-sm', type: 'search', value: q, placeholder: 'Filtrar (usuário, caminho, cliente, GUID…)', 'aria-label': 'Filtrar logs', oninput: (e) => { q = e.target.value; clearTimeout(timer); timer = setTimeout(load, 350); } }),
         h('select', { class: 'inp inp-sm', 'aria-label': 'Período', onchange: (e) => { range = Number(e.target.value); load(); } }, RANGES.map(([v, l]) => h('option', { value: v, selected: v === range }, l))),
-        kind === 'http' ? h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: hideBeats, onchange: (e) => { hideBeats = e.target.checked; load(); } }), 'Ocultar sinais de vida']) : null,
+        kind === 'http' ? BT.ui.opt.toggle(hideBeats, 'Ocultar sinais de vida', (on) => { hideBeats = on; load(); }) : null,
         h('button', { class: 'btn btn-ghost btn-sm', onclick: load }, '↻ Atualizar'),
         h('button', { class: 'btn btn-ghost btn-sm', onclick: csv }, '⬇ CSV'),
         count

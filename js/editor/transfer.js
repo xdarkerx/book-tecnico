@@ -52,7 +52,7 @@
     const el = h('div', { class: 'sync-status' }, [bar, txt]);
     return { el, set(t, done, total) { txt.textContent = t; if (total) { bar.hidden = false; fill.style.width = Math.max(3, Math.round((done / total) * 100)) + '%'; } }, clear() { bar.hidden = true; txt.textContent = ''; } };
   }
-  const check = (on, label, onchange, extra) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: on, onchange }), label, extra || null]);
+  const check = (on, label, onchange, extra) => BT.ui.opt.check(on, extra ? [label, extra] : label, (_, e) => onchange(e));
   const tag = (t, cls = '') => h('span', { class: 'tr-tag ' + cls }, t);
 
   // ═══ Exportar ═══
@@ -85,8 +85,7 @@
       h('div', { class: 'lbl', style: { margin: '16px 0 8px' } }, 'Conexões do cliente'),
       h('div', { class: 'cprow' }, keys.map((k) => check(true, connLabel(conns.providers, k), (e) => (e.target.checked ? selC.add(k) : selC.delete(k))))),
       h('div', { class: 'cprow', role: 'radiogroup', 'aria-label': 'Senhas das conexões', style: { marginTop: '8px' } }, [
-        [false, 'Sem senhas e chaves (digita no destino)'], [true, 'Com senhas e chaves (arquivo protegido por senha)']].map(([v, l]) =>
-        h('label', { class: 'cp' + (v && !canCrypto() ? ' disabled' : '') }, [h('input', { type: 'radio', name: 'tr-secrets', checked: secrets === v, disabled: v && !canCrypto(), onchange: () => { secrets = v; passBox.hidden = !v; } }), l]))),
+        ...BT.ui.opt.radios([[false, 'Sem senhas e chaves (digita no destino)'], [true, 'Com senhas e chaves (arquivo protegido por senha)', { disabled: !canCrypto() }]], secrets, (v) => { secrets = v; passBox.hidden = !v; }, 'tr-secrets')]),
       passBox,
       h('div', { class: 'cx-help', style: { marginTop: '6px' } }, canCrypto()
         ? 'Com senhas: as credenciais vão cifradas (AES-256) e só abrem com a senha do arquivo. Passe a senha por outro canal. Com login ligado, só administradores exportam as senhas.'
@@ -263,8 +262,10 @@
       destBox.innerHTML = '';
       if (!other) { destBox.append(h('div', { class: 'cx-help' }, `Entram no cliente ${target.nome}.`)); return; }
       destBox.append(h('div', { class: 'lbl', style: { marginBottom: '6px' } }, 'Importar no cliente'), h('div', { class: 'cprow', role: 'radiogroup', 'aria-label': 'Cliente de destino' }, [
-        [{ nome: client.nome, slug: client.slug }, `${client.nome} (esta tela)`], [{ nome: f.cliente.nome, slug: BT.api.slug(f.cliente.nome) }, `${f.cliente.nome} (do arquivo)`]].map(([t, l]) =>
-        h('label', { class: 'cp' }, [h('input', { type: 'radio', name: 'tr-dest', checked: target.slug === t.slug, onchange: async () => { target = t; await loadTarget(); selC.clear(); if (sealedOpen) c.list.forEach((x) => { if (sealedOpen[x.key] && !existingConns[x.key]) selC.add(x.key); }); drawBooks(); drawConns(); } }), l]))));
+        ...BT.ui.opt.radios([[client.slug, `${client.nome} (esta tela)`], [BT.api.slug(f.cliente.nome), `${f.cliente.nome} (do arquivo)`]], target.slug, async (slug) => {
+          target = slug === client.slug ? { nome: client.nome, slug: client.slug } : { nome: f.cliente.nome, slug };
+          await loadTarget(); selC.clear(); if (sealedOpen) c.list.forEach((x) => { if (sealedOpen[x.key] && !existingConns[x.key]) selC.add(x.key); }); drawBooks(); drawConns();
+        }, 'tr-dest')]));
     };
     drawDest(); drawBooks(); drawConns();
 

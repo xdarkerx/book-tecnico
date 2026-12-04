@@ -130,19 +130,18 @@
     const upd = () => { const n = list.filter((x) => !hid.has(x.host)).length; count.textContent = `(${n} de ${list.length})`; };
     const set = () => { d.hidden = list.map((x) => x.host).filter((n) => hid.has(n)); upd(); ctx.save(); redraw(); };
     const boxes = list.map((x) => {
-      const inp = h('input', { type: 'checkbox', checked: !hid.has(x.host), onchange: (e) => { if (e.target.checked) hid.delete(x.host); else hid.add(x.host); set(); } });
-      return { x, inp, el: h('label', { class: 'cp', title: x.noAvg ? 'Sem média no período (só a última coleta)' : '' }, [inp, x.host, x.noAvg ? h('span', { class: 'hint', style: { marginLeft: '4px' } }, '· sem média') : null]) };
+      const el = BT.ui.opt.check(!hid.has(x.host), [x.host, x.noAvg ? h('span', { class: 'hint', style: { marginLeft: '4px' } }, '· sem média') : null], (on) => { if (on) hid.delete(x.host); else hid.add(x.host); set(); });
+      if (x.noAvg) el.title = 'Sem média no período (só a última coleta)';
+      return { x, inp: el.input, el };
     });
     const all = (on) => { boxes.forEach((b) => { b.inp.checked = on; if (on) hid.delete(b.x.host); else hid.add(b.x.host); }); set(); };
-    const noAvg = h('label', { class: 'switch', style: { margin: '6px 0' } }, [
-      h('input', { type: 'checkbox', checked: !!d.showNoAvg, onchange: (e) => { d.showNoAvg = e.target.checked; ctx.save(); redraw(); } }),
-      'Listar em CPU/Memória os hosts sem média no período (só com a última coleta)'
-    ]);
+    const noAvg = BT.ui.opt.group('', [BT.ui.opt.check(!!d.showNoAvg, 'Listar em CPU/Memória os hosts sem média no período (só com a última coleta)', (on) => { d.showNoAvg = on; ctx.save(); redraw(); })]);
+    noAvg.style.margin = '8px 0';
     upd();
     return h('details', { class: 'mon-hosts', style: { margin: '0 0 10px' } }, [
       h('summary', { style: { cursor: 'pointer', fontWeight: '600' } }, ['Hosts exibidos ', count]),
       noAvg,
-      list.length ? h('div', { style: { display: 'flex', gap: '6px', margin: '4px 0' } }, [
+      list.length ? h('div', { style: { display: 'flex', gap: '6px', margin: '0 0 8px' } }, [
         h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => all(true) }, 'Marcar todos'),
         h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => all(false) }, 'Desmarcar todos')
       ]) : null,
@@ -164,7 +163,7 @@
       return h('div', {}, [
         BT.blocks.titleInput(block, ctx),
         h('div', { class: 'mon-meta' }, d.z ? [h('span', {}, ['Grupo: ', h('b', {}, z.group || '—')]), h('span', {}, ['Período: ', h('b', {}, z.periodLabel || '—')]), h('span', {}, ['Coletado: ', h('b', {}, z.fetchedAt || '—')])] : []),
-        h('div', { class: 'cprow', style: { marginBottom: '10px' } }, SHOW.map(([k, l]) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: k === 'fonte' ? d.show[k] === true : d.show[k] !== false, onchange: (e) => { d.show[k] = e.target.checked; ctx.save(); redraw(); } }), l]))),
+        BT.ui.opt.group('Mostrar no book', SHOW.map(([k, l]) => BT.ui.opt.check(k === 'fonte' ? d.show[k] === true : d.show[k] !== false, l, (on) => { d.show[k] = on; ctx.save(); redraw(); }))),
         hostPicker(d, ctx, redraw),
         h('div', { class: 'fd' }, [h('label', {}, 'Resumo executivo'), resumo]),
         h('div', { style: { display: 'flex', gap: '8px', marginTop: '8px' } }, [h('button', { class: 'btn btn-ghost btn-xs', onclick: () => BT.importer.cloud.sync({ providers: ['zabbix'] }) }, '🔄 Atualizar do Zabbix')]),

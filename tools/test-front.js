@@ -19,6 +19,8 @@ const B = BT.blocks;
 const register = B.register; B.register = (t, d) => { defs[t] = d; register(t, d); };
 load('charts.js', 'core'); BT.core = { utils: { debounce: (f) => f } }; BT.on = () => () => {};
 load('chart.js'); // gráficos do comparativo e dos riscos
+BT.data = BT.data || {}; load('levels.js', 'data'); // severidades: lista única
+load('score-scale.js'); // escala do Security Score (0–100% ou de X até Y)
 load('score.js');
 load('topology.js');
 BT.editor = {}; BT.data = BT.data || {};
@@ -331,7 +333,7 @@ assert.deepStrictEqual(B.scoreItemsFromSheet({ fields: ['Score'], rows: [{ Score
 }
 
 // formatos por cloud
-assert.deepStrictEqual(Object.keys(B.SCORE_FORMATS), ['oci', 'aws', 'azure', 'gcp', 'm365', 'generic']);
+assert.deepStrictEqual(Object.keys(B.SCORE_FORMATS), ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'm365', 'generic']); // todos os provedores (VMware, Oracle VM e Microsoft 365 inclusive)
 assert.strictEqual(B.scoreTables('azure').recs.columns[0], 'Recomendação'); assert.strictEqual(B.scoreTables('xpto').provider, 'generic'); ok('score: tabelas vazias no formato de cada cloud (desconhecida → genérico)');
 
 // bloco completo a partir das planilhas da API
@@ -695,5 +697,23 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   const rp = cv.report;
   assert.ok(rp.missing.some((x) => /Incidentes/.test(x)) && rp.missing.some((x) => /nº de páginas/.test(x)) && rp.errors.some((x) => /r-zz/.test(x)) && rp.errors.some((x) => /obs-xyz/.test(x)) && !rp.errors.some((x) => /tt-ferramentas/.test(x)));
   ok('sessão do original: relatório lista o que falta (incidentes, governança) e o que não foi importado (planilha/campo desconhecidos)');
+  // ── escala do Security Score ──
+  {
+    const S = BT.blocks.scoreScale;
+    assert.strictEqual(S.level({ value: '92' }).t, 'Excellent'); assert.strictEqual(S.level({ value: '59,9' }).t, 'Bad'); assert.strictEqual(S.text({ value: '123' }), '100%');
+    const ms = { value: '123', scale: { pct: false, min: 0, max: 250 } };
+    assert.strictEqual(S.text(ms), '123'); assert.strictEqual(Math.round(S.pos(ms)), 49); assert.strictEqual(S.level(ms).t, 'Bad');
+    assert.strictEqual(S.level({ value: '230', scale: { pct: false, min: 0, max: 250 } }).t, 'Excellent'); // faixas proporcionais (90% de 250 = 225)
+    const named = { value: '160', scale: { pct: false, min: 0, max: 250, bands: [{ label: 'Excelente', from: 200 }, { label: 'Bom', from: 150 }, { label: 'Regular' }, { label: 'Ruim' }] } };
+    assert.strictEqual(S.level(named).t, 'Bom');
+    const inv = { value: '500', scale: { pct: false, min: 5000, max: 0 } }; // quanto menor, melhor
+    assert.strictEqual(S.level(inv).t, 'Excellent'); assert.strictEqual(S.level({ value: '4000', scale: inv.scale }).t, 'Bad');
+    const html = defs.score.render({ data: { title: 'S', items: [named], recs: { columns: [], rows: [] }, alerts: { columns: [], rows: [] } } }, { state: {}, target: 'preview' });
+    assert.ok(html.includes('Bom') && html.includes('0–250') && html.includes('Excelente ≥ 200'));
+    ok('Security Score: 0–100% por padrão, escala "de X até Y" (inclusive invertida) e faixas com nome e limite próprios');
+    const svg = BT.charts.svg({ kind: 'bar', labels: ['A', 'B'], series: [{ name: 'out', values: [1, 2] }, { name: 'nov', values: [3, 4] }] });
+    assert.ok((svg.match(/<rect /g) || []).length >= 8 && svg.includes('nov'));
+    ok('gráfico de barras com duas séries (comparativo): desenha os dois meses e a legenda');
+  }
   console.log(`\n${passed} testes do front ok`);
 })().catch((e) => { console.error(e); process.exit(1); });

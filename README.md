@@ -797,7 +797,7 @@ use **👁 Pré-visualizar** para ver exatamente o que vai sair; o botão *Expor
   de referência: A4 sem margem (sem data e URL do navegador), capa compacta no topo da 1ª página, faixa roxa no
   topo de cada página e capítulos começando em página nova. As páginas seguintes têm respiro no topo (abaixo da faixa)
   e no rodapé, então o conteúdo não fica mais sob a faixa. As fontes são Poppins + Consolas, e Trispace nos divisores.
-- **Word (.doc):** layout em tabelas com cores sólidas e imagens embutidas.
+- **Word (.docx):** layout em tabelas com cores sólidas e imagens embutidas (o HTML vai dentro do .docx e o Word converte ao abrir).
 - **HTML:** arquivo único com o book.
 
 ## Estrutura

@@ -1,5 +1,4 @@
 /* ═══ ⚙️ Configurações › Onde salvar (SQLite / MongoDB) ═══ */
-.set-grid > *{min-width:0} /* caminhos longos não esticam a coluna */
 .db-status{display:flex;flex-direction:column;gap:6px;margin:12px 0 14px}
 .db-pill{display:inline-flex;align-items:center;gap:8px;align-self:flex-start;padding:6px 12px;border-radius:20px;font-size:12px;border:1px solid var(--bd2);background:var(--sf2)}
 .db-pill .dot{width:8px;height:8px;border-radius:50%;background:var(--mt);flex-shrink:0}

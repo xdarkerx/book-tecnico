@@ -257,10 +257,10 @@
 
         const split = h('select', { class: 'inp', onchange: (e) => (D.splitBy = e.target.value) }, [h('option', { value: '' }, '— Não separar (uma planilha) —'), ...cols.map((c) => h('option', { value: c.key, selected: D.splitBy === c.key }, c.name))]);
         if (D.how === 'new') box.appendChild(h('div', { class: 'fd' }, [h('label', {}, 'Separar em várias planilhas por'), split]));
-        box.appendChild(h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: D.addKpi, onchange: (e) => (D.addKpi = e.target.checked) }), 'Adicionar indicadores de resumo (KPIs) antes da planilha']));
-        if (BT.importer.distCharts(W.mode, null, cols).length) box.appendChild(h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: D.addCharts, onchange: (e) => (D.addCharts = e.target.checked) }), 'Adicionar gráficos de distribuição (ligados à planilha)']));
+        box.appendChild(BT.ui.opt.toggle(D.addKpi, 'Adicionar indicadores de resumo (KPIs) antes da planilha', (on) => (D.addKpi = on)));
+        if (BT.importer.distCharts(W.mode, null, cols).length) box.appendChild(BT.ui.opt.toggle(D.addCharts, 'Adicionar gráficos de distribuição (ligados à planilha)', (on) => (D.addCharts = on)));
       }
-      box.appendChild(h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: D.note, onchange: (e) => (D.note = e.target.checked) }), 'Incluir nota com a origem dos dados (arquivo e data)']));
+      box.appendChild(BT.ui.opt.toggle(D.note, 'Incluir nota com a origem dos dados (arquivo e data)', (on) => (D.note = on)));
       box.appendChild(h('div', { class: 'wz-stats' }, [stat(W.selected.size, 'Itens'), stat(cols.length, 'Colunas'), stat(BT.data.providers[W.provider].label, 'Fonte')]));
       body.appendChild(box);
 

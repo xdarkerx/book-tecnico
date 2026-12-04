@@ -127,7 +127,7 @@
           h('div', { class: 'fd' }, [h('label', {}, 'Coluna do texto'), h('select', { class: 'inp inp-sm', onchange: (e) => { sum.labelCol = Number(e.target.value); sum.labelName = cols[sum.labelCol]; keys.clear(); drawList(); } }, cols.map((n, i) => opt(i, n, i === sum.labelCol)))])
         ]),
         h('div', { class: 'kpi-sum-bar' }, [
-          h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: !!sum.all, onchange: (e) => { sum.all = e.target.checked; drawList(); } }), 'Somar todas as linhas']),
+          BT.ui.opt.toggle(!!sum.all, 'Somar todas as linhas', (on) => { sum.all = on; drawList(); }),
           h('input', { class: 'inp inp-sm', placeholder: 'Filtrar linhas…', value: filter, oninput: (e) => { filter = e.target.value; drawList(); } })
         ]),
         list, total,

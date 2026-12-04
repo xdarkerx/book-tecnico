@@ -502,11 +502,11 @@
         const redraw = () => { const x = resolve(type, d, ctx); prev.innerHTML = def.isEmpty(x) ? `<p style="color:#8890b0;text-align:center;padding:20px">${esc(def.emptyText)}</p>` : def.html(x); };
         redraw();
         const extra = def.extra ? def.extra(d, () => { ctx.save(); redraw(); }) : [];
-        const box = (k, l) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: k === 'fonte' ? d.show[k] === true : d.show[k] !== false, onchange: (e) => { d.show[k] = e.target.checked; ctx.save(); redraw(); } }), l]);
+        const box = (k, l) => BT.ui.opt.check(k === 'fonte' ? d.show[k] === true : d.show[k] !== false, l, (on) => { d.show[k] = on; ctx.save(); redraw(); });
         return h('div', {}, [
           BT.blocks.titleInput(block, ctx),
-          h('div', { class: 'cprow', style: { marginBottom: '6px' } }, [...def.show, ['fonte', 'Fonte no rodapé']].map(([k, l]) => box(k, l))),
-          def.kpis ? h('div', { class: 'ipn-kpi-pick' }, [h('span', { class: 'lbl' }, 'Indicadores mostrados'), h('div', { class: 'cprow' }, def.kpis(resolve(type, d, ctx)).map(([k, l]) => box('k_' + k, l)))]) : null,
+          BT.ui.opt.group('Mostrar no book', [...def.show, ['fonte', 'Fonte no rodapé']].map(([k, l]) => box(k, l))),
+          def.kpis ? BT.ui.opt.group('Indicadores mostrados', def.kpis(resolve(type, d, ctx)).map(([k, l]) => box('k_' + k, l))) : null,
           ...extra,
           FROM[type] ? fromTableEditor(type, block, ctx, () => { ctx.save(); redraw(); }) : null,
           h('div', { style: { display: 'flex', gap: '8px', margin: '8px 0' } }, [h('button', { class: 'btn btn-ghost btn-xs', onclick: () => BT.importer.cloud.sync(def.sync(d)) }, '🔄 Atualizar pela sincronização')]),

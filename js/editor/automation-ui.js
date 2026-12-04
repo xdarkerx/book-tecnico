@@ -21,7 +21,7 @@
     const hour = h('input', { class: 'inp', type: 'number', min: 0, max: 23, value: c.hour, style: { width: '90px' }, disabled: !admin });
     const fmts = new Set(c.formats);
     const fmtBox = h('div', { class: 'cprow' }, [['pdf', '📄 PDF'], ['word', '📝 Word'], ['html', '🌐 HTML']].map(([k, l]) =>
-      h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: fmts.has(k), disabled: !admin, onchange: (e) => (e.target.checked ? fmts.add(k) : fmts.delete(k)) }), l])));
+      BT.ui.opt.check(fmts.has(k), l, (on) => (on ? fmts.add(k) : fmts.delete(k)), { disabled: !admin })));
     const area = h('input', { class: 'inp', value: c.area || '', placeholder: 'infracloud', disabled: !admin });
     const folder = h('input', { class: 'inp', value: c.folder || '', placeholder: c.baseFolder ? `${c.baseFolder}${c.baseFolder.includes('\\') ? '\\' : '/'}${client.nome}` : '\\\\servidor\\books\\' + client.nome, disabled: !admin });
     const emails = h('input', { class: 'inp', value: c.emails || '', placeholder: 'ti@cliente.com.br, gestor@cliente.com.br', disabled: !admin });
@@ -97,7 +97,7 @@
     let method = c.method;
     const from = h('input', { class: 'inp', value: c.from, placeholder: 'books@suaempresa.com.br' });
     const host = h('input', { class: 'inp', value: c.smtp.host, placeholder: 'smtp.office365.com' });
-    const port = h('input', { class: 'inp', type: 'number', value: c.smtp.port, style: { width: '110px' } });
+    const port = h('input', { class: 'inp', type: 'number', value: c.smtp.port });
     const secure = h('input', { type: 'checkbox', checked: c.smtp.secure });
     const user = h('input', { class: 'inp', value: c.smtp.user, autocomplete: 'off' });
     const pass = h('input', { class: 'inp', type: 'password', value: c.smtp.pass, autocomplete: 'new-password' });
@@ -105,15 +105,14 @@
     const cid = h('input', { class: 'inp', value: c.graph.clientId });
     const secret = h('input', { class: 'inp', type: 'password', value: c.graph.clientSecret, autocomplete: 'new-password' });
     const baseF = h('input', { class: 'inp', value: b.baseFolder || '', placeholder: '\\\\servidor\\books   ou   /exports (no container)' });
-    const testTo = h('input', { class: 'inp inp-sm', placeholder: 'seu@email.com', style: { maxWidth: '280px' } });
+    const testTo = h('input', { class: 'inp inp-sm', type: 'email', placeholder: 'seu@email.com', 'aria-label': 'Enviar o teste para' });
     const msg = h('div');
     const smtpBox = h('div', {}, [h('div', { class: 'fg fg2' }, [fld('Servidor SMTP', host), fld('Porta', port, '587 (STARTTLS) ou 465 (SSL)')]),
       h('label', { class: 'switch', style: { margin: '8px 0' } }, [secure, 'Conexão SSL direta (porta 465)']),
       h('div', { class: 'fg fg2' }, [fld('Usuário', user), fld('Senha / app password', pass)])]);
     const graphBox = h('div', {}, [h('div', { class: 'set-help' }, ['App Registration no Entra ID com a permissão de ', h('b', {}, 'aplicativo'), ' Microsoft Graph › ', h('code', {}, 'Mail.Send'), ' (com consentimento do admin). O e-mail sai da caixa do remetente acima.']),
       h('div', { class: 'fg fg2' }, [fld('Tenant ID', tenant), fld('Client (application) ID', cid)]), fld('Client secret', secret)]);
-    const tabs = h('div', { class: 'cprow', role: 'radiogroup' }, [['smtp', 'SMTP'], ['graph', 'Microsoft 365 (Graph)']].map(([k, l]) =>
-      h('label', { class: 'cp' }, [h('input', { type: 'radio', name: 'mail-method', checked: method === k, onchange: () => { method = k; smtpBox.hidden = k !== 'smtp'; graphBox.hidden = k !== 'graph'; } }), l])));
+    const tabs = BT.ui.opt.group('Método', BT.ui.opt.radios([['smtp', '📮 SMTP'], ['graph', '🟦 Microsoft 365 (Graph)']], method, (k) => { method = k; smtpBox.hidden = k !== 'smtp'; graphBox.hidden = k !== 'graph'; }, 'mail-method'));
     smtpBox.hidden = method !== 'smtp'; graphBox.hidden = method !== 'graph';
     const save = async () => {
       msg.innerHTML = '';
@@ -128,22 +127,23 @@
       h('div', { class: 'card set-card' }, [
         h('div', { class: 'subt', style: { marginTop: 0 } }, '✉️ Envio de e-mail'),
         h('div', { class: 'set-help' }, 'Usado pelos books automáticos (🤖 Book automático, na página de cada cliente).'),
-        h('div', { class: 'lbl', style: { margin: '10px 0 6px' } }, 'Método'), tabs,
+        tabs,
         h('div', { style: { marginTop: '10px' } }, fld('Remetente (caixa que envia)', from)),
         h('div', { style: { marginTop: '8px' } }, [smtpBox, graphBox]),
-        h('div', { class: 'dk-row', style: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', marginTop: '12px' } }, [testTo,
-          h('button', { class: 'btn btn-ghost btn-sm', onclick: async () => {
+        h('div', { style: { marginTop: '12px' } }, BT.ui.opt.group('Testar o envio', [testTo,
+          h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: (e) => BT.ui.opt.busy(e.currentTarget, async () => {
+            if (!testTo.value.trim()) return BT.ui.toast('Informe o e-mail que vai receber o teste.', { type: 'err' });
             if (!(await save())) return;
             try { await BT.api.mailTest(testTo.value); BT.ui.toast(`E-mail de teste enviado para ${testTo.value} ✓`, { type: 'ok', ms: 6000 }); }
-            catch (e) { msg.innerHTML = ''; msg.appendChild(h('div', { class: 'db-result err' }, e.message)); }
-          } }, '✉️ Enviar e-mail de teste')])
+            catch (x) { msg.innerHTML = ''; msg.appendChild(h('div', { class: 'db-result err' }, x.message)); }
+          }) }, '✉️ Enviar e-mail de teste')]))
       ]),
       h('div', { class: 'card set-card' }, [
         h('div', { class: 'subt', style: { marginTop: 0 } }, '🤖 Pasta base dos books automáticos'),
         h('div', { class: 'set-help' }, 'Cada cliente salva em <pasta base>/<nome do cliente>, ou na pasta definida no próprio cliente. No container, a pasta precisa estar montada (veja BOOK_EXPORT_DIR no README).'),
-        fld('Pasta base', baseF)
-      ]),
-      h('div', { class: 'set-actions' }, [msg, h('button', { class: 'btn btn-primary btn-sm', onclick: save }, '💾 Salvar')]));
+        fld('Pasta base', baseF),
+        BT.ui.opt.saveBar(save, { msg })
+      ]));
   }
 
   BT.editor = BT.editor || {};

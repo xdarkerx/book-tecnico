@@ -7,10 +7,7 @@
     create: () => ({ tone: 'info', title: '', html: '' }),
     isEmpty: (b) => !BT.blocks.stripTags(b.data.html),
     editor(block, ctx) {
-      const row = h('div', { class: 'tone-row' });
-      Object.entries(TONES).forEach(([k, [label]]) => row.appendChild(h('button', {
-        class: block.data.tone === k ? 'on' : '', onclick: (e) => { block.data.tone = k; ctx.save(); row.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); }
-      }, label)));
+      const row = BT.ui.opt.choice(Object.entries(TONES).map(([k, [label]]) => [k, label]), block.data.tone, (k) => { block.data.tone = k; ctx.save(); }, { label: 'Tom do destaque' });
       return h('div', {}, [row, BT.blocks.titleInput(block, ctx, 'Título do destaque (opcional)'),
         BT.blocks.richText(block.data.html, (html) => { block.data.html = html; ctx.save(); }, 'Conteúdo do destaque…')]);
     },

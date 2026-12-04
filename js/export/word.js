@@ -1,10 +1,11 @@
-/* ═══ Exportar Word (.doc em MHTML) ═══
+/* ═══ Exportar Word (.docx) ═══
  * O Word tem um motor HTML antigo: não entende flexbox, gradientes, var(--x) nem SVG.
  * Por isso este exportador:
  *  1. gera um HTML próprio com layout em <table> e estilos inline (cores sólidas);
  *  2. converte imagens SVG → PNG e calcula largura/altura;
- *  3. embute as imagens como PNG/JPG (data URI) e salva como .doc (HTML do Word),
- *     o mesmo formato do book original — abre no Word e no LibreOffice.
+ *  3. embute as imagens como PNG/JPG (data URI);
+ *  4. empacota num .docx (Office Open XML): o HTML vai como parte "altChunk" do documento e o
+ *     Word o converte para o formato dele ao abrir (salvando, fica um .docx comum).
  */
 (function (BT) {
   const esc = BT.esc;
@@ -121,7 +122,7 @@
     return { html: tpl.innerHTML, parts };
   }
 
-  /** Documento Word (.doc em HTML) como texto. Usado pelo download e pela geração automática. */
+  /** HTML do Word como texto (vai dentro do .docx). Usado pelo download e pela geração automática. */
   async function wordDoc(state, selection) {
     const built = buildHtml(state, selection);
     const M = built.M;
@@ -143,11 +144,34 @@ h3{font-family:Arial;font-size:12pt;color:#171C37;margin:10pt 0 4pt}
 <body><div class="WordSection1">${body}</div></body></html>`;
     return { doc, M };
   }
-  BT.exporters.wordString = async (state, selection) => '\uFEFF' + (await wordDoc(state, selection)).doc;
-
-  BT.exporters.word = async function (state, selection) {
+  // ── pacote .docx: document.xml só aponta para o HTML (altChunk); página A4 com margem de 1,6 cm ──
+  const NS = 'http://schemas.openxmlformats.org/';
+  const xml = (s) => '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n' + s;
+  function docxFiles(html) {
+    return [
+      { path: '[Content_Types].xml', content: xml(`<Types xmlns="${NS}package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="htm" ContentType="text/html"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`) },
+      { path: '_rels/.rels', content: xml(`<Relationships xmlns="${NS}package/2006/relationships"><Relationship Id="rId1" Type="${NS}officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`) },
+      { path: 'word/_rels/document.xml.rels', content: xml(`<Relationships xmlns="${NS}package/2006/relationships"><Relationship Id="rBook" Type="${NS}officeDocument/2006/relationships/aFChunk" Target="book.htm"/></Relationships>`) },
+      { path: 'word/document.xml', content: xml(`<w:document xmlns:w="${NS}wordprocessingml/2006/main" xmlns:r="${NS}officeDocument/2006/relationships"><w:body><w:altChunk r:id="rBook"/><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="907" w:right="907" w:bottom="907" w:left="907" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr></w:body></w:document>`) },
+      { path: 'word/book.htm', content: '﻿' + html }
+    ];
+  }
+  const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  /** Arquivo .docx (Blob). */
+  async function wordBlob(state, selection) {
     const { doc, M } = await wordDoc(state, selection);
-    U.download(new Blob(['\uFEFF' + doc], { type: 'application/msword;charset=utf-8' }), `book-tecnico-${U.slug(M.nome)}-${U.slug(M.mesRef)}.doc`);
+    return { blob: new Blob([BT.core.zip.write(docxFiles(doc))], { type: DOCX }), M };
+  }
+  /** .docx em base64 (geração automática no servidor). */
+  BT.exporters.wordBase64 = async (state, selection) => {
+    const buf = new Uint8Array(await (await wordBlob(state, selection)).blob.arrayBuffer());
+    let bin = ''; for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    return btoa(bin);
   };
+  BT.exporters.word = async function (state, selection) {
+    const { blob, M } = await wordBlob(state, selection);
+    U.download(blob, `book-tecnico-${U.slug(M.nome)}-${U.slug(M.mesRef)}.docx`);
+  };
+  BT.exporters._docxFiles = docxFiles; // útil para testes
   BT.exporters._wordHtml = buildHtml; // útil para testes
 })(window.BT);

@@ -572,7 +572,7 @@
       } else {
         body.appendChild(h('div', { class: 'wz-box', style: { marginBottom: '12px', display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' } }, [
           h('span', {}, ['Aplicando em ', h('b', {}, BT.session.label(Object.assign({}, T.meta)))]),
-          manifest ? h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: opts.applyManifest, onchange: (e) => (opts.applyManifest = e.target.checked) }), legacy ? 'Atualizar responsável, time e governança com o arquivo' : 'Atualizar dados da capa com o manifest.json']) : null
+          manifest ? BT.ui.opt.toggle(opts.applyManifest, legacy ? 'Atualizar responsável, time e governança com o arquivo' : 'Atualizar dados da capa com o manifest.json', (on) => (opts.applyManifest = on)) : null
         ]));
       }
 
@@ -616,9 +616,9 @@
       });
       body.appendChild(h('div', { class: 'wz-table-wrap', style: { maxHeight: '52vh' } }, t));
       body.appendChild(h('div', { class: 'wz-toolbar', style: { marginTop: '12px' } }, [
-        h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: opts.kpi, onchange: (e) => (opts.kpi = e.target.checked) }), 'Gerar indicadores (KPIs) para dados de cloud']),
-        h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: opts.charts, onchange: (e) => (opts.charts = e.target.checked) }), 'Gráficos de distribuição']),
-        h('label', { class: 'switch' }, [h('input', { type: 'checkbox', checked: opts.note, onchange: (e) => (opts.note = e.target.checked) }), 'Nota com a origem dos dados']),
+        BT.ui.opt.toggle(opts.kpi, 'Gerar indicadores (KPIs) para dados de cloud', (on) => (opts.kpi = on)),
+        BT.ui.opt.toggle(opts.charts, 'Gráficos de distribuição', (on) => (opts.charts = on)),
+        BT.ui.opt.toggle(opts.note, 'Nota com a origem dos dados', (on) => (opts.note = on)),
         textsEl,
         countEl
       ]));
@@ -633,7 +633,7 @@
         };
         body.appendChild(h('div', { class: 'wz-risks' }, [
           h('span', { class: 'lbl' }, '🛡️ Segurança — riscos a importar'),
-          h('div', { class: 'cprow' }, LV.filter(([k]) => tot[k]).map(([k, l]) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: riskSel.has(k), onchange: (e) => { e.target.checked ? riskSel.add(k) : riskSel.delete(k); upd(); } }), `${l} (${tot[k]})`]))),
+          h('div', { class: 'cprow' }, LV.filter(([k]) => tot[k]).map(([k, l]) => BT.ui.opt.check(riskSel.has(k), `${l} (${tot[k]})`, (on) => { on ? riskSel.add(k) : riskSel.delete(k); upd(); }))),
           sum
         ]));
         upd();
@@ -721,7 +721,7 @@
   function picker(it, done) {
     let q = '';
     const box = h('div', { class: 'wz-table-wrap', style: { maxHeight: '50vh' } });
-    const colsRow = h('div', { class: 'cprow', style: { marginBottom: '10px' } }, it.columns.map((c) => h('label', { class: 'cp' }, [h('input', { type: 'checkbox', checked: c.on, onchange: (e) => { c.on = e.target.checked; drawT(); } }), c.name])));
+    const colsRow = h('div', { class: 'cprow', style: { marginBottom: '10px' } }, it.columns.map((c) => BT.ui.opt.check(c.on, c.name, (on) => { c.on = on; drawT(); })));
     const cnt = h('span', { class: 'wz-count' });
     const vis = () => it.items.map((_, i) => i).filter((i) => !q || it.columns.some((c) => c.on && String(it.items[i][c.key] ?? '').toLowerCase().includes(q)));
     function drawT() {
