@@ -1,6 +1,6 @@
 <!-- ═══ html/settings.html — ⚙️ Configurações em dois menus:
      Usuário (todos): Preferências (tema), Opções de book (menus padrão, comparativo) e Importação padrão
-     Administrador: Banco de dados, Login e acesso, Edição simultânea, Backup, Lixeira, Logs e auditoria
+     Administrador: Padrões da equipe, CSS do book, Banco de dados, Login e acesso, Edição simultânea, Backup, Lixeira, Logs e auditoria
      Lógica: js/editor/settings.js (+ access-settings.js, admin-backup.js, admin-trash.js, admin-logs.js) ═══ -->
 <section class="settings" id="settings" hidden>
   <div class="st-wrap set-wrap">
@@ -113,6 +113,7 @@
             <div class="set-foot"><button class="btn btn-primary btn-sm" id="set-save-defaults">💾 Salvar</button></div>
           </div>
         </div>
+        <div class="set-panel" data-panel="css" hidden><div id="set-book-css"><!-- render: admin-book-css.js --></div></div>
         <div class="set-panel" data-panel="mail" hidden><div id="set-mail"><!-- render: automation-ui.js --></div></div>
         <div class="set-panel" data-panel="access" hidden><div id="set-access-login"><!-- render: access-settings.js --></div></div>
         <div class="set-panel" data-panel="lock" hidden><div id="set-access-lock"><!-- render: access-settings.js --></div></div>

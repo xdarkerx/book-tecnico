@@ -11,7 +11,10 @@
   async function ready(timeout = 60000) {
     const t0 = Date.now();
     while (Date.now() - t0 < timeout) {
-      if (BT.store && BT.store.sessionId && BT.store.state && BT.store.state.meta && BT.store.state.groups) return { book: BT.store.sessionId };
+      if (BT.store && BT.store.sessionId && BT.store.state && BT.store.state.meta && BT.store.state.groups) {
+        if (BT.book.theme) await BT.book.theme.ready(); // CSS global e do cliente (o PDF imprime a página)
+        return { book: BT.store.sessionId };
+      }
       await sleep(200);
     }
     throw new Error('O book não carregou no navegador da automação.');

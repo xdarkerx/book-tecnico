@@ -58,7 +58,7 @@ const applyMongoConfig = () => mongo().configure(readFileSettings().mongo || {})
 applyMongoConfig();
 
 /** Coleções simples copiadas na troca de banco e no backup (além de users). Cada item tem _id. */
-const KV_COPY = ['trash', 'trash_books', 'entities'];
+const KV_COPY = ['trash', 'trash_books', 'entities', 'book_css'];
 /** Copia books, templates, conexões e sessões de um armazenamento para outro. */
 async function migrate(from, to) {
   let books = 0, templates = 0, conns = 0, sessions = 0;

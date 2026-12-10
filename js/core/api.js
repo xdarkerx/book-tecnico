@@ -90,6 +90,10 @@
     deleteYear: (c, ano) => http('DELETE', `/api/year?cliente=${encodeURIComponent(slug(c))}&ano=${encodeURIComponent(ano)}`),
     getSession: (sid) => http('GET', '/api/session?sid=' + encodeURIComponent(sid)),
     saveSession: (sid, data) => http('PUT', '/api/session?sid=' + encodeURIComponent(sid), data),
+    // CSS do book: global (cliente vazio) e por cliente
+    bookCss: (c) => http('GET', '/api/book-css?cliente=' + encodeURIComponent(c ? slug(c) : '')),
+    bookCssList: () => http('GET', '/api/book-css/list'),
+    saveBookCss: (c, css, nome) => http('PUT', '/api/book-css?cliente=' + encodeURIComponent(c ? slug(c) : ''), { css, nome }),
     // e-mail e geração automática do book
     mailConfig: () => http('GET', '/api/mail/config'),
     saveMailConfig: (c) => http('PUT', '/api/mail/config', c),
@@ -152,6 +156,7 @@
     async getConnections(c) { return { nome: c, providers: {} }; },
     async exportConnections(c) { return { nome: c, providers: {} }; },
     async saveConnections(c, data) { const l = ((await P.get('clients-extra')) || []).filter((x) => x.slug !== slug(c)); l.push({ slug: slug(c), nome: data.nome || c }); await P.set('clients-extra', l); },
+    bookCss: async () => ({ global: '', client: '' }), // sem servidor: sempre o CSS padrão
     async getSettings() {
       const s = (await P.get('settings')) || {};
       return { storage: 'browser', defaults: Object.assign({ template: 'infracloud', disabled: {}, extraGroups: [], comparativo: true }, s.defaults || {}),

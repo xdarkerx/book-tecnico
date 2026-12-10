@@ -715,5 +715,29 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     assert.ok((svg.match(/<rect /g) || []).length >= 8 && svg.includes('nov'));
     ok('gráfico de barras com duas séries (comparativo): desenha os dois meses e a legenda');
   }
+  // ── CSS do book: global substitui o padrão, o do cliente entra por cima, e o gerado acompanha css/book/book.css ──
+  {
+    const root = path.join(__dirname, '..');
+    const T = { book: {}, on: () => () => {}, api: { mode: 'local' } };
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'js/book/book-styles.js'), 'utf8'), { window: { BT: T } });
+    assert.strictEqual(T.book.CSS.book, fs.readFileSync(path.join(root, 'css/book/book.css'), 'utf8').replace(/\r\n/g, '\n'), 'rode: node tools/build-book-styles.js');
+    ok('js/book/book-styles.js está igual a css/book/book.css (padrão do "Redefinir")');
+    const els = {};
+    const doc = { querySelector: () => null, getElementById: (id) => els[id] || null, head: { appendChild: (e) => { e.isConnected = true; } },
+      createElement: () => { const e = { textContent: '', isConnected: false, remove() { e.isConnected = false; delete els[e.id]; } }; return new Proxy(e, { set(t, k, v) { t[k] = v; if (k === 'id') els[v] = t; return true; } }); } };
+    vm.runInNewContext(fs.readFileSync(path.join(root, 'js/book/book-theme.js'), 'utf8'), { window: { BT: T }, document: doc, console });
+    await T.book.theme.load('acme');
+    const def = T.book.theme.css();
+    assert.ok(def.includes('.bcov{') && def.includes('@media print')); ok('CSS do book sem personalização: o padrão completo (variáveis, book e impressão)');
+    T.api = { mode: 'server', bookCss: async (c) => ({ global: '.book{color:red}', client: c === 'acme' ? '.bcov{background:green}</style><script>x</script>' : '' }) };
+    await T.book.theme.load('acme');
+    const css = T.book.theme.css();
+    assert.ok(css.includes('.book{color:red}') && !css.includes('.bcov{background:#0a0c1a') && css.indexOf('@media print') < css.indexOf('.bcov{background:green}'));
+    ok('CSS do book: o global substitui o padrão e o do cliente vem por último (vale sobre tudo)');
+    assert.ok(!/<\/style/i.test(css)); ok('CSS do book: "</style" do texto não fecha a tag no HTML exportado');
+    assert.strictEqual(els['bt-css-client'].textContent.includes('background:green'), true); assert.ok(els['bt-css-global'].isConnected); ok('CSS do book aplicado na página (prévia e PDF)');
+    await T.book.theme.load('outro');
+    assert.ok(!els['bt-css-client'] && T.book.theme.current.cliente === 'outro'); ok('CSS do book: trocar para um cliente sem CSS próprio tira o do anterior');
+  }
   console.log(`\n${passed} testes do front ok`);
 })().catch((e) => { console.error(e); process.exit(1); });
