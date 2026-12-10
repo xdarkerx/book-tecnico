@@ -31,6 +31,7 @@ const trash = require('./trash');
 const backup = require('./backup');
 const mail = require('./mail');
 const automation = require('./automation');
+const bookCss = require('./book-css');
 
 const PORT = Number(process.env.PORT) || 5173;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -170,7 +171,7 @@ const ADMIN_API = new Set(['GET /api/connections/export', 'POST /api/settings/st
   'GET /api/users', 'PUT /api/users', 'DELETE /api/users', 'DELETE /api/users/sessions', 'GET /api/auth/config', 'PUT /api/auth/config',
   'POST /api/auth/graph/sync', 'POST /api/auth/graph/test',
   'GET /api/trash', 'POST /api/trash/restore', 'DELETE /api/trash', 'PUT /api/trash/settings',
-  'GET /api/logs', 'GET /api/mail/config', 'PUT /api/mail/config', 'POST /api/mail/test', 'GET /api/automation/base', 'PUT /api/automation/base', 'PUT /api/automation', 'POST /api/automation/run', 'GET /api/backup/config', 'PUT /api/backup/config', 'POST /api/backup/run', 'POST /api/backup/test', 'GET /api/backup/download', 'POST /api/backup/restore']);
+  'GET /api/logs', 'GET /api/mail/config', 'PUT /api/mail/config', 'POST /api/mail/test', 'GET /api/automation/base', 'PUT /api/automation/base', 'PUT /api/automation', 'POST /api/automation/run', 'GET /api/backup/config', 'PUT /api/backup/config', 'POST /api/backup/run', 'POST /api/backup/test', 'GET /api/backup/download', 'POST /api/backup/restore', 'GET /api/book-css/list', 'PUT /api/book-css']);
 /** App local: rotas de site (login, usuários, MongoDB, backup do servidor, e-mail, book automático, logs completos). */
 const SITE_ONLY = /^(GET|PUT|POST|DELETE) \/api\/(users|auth\/(?!me$|prefs$)|mail\/|automation(?!\/profile$)|backup\/|logs$|settings\/mongo|settings\/storage\/delete)|^POST \/api\/settings\/storage$/;
 async function guard(req, route) {
@@ -219,6 +220,10 @@ async function api(req, res, url) {
       automation.enqueue(q.cliente, { month, by: me && me.user ? { name: me.user.name || me.user.username } : null, send: b.send !== false }); // roda em segundo plano; a tela acompanha
       return send(res, 202, { queued: true });
     }
+    // CSS do book: ler (todos, para a prévia e as exportações) · listar e gravar (admin)
+    case 'GET /api/book-css': return send(res, 200, await bookCss.get(q.cliente));
+    case 'GET /api/book-css/list': return send(res, 200, await bookCss.list());
+    case 'PUT /api/book-css': return send(res, 200, await bookCss.save(q.cliente, await readBody(req), me));
     case 'GET /api/backup/config': return send(res, 200, backup.publicConfig());
     case 'PUT /api/backup/config': return send(res, 200, backup.saveConfig(await readBody(req)));
     case 'POST /api/backup/run': return send(res, 200, await backup.run('manual'));

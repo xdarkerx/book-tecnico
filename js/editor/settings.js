@@ -4,7 +4,7 @@
  * - Comparativo mensal por padrão
  * - Armazenamento: SQLite ou MongoDB (com migração, teste e configuração da conexão do Mongo)
  * Dois menus: Usuário (Preferências, Opções de book — todos) e Administrador (Banco, Login e acesso, Edição simultânea,
- *   Backup, Lixeira, Logs). Painéis do admin: access-settings.js, admin-backup.js, admin-trash.js, admin-logs.js
+ *   Backup, Lixeira, Logs, CSS do book). Painéis do admin: admin-book-css.js, access-settings.js, admin-backup.js, admin-trash.js, admin-logs.js
  * Marcação em html/settings.html; aqui só a lógica.
  */
 (function (BT) {
@@ -16,15 +16,15 @@
   // ── Menus: Usuário (todos) e Administrador ─────────────
   const PANELS = [
     { group: 'Usuário', items: [['prefs', '🎨', 'Preferências'], ['book', '🧭', 'Opções de book'], ['import', '📥', 'Importação padrão']] },
-    { group: 'Administrador', admin: true, items: [['defaults', '📋', 'Padrões da equipe'], ['mail', '✉️', 'E-mail e automação'], ['db', '💾', 'Banco de dados'], ['access', '🔐', 'Login e acesso'], ['lock', '🔒', 'Edição simultânea'], ['backup', '🗄️', 'Backup'], ['trash', '🗑️', 'Lixeira'], ['logs', '📜', 'Logs e auditoria']] }
+    { group: 'Administrador', admin: true, items: [['defaults', '📋', 'Padrões da equipe'], ['css', '🎨', 'CSS do book'], ['mail', '✉️', 'E-mail e automação'], ['db', '💾', 'Banco de dados'], ['access', '🔐', 'Login e acesso'], ['lock', '🔒', 'Edição simultânea'], ['backup', '🗄️', 'Backup'], ['trash', '🗑️', 'Lixeira'], ['logs', '📜', 'Logs e auditoria']] }
   ];
   // app local: sem login, MongoDB, edição simultânea, backup do servidor nem e-mail/book automático
   const LOCAL_PANELS = [
     PANELS[0],
-    { group: 'Aplicativo', admin: true, items: [['defaults', '📋', 'Padrões da equipe'], ['localdb', '💾', 'Banco de dados'], ['history', '🕘', 'Histórico de edições'], ['trash', '🗑️', 'Lixeira']] }
+    { group: 'Aplicativo', admin: true, items: [['defaults', '📋', 'Padrões da equipe'], ['css', '🎨', 'CSS do book'], ['localdb', '💾', 'Banco de dados'], ['history', '🕘', 'Histórico de edições'], ['trash', '🗑️', 'Lixeira']] }
   ];
   const panels = () => (BT.api.local ? LOCAL_PANELS : PANELS);
-  const ADMIN_RENDER = { localdb: () => BT.editor.localApp.renderDb(), history: () => BT.editor.localApp.renderHistory(), defaults: () => { drawTeamDefaults(); $('set-save-defaults').onclick = () => save('Padrões da equipe salvos ✓ — valem para os próximos books e importações'); }, mail: () => BT.editor.automation.renderAdmin(), import: () => BT.editor.importDefaults.render(), access: () => BT.editor.access.render(), lock: () => BT.editor.access.render(), backup: () => BT.editor.backup.render(), trash: () => BT.editor.trash.render(), logs: () => BT.editor.logs.render(), db: () => { drawStorage(); BT.editor.backup.renderDbDelete(); } };
+  const ADMIN_RENDER = { localdb: () => BT.editor.localApp.renderDb(), history: () => BT.editor.localApp.renderHistory(), defaults: () => { drawTeamDefaults(); $('set-save-defaults').onclick = () => save('Padrões da equipe salvos ✓ — valem para os próximos books e importações'); }, mail: () => BT.editor.automation.renderAdmin(), css: () => BT.editor.bookCss.render(), import: () => BT.editor.importDefaults.render(), access: () => BT.editor.access.render(), lock: () => BT.editor.access.render(), backup: () => BT.editor.backup.render(), trash: () => BT.editor.trash.render(), logs: () => BT.editor.logs.render(), db: () => { drawStorage(); BT.editor.backup.renderDbDelete(); } };
   let panel = null;
   const isAdmin = () => BT.auth.isAdmin && BT.api.mode === 'server';
 

@@ -158,6 +158,22 @@ async function main() {
   assert.strictEqual((await call('GET', '/api/logs?kind=audit', null, bruno)).status, 403); assert.strictEqual((await call('GET', '/api/trash', null, bruno)).status, 403); ok('usuário comum não acessa áreas de admin (banco, usuários, logs, lixeira, conexões com senhas)');
   assert.strictEqual((await call('PUT', '/api/settings', { defaults: { comparativo: true } }, bruno)).status, 200); ok('todos os usuários ajustam as opções de book');
   assert.strictEqual((await call('PUT', '/api/users', { id: list0.find((u) => u.username === 'admin').id, role: 'user' }, ana)).status, 400); ok('admin não remove o próprio acesso de admin');
+  // ── CSS do book: global e por cliente (todos leem; só administradores gravam) ──
+  assert.strictEqual((await call('PUT', '/api/book-css', { css: '.bcov{background:red}' }, bruno)).status, 403);
+  assert.strictEqual((await call('PUT', '/api/book-css?cliente=omega', { css: '.bcov{background:red}' }, bruno)).status, 403);
+  assert.strictEqual((await call('GET', '/api/book-css/list', null, bruno)).status, 403); ok('CSS do book: usuário comum não altera nem lista');
+  assert.strictEqual((await call('PUT', '/api/book-css', { css: '.bh1{color:#123}' }, ana)).status, 200);
+  assert.strictEqual((await call('PUT', '/api/book-css?cliente=Omega', { css: '.bcov{background:#0b3d2e}', nome: 'Omega' }, ana)).status, 200);
+  const bcss = (await call('GET', '/api/book-css?cliente=omega', null, bruno)).data;
+  assert.deepStrictEqual([bcss.global, bcss.client], ['.bh1{color:#123}', '.bcov{background:#0b3d2e}']); ok('CSS do book: global e do cliente lidos por qualquer usuário (prévia e exportações)');
+  assert.strictEqual((await call('GET', '/api/book-css?cliente=zeta', null, bruno)).data.client, ''); ok('CSS do book: cliente sem CSS próprio usa só o global');
+  const bcl = (await call('GET', '/api/book-css/list', null, ana)).data;
+  assert.deepStrictEqual(bcl.clients.map((c) => [c.cliente, c.nome]), [['omega', 'Omega']]); assert.ok(bcl.globalUpdatedAt > 0); ok('CSS do book: lista do administrador (global e clientes com CSS próprio)');
+  assert.strictEqual((await call('PUT', '/api/book-css', { css: '' }, ana)).status, 200);
+  assert.strictEqual((await call('GET', '/api/book-css', null, ana)).data.global, ''); ok('CSS do book: redefinir volta o global ao padrão');
+  assert.strictEqual((await call('PUT', '/api/book-css', { css: 'x'.repeat(301 * 1024) }, ana)).status, 413);
+  assert.strictEqual((await call('PUT', '/api/book-css', { css: 42 }, ana)).status, 400); ok('CSS do book: recusa texto grande demais ou que não é texto');
+  assert.ok((await call('GET', '/api/logs?kind=audit&q=config.book-css', null, ana)).data.length >= 3); ok('CSS do book: alterações na auditoria');
 
   const BK = 'legado/2025/12/network';
   const bq = '?cliente=legado&ano=2025&mes=12&area=network';
@@ -353,6 +369,7 @@ async function main() {
   const ana4 = (await call('POST', '/api/auth/login', { username: 'admin', password: 'senha-forte-1' })).cookie;
   const cl = (await call('GET', '/api/clients', null, ana4)).data.map((c) => c.slug);
   assert.ok(cl.includes('omega') && !cl.includes('zeta')); ok('restauração volta o banco ao estado do backup (usuários incluídos)');
+  assert.strictEqual((await call('GET', '/api/book-css?cliente=omega', null, ana4)).data.client, '.bcov{background:#0b3d2e}'); ok('o CSS do book por cliente também vem no backup');
   assert.ok((await call('GET', '/api/trash', null, ana4)).data.items.length > 0); ok('a lixeira também vem no backup');
   // excluir um banco (o MongoDB simulado, que não está em uso)
   Module._resolveFilename = function (req2, ...a) { return req2 === 'mongodb' ? require.resolve('./test-support/fake-mongodb') : origResolve.call(this, req2, ...a); };

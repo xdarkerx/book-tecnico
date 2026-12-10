@@ -1,15 +1,7 @@
 /* ═══ Exportar HTML (arquivo único com o book) ═══ */
 (function (BT) {
-  /** Lê o CSS do book. Servido via http(s): lê das folhas carregadas.
-      Aberto via file:// o navegador bloqueia cssRules → usa a cópia em js/book/book-styles.js. */
-  function bookCss() {
-    let css = '';
-    for (const sheet of document.styleSheets) {
-      if (!sheet.href || !/css\/(book|base\/variables)/.test(sheet.href)) continue;
-      try { css += [...sheet.cssRules].map((r) => r.cssText).join('\n') + '\n'; } catch (e) { css = ''; break; }
-    }
-    return css || BT.book.STYLES || '';
-  }
+  /** CSS do book: variáveis + global (ou o padrão) + impressão + o do cliente (js/book/book-theme.js). */
+  const bookCss = () => BT.book.theme.css();
 
   /** HTML completo do book (texto). Usado pelo download e pela geração automática. */
   function build(state, selection) {
