@@ -14,6 +14,12 @@
   const num = (v) => BT.charts.num(v);
   const strip = (html) => BT.blocks.stripTags(String(html || '').replace(/<\/(p|div|li|h\d)>|<br\s*\/?>/gi, ' ')).replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
   const clip = (s, n) => { s = String(s || '').trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : s; };
+  /** Texto corrido: inteiro quando cabe; se for longo demais, termina numa frase completa (sem cortar no meio). */
+  const prose = (s, n) => {
+    s = String(s || '').trim(); if (s.length <= n) return s;
+    const cut = s.slice(0, n); const end = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+    return end > n * 0.45 ? cut.slice(0, end + 1) : clip(s, n);
+  };
   const fmt = (n) => (Number.isFinite(n) ? n.toLocaleString('pt-BR', { maximumFractionDigits: n >= 100 ? 0 : 1 }) : '—');
   const filledRows = (t) => ((t && t.rows) || []).filter((r) => Array.isArray(r) && r.some((c) => String(c ?? '').trim()));
   const MAX_KPIS = 4, MAX_BARS = 6, MAX_INSIGHTS = 3;
@@ -22,22 +28,22 @@
   const TILE = { purple: 'kpi-purple', cyan: 'kpi-cyan', amber: 'kpi-amber', red: 'kpi-red' };
   const tile = (k, i) => {
     const v = String(k.value ?? '—');
-    return `<div class="kpi-tile ${TILE[k.tone] || (i % 2 ? TILE.cyan : TILE.purple)}"><div class="kpi-label">${esc(clip(k.label, 34))}</div><div class="kpi-value${v.length > 7 ? ' text' : ''}">${esc(clip(v, 18))}</div>${k.foot ? `<div class="kpi-foot">${esc(clip(k.foot, 48))}</div>` : ''}</div>`;
+    return `<div class="kpi-tile ${TILE[k.tone] || (i % 2 ? TILE.cyan : TILE.purple)}"><div class="kpi-label">${esc(clip(k.label, 70))}</div><div class="kpi-value${v.length > 7 ? ' text' : ''}">${esc(clip(v, 24))}</div>${k.foot ? `<div class="kpi-foot">${esc(clip(k.foot, 48))}</div>` : ''}</div>`;
   };
   const kpiRow = (kpis) => (kpis.length ? `<div class="chart-kpis"${kpis.length > 1 && kpis.length < 4 ? ` style="grid-template-columns:repeat(${kpis.length},1fr)"` : ''}>${kpis.slice(0, MAX_KPIS).map(tile).join('')}</div>` : '');
   function barsCard(b) {
     const rows = b.rows.slice(0, MAX_BARS); const max = Math.max(...rows.map((r) => r.value), 0) || 1;
-    return `<article class="info-card chart-card"><h3 class="info-card-title">${esc(clip(b.title, 48))}</h3><div class="hbar-list">${rows.map((r) =>
-      `<div class="hbar-row"><div class="hbar-name">${esc(clip(r.name, 30))}${r.detail ? `<span>${esc(clip(r.detail, 40))}</span>` : ''}</div><div class="hbar-track"><div class="hbar-fill" style="--w:${Math.max(2, Math.round((r.value / max) * 100))}%;"></div></div><div class="hbar-val">${esc(r.label ?? fmt(r.value))}</div></div>`).join('')}</div>${b.more ? `<div class="img-caption">${esc(b.more)}</div>` : ''}</article>`;
+    return `<article class="info-card chart-card"><h3 class="info-card-title">${esc(clip(b.title, 90))}</h3><div class="hbar-list">${rows.map((r) =>
+      `<div class="hbar-row"><div class="hbar-name">${esc(clip(r.name, 64))}${r.detail ? `<span>${esc(clip(r.detail, 70))}</span>` : ''}</div><div class="hbar-track"><div class="hbar-fill" style="--w:${Math.max(2, Math.round((r.value / max) * 100))}%;"></div></div><div class="hbar-val">${esc(r.label ?? fmt(r.value))}</div></div>`).join('')}</div>${b.more ? `<div class="img-caption">${esc(b.more)}</div>` : ''}</article>`;
   }
   const INS = { risk: 'insight-down', warn: 'insight-warn', info: 'insight-flat', ok: 'insight-up' };
   const insightsCard = (title, list) => `<article class="info-card chart-card"><h3 class="info-card-title">${esc(title)}</h3><div class="insight-list compact">${list.slice(0, MAX_INSIGHTS).map((x) =>
-    `<div class="insight ${INS[x.tone] || INS.info}"><header>${esc(clip(x.title, 60))}</header>${x.text ? `<p>${esc(clip(x.text, 170))}</p>` : ''}</div>`).join('')}</div></article>`;
+    `<div class="insight ${INS[x.tone] || INS.info}"><header>${esc(clip(x.title, 90))}</header>${x.text ? `<p>${esc(prose(x.text, 320))}</p>` : ''}</div>`).join('')}</div></article>`;
   const CHIP = { up: 'stat-chip-good', down: 'stat-chip-bad', flat: 'stat-chip-warn' };
   const detailCard = (title, rows) => `<article class="info-card chart-card"><h3 class="info-card-title">${esc(title)}</h3><div class="hero-detail">${rows.map((r) =>
-    `<div class="hero-detail-row"><span class="hero-detail-label">${esc(clip(r.label, 44))}</span>${r.chip ? `<span class="stat-chip ${CHIP[r.chip] || ''}">${esc(r.value)}</span>` : `<span class="hero-detail-value">${esc(clip(r.value, 48))}</span>`}</div>`).join('')}</div></article>`;
-  const imageCard = (im) => `<article class="info-card image-card"><h3 class="info-card-title">${esc(clip(im.title || 'Imagem', 48))}</h3><div class="img-frame"><img src="${im.src}" alt=""></div>${im.caption ? `<div class="img-caption">${esc(clip(im.caption, 140))}</div>` : ''}</article>`;
-  const note = (text, tone) => (text ? `<div class="note-band${tone === 'risk' ? ' danger' : tone === 'warn' ? ' warn' : ''}"><p><strong class="lbl">Leitura</strong>${esc(clip(text, 260))}</p></div>` : '');
+    `<div class="hero-detail-row"><span class="hero-detail-label">${esc(clip(r.label, 80))}</span>${r.chip ? `<span class="stat-chip ${CHIP[r.chip] || ''}">${esc(r.value)}</span>` : `<span class="hero-detail-value">${esc(clip(r.value, 100))}</span>`}</div>`).join('')}</div></article>`;
+  const imageCard = (im) => `<article class="info-card image-card"><h3 class="info-card-title">${esc(clip(im.title || 'Imagem', 90))}</h3><div class="img-frame"><img src="${im.src}" alt=""></div>${im.caption ? `<div class="img-caption">${esc(clip(im.caption, 140))}</div>` : ''}</article>`;
+  const note = (text, tone) => (text ? `<div class="note-band${tone === 'risk' ? ' danger' : tone === 'warn' ? ' warn' : ''}"><p><strong class="lbl">Leitura</strong>${esc(prose(text, 700))}</p></div>` : '');
   // rodapé do book: confidencial · cliente e mês · data de geração
   let FOOT = '';
   const footer = () => `<footer class="slide-footer">${FOOT}</footer>`;
@@ -82,7 +88,10 @@
       const total = rows.reduce((s, r) => s + num(r[numIdx]), 0);
       out.kpis.push({ label: `Total · ${cols[numIdx]}`, value: fmt(total), foot: name, prio: 1 });
       if (rows.length > 6) {
-        const top = rows.map((r) => ({ name: String(r[0] ?? '—'), value: num(r[numIdx]) })).filter((r) => r.value > 0).sort((a, b2) => b2.value - a.value);
+        // nome de cada barra: a primeira coluna com valores diferentes entre si (não "AWS, AWS, AWS…")
+        const distinct = (i) => new Set(rows.map((r) => String(r[i] ?? '').trim()).filter(Boolean)).size / rows.length;
+        const ni = cols.findIndex((c, i) => i !== numIdx && !num(rows[0][i]) && distinct(i) >= 0.8);
+        const top = ni < 0 ? [] : rows.map((r) => ({ name: String(r[ni] ?? '—'), value: num(r[numIdx]) })).filter((r) => r.value > 0).sort((a, b2) => b2.value - a.value);
         if (top.length >= 2) out.bars.push({ auto: true, title: `Maiores por ${cols[numIdx].toLowerCase()}`, rows: top.map((r) => Object.assign(r, { label: fmt(r.value) })), more: top.length > MAX_BARS ? `+ ${top.length - MAX_BARS} item(ns) · total ${fmt(total)}` : '' });
       }
     }
@@ -229,8 +238,8 @@
   function lightCard(section, m) {
     const rows = [...m.kpis.map((k) => ({ label: k.label, value: String(k.value) })), ...((m.details[0] || {}).rows || [])].slice(0, 8);
     const text = m.notes.filter(Boolean)[0] || '';
-    return `<article class="info-card chart-card${rows.length ? '' : ' deck-text-only'}"><h3 class="info-card-title">${esc(clip(section.title, 40))}</h3>${rows.length ? `<div class="hero-detail">${rows.map((r) =>
-      `<div class="hero-detail-row"><span class="hero-detail-label">${esc(clip(r.label, 34))}</span>${r.chip ? `<span class="stat-chip ${CHIP[r.chip] || ''}">${esc(r.value)}</span>` : `<span class="hero-detail-value">${esc(clip(r.value, 40))}</span>`}</div>`).join('')}</div>` : ''}${text ? `<p class="deck-card-note">${esc(clip(text, rows.length ? 220 : 520))}</p>` : ''}</article>`;
+    return `<article class="info-card chart-card${rows.length ? '' : ' deck-text-only'}"><h3 class="info-card-title">${esc(clip(section.title, 80))}</h3>${rows.length ? `<div class="hero-detail">${rows.map((r) =>
+      `<div class="hero-detail-row"><span class="hero-detail-label">${esc(clip(r.label, 70))}</span>${r.chip ? `<span class="stat-chip ${CHIP[r.chip] || ''}">${esc(r.value)}</span>` : `<span class="hero-detail-value">${esc(clip(r.value, 90))}</span>`}</div>`).join('')}</div>` : ''}${text ? `<p class="deck-card-note">${esc(prose(text, rows.length ? 420 : 900))}</p>` : ''}</article>`;
   }
   function lightSlide(group, list, M, idx) {
     const cols = list.length === 3 ? 'three-cols' : list.length === 2 ? 'two-cols' : '';
@@ -310,7 +319,7 @@
   // ── arquivo único: CSS, scripts e imagens embutidos ──
   const ASSETS = 'assets/deck/';
   const CSS = ['css/styles.css', 'css/componentes.css', 'css/tema-claro.css', 'css/tipografia.css', 'css/tema-book.css'];
-  const JS = ['js/vendor/pptxgen.bundle.js', 'js/deck-pptx.js', 'js/deck.js', 'js/escala.js'];
+  const JS = ['js/vendor/pptxgen.bundle.js', 'js/deck-pptx.js', 'js/deck.js', 'js/escala.js', 'js/ajuste.js'];
   let cache = null;
   async function assets() {
     if (cache) return cache;
@@ -343,7 +352,7 @@
 <title>${esc(title)}</title>
 <style>${safeStyle(A.css)}
 .hbar-row{grid-template-columns:minmax(0,300px) minmax(80px,1fr) minmax(44px,auto)}
-.hbar-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hbar-name{min-width:0;overflow-wrap:anywhere;white-space:normal;line-height:1.25}
 .insight-list.compact .insight{flex:0 0 auto;justify-content:flex-start}
 .hero-detail-value{text-align:right}
 .deck-card-note{margin:14px 0 0}
@@ -380,6 +389,7 @@ ${A.js.map((j) => `<script>${safeScript(j)}</script>`).join('\n')}
       const w = frame.contentWindow;
       for (let i = 0; i < 100 && !(w.DECK_PPTX && w.PptxGenJS); i++) await new Promise((ok) => setTimeout(ok, 100));
       if (!w.DECK_PPTX) throw new Error('O gerador de PowerPoint do template não carregou.');
+      for (let i = 0; i < 100 && !w.DECK_FIT_DONE; i++) await new Promise((ok) => setTimeout(ok, 100)); // texto já ajustado ao espaço
       await Promise.all([...frame.contentDocument.images].map((im) => (im.complete ? null : new Promise((ok) => { im.onload = im.onerror = ok; }))));
       const out = await w.DECK_PPTX.base64();
       const bin = atob(out.base64); const bytes = new Uint8Array(bin.length);

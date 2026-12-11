@@ -18,6 +18,8 @@ faixa de leitura, encerramento). A **aparência** é a do Book Técnico, em `css
 - `js/deck-pptx.js` — Alterações: rótulos em fonte mono saem em Consolas, e cada slide do PPTX
   ganha a transição **Esmaecer** (fade), gravada no XML com o JSZip que vem na PptxGenJS.
 - `js/escala.js` — sem alterações
+- `js/ajuste.js` (do Book Técnico) — quando um cartão ou a faixa de leitura não comporta o texto, a
+  letra diminui aos poucos (até 60%) em vez de cortar; marca `window.DECK_FIT_DONE` ao terminar.
 - `js/vendor/pptxgen.bundle.js` — PptxGenJS 3.12.0 (licença MIT, https://github.com/gitbrent/PptxGenJS)
 - `img/inventcloud-mark.png` — marca inventCloud
 

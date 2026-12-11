@@ -211,3 +211,9 @@
 /* caixa do título ocupa a faixa toda (no PowerPoint sem a Poppins o texto não quebra em duas linhas) */
 .book-skin .slide-title > span:last-child { flex: 1; min-width: 0; }
 .book-skin .kpi-label, .book-skin .kpi-foot, .book-skin .info-card-title { width: 100%; }
+/* textos longos quebram linha em vez de ser cortados */
+.book-skin .hero-detail-row { gap: 18px; }
+.book-skin .hero-detail-label { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.book-skin .hero-detail-value { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; text-align: right; }
+.book-skin .kpi-label, .book-skin .info-card-title, .book-skin .insight header, .book-skin .agenda-card li { overflow-wrap: anywhere; }
+.book-skin .insight-list.compact .insight p { display: block; -webkit-line-clamp: unset; overflow: visible; }
