@@ -739,5 +739,26 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     await T.book.theme.load('outro');
     assert.ok(!els['bt-css-client'] && T.book.theme.current.cliente === 'outro'); ok('CSS do book: trocar para um cliente sem CSS próprio tira o do anterior');
   }
+  // ── Apresentação: o resumo de cada seção vira números + barras + destaques (sem planilha) ──
+  {
+    BT.exporters = {}; BT.book = BT.book || {};
+    load('deck.js', 'export');
+    const D = BT.exporters.deck;
+    const st = ['Running', 'Running', 'Running', 'Stopped'];
+    const rows = Array.from({ length: 12 }, (_, i) => [`srv-${i}`, `10.0.0.${i}`, st[i % 4], String(i % 3 + 1)]);
+    const blocks = [
+      { type: 'table', data: { title: 'VMs', columns: [{ name: 'Hostname' }, { name: 'IP' }, { name: 'Status', badge: true }, { name: 'OCPUs' }], rows } },
+      { type: 'callout', data: { tone: 'risk', title: 'Fim de suporte', html: '<p>Migrar o <b>SO</b>.</p>' } }];
+    const m = D.summarize({ title: 'Servidores' }, blocks, { target: 'web', state: { groups: [] } });
+    const J = (x) => JSON.parse(JSON.stringify(x));
+    assert.ok(m.kpis.some((k) => k.value === '12'), 'conta as linhas'); assert.ok(m.kpis.some((k) => /OCPUs/.test(k.label) && k.value === '24'), 'soma a coluna numérica');
+    assert.ok(!m.kpis.some((k) => /IP/.test(k.label)), 'IP não é número');
+    const status = m.bars.find((b) => /status/i.test(b.title)); assert.ok(status, JSON.stringify(m.bars.map((b) => b.title)));
+    assert.deepStrictEqual(J(status.rows.map((r) => [r.name, r.value])), [['Running', 9], ['Stopped', 3]]);
+    assert.deepStrictEqual(J(m.insights.map((i) => [i.tone, i.title, i.text])), [['risk', 'Fim de suporte', 'Migrar o SO.']]);
+    const small = D.summarize({ title: 'Tenant' }, [{ type: 'table', data: { columns: [{ name: 'Nome' }, { name: 'Região' }], rows: [['Acme', 'sa-saopaulo-1']] } }], { target: 'web', state: { groups: [] } });
+    assert.deepStrictEqual(J([small.kpis.length, small.details[0].rows.map((r) => [r.label, r.value])]), [0, [['Nome', 'Acme'], ['Região', 'sa-saopaulo-1']]]);
+    ok('apresentação: planilha vira contagem, total e barras por status; tabela pequena vira ficha; observação vira destaque');
+  }
   console.log(`\n${passed} testes do front ok`);
 })().catch((e) => { console.error(e); process.exit(1); });
