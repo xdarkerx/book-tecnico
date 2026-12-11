@@ -144,6 +144,7 @@
     });
   }
 
+  BT.blocks.chartData = resolve; // {labels, series} do gráfico (a apresentação usa os mesmos números)
   /** Cria dados de um gráfico ligado a uma planilha (usado pelas importações). */
   BT.blocks.chartFromTable = (tableBlockId, labelCol, opts = {}) => ({
     id: BT.uid('blk'), type: 'chart', include: true,

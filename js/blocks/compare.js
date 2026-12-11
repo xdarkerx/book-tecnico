@@ -200,6 +200,8 @@
   /** Nome curto da métrica (sem o "menu › seção", que vai na coluna "Onde") */
   const shortLabel = (r) => ((r.where && r.label.startsWith(r.where) ? r.label.slice(r.where.length).replace(/^ › /, '') : r.label).replace(/ \(itens\)$/, '') || (r.where ? r.where.split(' › ').pop() : r.label));
 
+  /** Linhas exibidas no book (com o nome curto) e os rótulos dos dois meses — usado pela apresentação. */
+  BT.blocks.compareRows = (d, state) => ({ rows: visibleRows(d, state).map((r) => Object.assign({ short: shortLabel(r) }, r)), prevLabel: (d.prev && d.prev.label) || 'Anterior', curLabel: curLabel(state), summary: summaryText });
   function chartSvg(d, rows, state, width = 640) {
     const r = rows.filter((x) => x.prev || x.cur).slice(0, 14);
     return BT.charts.svg({ kind: d.chartKind === 'bar' ? 'bar' : 'column', labels: r.map((x) => shortLabel(x)), series: [{ name: (d.prev && d.prev.label) || 'Anterior', values: r.map((x) => (x.prevMissing ? 0 : x.prev)) }, { name: curLabel(state), values: r.map((x) => x.cur) }], width, height: Number(d.height) || 260, showValues: true, legend: true });

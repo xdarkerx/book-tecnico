@@ -1,0 +1,98 @@
+/* ==========================================================================
+   Tipografia padrão dos templates — vale para os dois temas
+   Consolidada a partir dos ajustes finos da apresentação de referência
+   (Incidente de Rede · versão clara): tamanhos maiores e legíveis à
+   distância, iguais em qualquer posição do slide no deck.
+   Carregue por último. Para ajustar um slide específico, prefira uma classe
+   no próprio slide (ex.: <section class="slide denso">) a seletores por número.
+   ========================================================================== */
+
+/* ---------- Agenda ---------- */
+.agenda-card { padding: 24px 34px 22px; }
+.agenda-num { font-size: 18px; margin-bottom: 6px; }
+.agenda-card h3 { font-size: 30px; margin-bottom: 14px; }
+.agenda-card li { font-size: 19px; line-height: 1.5; padding: 6px 0 6px 26px; }
+.agenda-card li::before { font-size: 24px; top: 1px; }
+
+/* ---------- Painéis ---------- */
+.info-card-title, .chart-card .info-card-title { font-size: 18px; }
+.hero-detail { gap: 5px; margin-top: 10px; }
+.hero-detail-row { padding-bottom: 5px; }
+.hero-detail-value { font-size: 15px; }
+.hero-footnote { font-size: 13.5px; }
+
+/* ---------- Listas ---------- */
+.ul-list { gap: 11px; }
+.ul-list li { font-size: 15.5px; line-height: 1.5; }
+.ul-list.sm { gap: 8px; }
+.ul-list.sm li { font-size: 14.5px; line-height: 1.45; }
+
+/* ---------- KPIs ---------- */
+.kpi-label { font-size: 13.5px; margin-bottom: 8px; }
+.kpi-foot { font-size: 13px; }
+
+/* ---------- Destaques (insights) e linhas com etiqueta ---------- */
+.insight header, .insight-list.compact .insight header { font-size: 17px; margin-bottom: 7px; }
+.insight p, .insight-list.compact .insight p { font-size: 13.5px; }
+.highlight-list .highlight-row, .highlight-list.compact .highlight-row { grid-template-columns: 124px 1fr; padding: 9px 12px; }
+.highlight-tag { width: 124px; box-sizing: border-box; text-align: center; white-space: nowrap; font-size: 11px; padding: 5px 10px; }
+.highlight-list.compact .highlight-row strong { font-size: 15px; }
+.highlight-list.compact .highlight-row span { font-size: 13px; }
+
+/* ---------- Linha do tempo ---------- */
+.tl-step { font-size: 13px; margin-bottom: 8px; }
+.tl-what { font-size: 16.5px; margin-bottom: 10px; }
+.timeline .ul-list.sm { gap: 8px; }
+.timeline .ul-list.sm li { font-size: 14.5px; line-height: 1.45; }
+
+/* ---------- Tabelas ---------- */
+.data-table .trend { font-size: 13px; padding: 5px 12px; }
+.data-table.sm th { font-size: 13px; padding: 11px 12px; }
+.data-table.sm td { font-size: 14px; line-height: 1.4; padding: 9px 12px; }
+.data-table.sm.tight th { font-size: 13px; padding: 10px 14px; }
+.data-table.sm.tight td { font-size: 14px; line-height: 1.35; padding: 7px 14px; }
+
+/* ---------- Lista numerada (passos) ---------- */
+.step-row { grid-template-columns: 72px 1fr; gap: 24px; }
+.step-num { width: 64px; height: 64px; font-size: 26px; }
+.step-row h4 { font-size: 21px; margin-bottom: 6px; }
+.step-row p { font-size: 16px; line-height: 1.5; }
+.steps-list.compact { gap: 10px; }
+.steps-list.compact .step-row { grid-template-columns: 64px 1fr; gap: 20px; padding: 9px 20px; }
+.steps-list.compact .step-num { width: 50px; height: 50px; font-size: 20px; }
+.steps-list.compact .step-row h4 { font-size: 18px; margin-bottom: 3px; }
+.steps-list.compact .step-row p { font-size: 14px; line-height: 1.4; }
+
+/* ---------- Status cards ---------- */
+.status-card header, .status-cards.stack .status-card header { font-size: 22px; gap: 16px; margin-bottom: 16px; }
+.status-card .dot { width: 44px; height: 44px; border-radius: 12px; }
+.status-card .dot svg { width: 22px; height: 22px; }
+.status-card li, .status-cards.stack .status-card li { font-size: 16px; line-height: 1.5; margin-bottom: 9px; }
+
+/* ---------- Grade 3x2 de painéis ---------- */
+.grid-3x2 .info-card { padding: 18px 22px 16px; }
+.grid-3x2 .info-card-title { font-size: 19px; letter-spacing: 0.08em; margin-bottom: 12px; }
+
+/* ---------- Grade 3x3 numerada ---------- */
+.opp-card { gap: 18px; padding: 16px 20px; }
+.opp-num { width: 50px; height: 50px; font-size: 20px; border-radius: 13px; }
+.opp-card h4 { font-size: 18.5px; margin-bottom: 6px; }
+.opp-card p { font-size: 15px; line-height: 1.45; }
+.opp-card .opp-tag { font-size: 10.5px; margin-top: 8px; }
+
+/* ---------- Faixas de leitura ---------- */
+.note-band { font-size: 14.5px; }
+.note-band strong.lbl { font-size: 12.5px; }
+.gap-read { font-size: 14.5px; }
+
+/* ---------- Roadmap ---------- */
+.phase-head { min-height: 122px; display: flex; flex-direction: column; justify-content: center; }
+.phase-head .ph-num { font-size: 11.5px; }
+.phase-head h4 { font-size: 18.5px; }
+.phase-head .ph-when { font-size: 13px; }
+.phase-body .ul-list { gap: 12px; }
+.phase-body .ul-list li { font-size: 15px; line-height: 1.45; }
+
+/* ---------- Diagrama ---------- */
+.tn h5 { font-size: 15.5px; }
+.tn p { font-size: 12.5px; }
