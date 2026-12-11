@@ -5,7 +5,7 @@
     ['pdf', '📄 PDF', 'Abre a impressão do navegador → "Salvar como PDF"'],
     ['word', '📝 Word (.docx)', 'Documento editável no Microsoft Word, com imagens'],
     ['html', '🌐 HTML', 'Página única com o book, para enviar ou publicar'],
-    ['deck', '🎞️ Apresentação (PowerPoint)', 'Slides 16:9 no template inventCloud, com o resumo de cada seção (sem planilhas), editáveis no PowerPoint'],
+    ['deck', '🎞️ Apresentação (PowerPoint)', 'Slides 16:9 com o visual do book e o resumo de cada seção (sem planilhas), editáveis no PowerPoint'],
     ['deck-html', '🎞️ Apresentação (HTML)', 'Os mesmos slides para apresentar no navegador (tela cheia, setas), com Gerar PDF e Gerar PPTX']
   ];
   const isDeck = (f) => f === 'deck' || f === 'deck-html';
@@ -35,7 +35,7 @@
       syncG();
     });
 
-    const fmtBox = h('div', { class: 'wz-modes' });
+    const fmtBox = h('div', { class: 'wz-modes fmt-grid' });
     const drawFmt = () => {
       fmtBox.innerHTML = '';
       FORMATS.forEach(([k, l, d]) => fmtBox.appendChild(h('button', { class: 'wz-mode' + (k === format ? ' on' : ''), onclick: () => { format = k; drawFmt(); } }, [h('b', {}, l), h('small', {}, d)])));
