@@ -1,0 +1,213 @@
+/* ==========================================================================
+   Tema "Book Técnico" para a apresentação exportada
+   A disposição dos slides é a do template inventCloud (capa, agenda, resumo
+   executivo, KPIs + painéis + faixa de leitura, encerramento); a aparência é a
+   do book: fontes (Poppins + rótulos em mono), cores, faixa de título com
+   ícone, cartões de número, observações coloridas e selos.
+   Carregado depois do tema claro e da tipografia; vale só com <body class="book-skin">.
+   ========================================================================== */
+.book-skin {
+  --bk-p: #5E3FE1; --bk-p2: #4a2ec8; --bk-sky: #86D2EF; --bk-ink: #0a0c1a; --bk-navy: #171C37;
+  --bk-text: #3d4466; --bk-muted: #9098b8; --bk-line: #e8e6f8; --bk-soft: #f7f6ff;
+  --bk-ok: #00a383; --bk-warn: #e0a21a; --bk-warn-t: #b7860b; --bk-risk: #DC5282;
+  --bk-sans: 'Poppins', 'Segoe UI', Arial, sans-serif;
+  --bk-mono: Consolas, 'Liberation Mono', 'Courier New', monospace;
+}
+
+/* ---------- Slide: papel branco do book, com a barra da marca no topo ---------- */
+.book-skin .slide { background: #fff; color: var(--bk-navy); font-family: var(--bk-sans); }
+.book-skin .slide:not(.cover):not(.thanks)::before {
+  inset: 0 0 auto 0; height: 6px; z-index: 2;
+  background: linear-gradient(90deg, #5E3FE1 0%, #7c5ef7 25%, #86D2EF 55%, #5E3FE1 80%, #322490 100%);
+}
+.book-skin .slide:not(.cover):not(.thanks)::after { display: none; }
+
+/* ---------- Cabeçalho: rótulo mono + faixa de título (h1 do book) ---------- */
+.book-skin .slide-header { padding: 34px 150px 6px 60px; }
+.book-skin .slide-header::after { display: none; }
+.book-skin .slide-eyebrow {
+  display: flex; align-items: center; gap: 12px; font-family: var(--bk-mono); font-size: 14px; font-weight: 700;
+  letter-spacing: 2.5px; color: var(--bk-p); background: none; -webkit-background-clip: initial; background-clip: initial; margin-bottom: 12px;
+}
+.book-skin .slide-eyebrow::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(94, 63, 225, .25), transparent); }
+.book-skin .slide-title {
+  display: flex; align-items: center; gap: 16px; font-size: 28px; font-weight: 700; color: var(--bk-ink); letter-spacing: .4px;
+  text-transform: uppercase; line-height: 1.2; text-shadow: none; padding: 16px 22px; background: var(--bk-soft);
+  border-left: 5px solid var(--bk-p); border-radius: 0 10px 10px 0;
+}
+.book-skin .slide-ic {
+  width: 44px; height: 44px; flex: 0 0 44px; border-radius: 10px; background: linear-gradient(135deg, var(--bk-p), var(--bk-p2));
+  display: flex; align-items: center; justify-content: center; font-size: 22px; line-height: 1; color: #fff;
+}
+.book-skin .slide-subtitle { display: block; font-family: var(--bk-mono); font-size: 15px; font-weight: 400; color: var(--bk-muted); letter-spacing: .5px; margin-top: 12px; }
+.book-skin .slide-subtitle::before { content: none; }
+.book-skin .slide-body { padding: 22px 60px 20px; }
+.book-skin .slide-footer {
+  display: flex; justify-content: space-between; border-top: 1px solid var(--bk-line); background: none; color: var(--bk-muted);
+  font-family: var(--bk-mono); font-size: 11.5px; letter-spacing: .6px; text-align: left; padding: 14px 60px;
+}
+.book-skin .slide-mark { top: 36px; right: 52px; width: 58px; filter: none; }
+.book-skin .slide-mark-cliente { filter: none; }
+
+/* ---------- Números (cartões de KPI do book) ---------- */
+.book-skin .chart-kpis { gap: 18px; }
+.book-skin .kpi-tile {
+  background: #fff; border: 1px solid var(--bk-line); border-radius: 14px; box-shadow: 0 2px 8px rgba(94, 63, 225, .07);
+  text-align: center; padding: 22px 18px 18px; display: flex; flex-direction: column; justify-content: center;
+}
+.book-skin .kpi-tile::before { height: 4px; border-radius: 0; background: linear-gradient(90deg, var(--bk-p), var(--bk-sky)) !important; box-shadow: none; }
+.book-skin .kpi-value { order: 1; font-size: 54px; font-weight: 800; line-height: 1; color: var(--bk-p); letter-spacing: -1px; }
+.book-skin .kpi-value.text { font-size: 34px; letter-spacing: 0; }
+.book-skin .kpi-label { order: 2; font-family: var(--bk-mono); font-size: 14px; font-weight: 400; color: var(--bk-muted); letter-spacing: 2.5px; text-transform: uppercase; margin: 12px 0 0; }
+.book-skin .kpi-foot { order: 3; font-size: 13px; color: var(--bk-muted); margin-top: 6px; }
+.book-skin .kpi-tile.kpi-red .kpi-value { color: var(--bk-risk); }
+.book-skin .kpi-tile.kpi-red::before { background: linear-gradient(90deg, var(--bk-risk), #f3a3bf) !important; }
+.book-skin .kpi-tile.kpi-amber .kpi-value { color: var(--bk-warn-t); }
+.book-skin .kpi-tile.kpi-amber::before { background: linear-gradient(90deg, var(--bk-warn), #f5d27a) !important; }
+.book-skin .kpi-tile.kpi-green .kpi-value { color: var(--bk-ok); }
+.book-skin .kpi-tile.kpi-green::before { background: linear-gradient(90deg, var(--bk-ok), #7fdcc8) !important; }
+
+/* ---------- Painéis: cartão branco, título como o das planilhas do book ---------- */
+.book-skin .info-card { background: #fff; border: 1px solid var(--bk-line); border-radius: 14px; box-shadow: 0 2px 8px rgba(94, 63, 225, .07); padding: 22px 26px; }
+.book-skin .info-card::before { display: none; }
+.book-skin .info-card-title {
+  display: flex; align-items: center; gap: 12px; font-family: var(--bk-mono); font-size: 15px; font-weight: 700; color: var(--bk-p);
+  letter-spacing: 2px; text-transform: uppercase; margin: 0 0 16px;
+}
+.book-skin .info-card-title::before { display: none; }
+.book-skin .info-card-title::after { content: ''; flex: 1; height: 1px; background: linear-gradient(90deg, rgba(94, 63, 225, .25), transparent); }
+
+/* Barras (gráfico do book: roxo → azul-claro) */
+.book-skin .hbar-list { gap: 16px; }
+.book-skin .hbar-name { color: var(--bk-navy); font-size: 16px; font-weight: 600; }
+.book-skin .hbar-name span { color: var(--bk-muted); font-family: var(--bk-mono); }
+.book-skin .hbar-track { height: 14px; border-radius: 7px; background: #f0eefb; }
+.book-skin .hbar-fill { border-radius: 7px; background: linear-gradient(90deg, var(--bk-p), var(--bk-sky)); }
+.book-skin .hbar-val { color: var(--bk-p); font-size: 17px; }
+.book-skin .img-caption { color: var(--bk-muted); font-family: var(--bk-mono); font-size: 12.5px; }
+
+/* Destaques = observações do book (info, ok, atenção, risco) */
+.book-skin .insight-list.compact { gap: 12px; }
+.book-skin .insight { border-radius: 10px; border-left: 5px solid var(--bk-p); background: #f4f2ff; padding: 14px 20px; }
+.book-skin .insight header { font-family: var(--bk-mono); font-size: 15px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--bk-p); margin-bottom: 6px; }
+.book-skin .insight p { font-size: 15px; line-height: 1.6; color: var(--bk-text); }
+.book-skin .insight-up { border-left-color: var(--bk-ok); background: #eefaf7; }
+.book-skin .insight-up header { color: var(--bk-ok); }
+.book-skin .insight-warn { border-left-color: var(--bk-warn); background: #fff8ea; }
+.book-skin .insight-warn header { color: var(--bk-warn-t); }
+.book-skin .insight-down { border-left-color: var(--bk-risk); background: #fdf0f4; }
+.book-skin .insight-down header { color: var(--bk-risk); }
+
+/* Ficha (linhas rótulo · valor, como as tabelas do book) */
+.book-skin .hero-detail { gap: 0; margin-top: 0; }
+.book-skin .hero-detail-row { padding: 11px 0; border-bottom: 1px solid #e3e5f0; align-items: center; }
+.book-skin .hero-detail-label { font-family: var(--bk-mono); font-size: 13px; letter-spacing: 1.2px; text-transform: uppercase; color: var(--bk-muted); }
+.book-skin .hero-detail-value { font-size: 16px; font-weight: 600; color: var(--bk-navy); }
+.book-skin .deck-card-note { font-size: 15px; line-height: 1.7; color: var(--bk-text); }
+
+/* Selos (badges do book) */
+.book-skin .stat-chip { font-family: var(--bk-mono); font-size: 12.5px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; border-radius: 6px; padding: 5px 12px; }
+.book-skin .stat-chip-good { background: #e6f7f3; color: var(--bk-ok); border-color: #bfe9de; }
+.book-skin .stat-chip-warn { background: #fff4dc; color: var(--bk-warn-t); border-color: #f3dfa6; }
+.book-skin .stat-chip-bad { background: #fde8ef; color: var(--bk-risk); border-color: #f6c4d5; }
+
+/* Faixa de leitura = observação "info" do book */
+.book-skin .note-band { background: #f4f2ff; border: 0; border-left: 5px solid var(--bk-p); border-radius: 10px; padding: 16px 24px; box-shadow: none; }
+.book-skin .note-band p { font-size: 16px; line-height: 1.6; color: var(--bk-text); }
+.book-skin .note-band .lbl { font-family: var(--bk-mono); font-size: 14px; letter-spacing: 2px; text-transform: uppercase; color: var(--bk-p); margin-right: 14px; }
+.book-skin .note-band.warn { background: #fff8ea; border-left-color: var(--bk-warn); }
+.book-skin .note-band.warn .lbl { color: var(--bk-warn-t); }
+.book-skin .note-band.danger { background: #fdf0f4; border-left-color: var(--bk-risk); }
+.book-skin .note-band.danger .lbl { color: var(--bk-risk); }
+
+/* Imagem */
+.book-skin .img-frame { border: 1px solid var(--bk-line); border-radius: 10px; background: #fff; }
+
+/* ---------- Agenda ---------- */
+.book-skin .agenda-card { background: #fff; border: 1px solid var(--bk-line); border-radius: 14px; box-shadow: 0 2px 8px rgba(94, 63, 225, .07); }
+.book-skin .agenda-card::before { height: 4px; background: linear-gradient(90deg, var(--bk-p), var(--bk-sky)); }
+.book-skin .agenda-card::after { display: none; }
+.book-skin .agenda-num { font-family: var(--bk-mono); font-size: 16px; letter-spacing: 3px; color: var(--bk-p); }
+.book-skin .agenda-card h3 { font-size: 26px; font-weight: 700; color: var(--bk-ink); }
+.book-skin .agenda-card li { font-size: 17px; color: var(--bk-text); }
+.book-skin .agenda-card li::before { color: var(--bk-p); }
+
+/* ---------- Capa e encerramento: a capa escura do book ---------- */
+.book-skin .cover, .book-skin .thanks { background: var(--bk-ink); color: #fff; }
+.book-skin .cover::before, .book-skin .thanks::before {
+  content: ''; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+  background-image: linear-gradient(rgba(94, 63, 225, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(94, 63, 225, .07) 1px, transparent 1px);
+  background-size: 64px 64px;
+}
+.book-skin .cover::after, .book-skin .thanks::after {
+  content: ''; position: absolute; inset: auto 0 0 0; height: 6px; z-index: 2; opacity: 1; background-size: auto; mask-image: none; -webkit-mask-image: none;
+  background: linear-gradient(90deg, #5E3FE1 0%, #7c5ef7 25%, #86D2EF 55%, #5E3FE1 80%, #322490 100%);
+}
+.book-skin .cover-bg, .book-skin .thanks-bg {
+  background:
+    radial-gradient(circle at 88% 8%, rgba(94, 63, 225, .38) 0, rgba(86, 210, 239, .08) 26%, transparent 40%),
+    radial-gradient(circle at 4% 100%, rgba(134, 210, 239, .14) 0, transparent 28%);
+}
+.book-skin .cover-edge { position: absolute; top: 0; left: 0; width: 5px; height: 100%; z-index: 1; background: linear-gradient(180deg, #5E3FE1 0%, rgba(94, 63, 225, 0) 100%); }
+.book-skin .cover-line { position: absolute; top: 0; right: 240px; width: 1px; height: 100%; z-index: 1; background: linear-gradient(180deg, transparent, rgba(94, 63, 225, .45) 30%, rgba(134, 210, 239, .35) 70%, transparent); }
+.book-skin .cover-logos { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 70px; }
+.book-skin .cover-logos .brand-logo { width: auto; height: 52px; margin: 0; filter: none; }
+.book-skin .cover-logo-sep { display: none; }
+.book-skin .cover-logo-cliente { max-height: 96px; max-width: 320px; filter: none; border-radius: 6px; }
+.book-skin .cover-eyebrow { display: flex; align-items: center; gap: 16px; font-family: var(--bk-mono); font-size: 16px; font-weight: 400; letter-spacing: 8px; color: rgba(255, 255, 255, .5); }
+.book-skin .cover-eyebrow::before { content: ''; width: 44px; height: 2px; background: rgba(94, 63, 225, .9); }
+.book-skin .cover-eyebrow::after { display: none; }
+.book-skin .cover-title, .book-skin .thanks-title {
+  margin: 0; font-size: 92px; font-weight: 800; letter-spacing: -3px; line-height: 1.02; color: #fff; background: none;
+  -webkit-background-clip: initial; background-clip: initial; -webkit-text-fill-color: #fff; text-shadow: none;
+}
+.book-skin .cover-divider { display: none; }
+.book-skin .cover-sub { font-family: var(--bk-mono); font-size: 22px; color: rgba(255, 255, 255, .5); margin-top: 22px; }
+.book-skin .cover-row { display: flex; margin-top: 64px; padding-top: 36px; border-top: 1px solid rgba(255, 255, 255, .09); width: 100%; }
+.book-skin .cover-item { flex: 1; min-width: 0; }
+.book-skin .cover-item + .cover-item { border-left: 1px solid rgba(255, 255, 255, .08); padding-left: 32px; margin-left: 32px; }
+.book-skin .cover-item .l { font-family: var(--bk-mono); font-size: 13px; letter-spacing: 4px; text-transform: uppercase; color: rgba(255, 255, 255, .38); margin-bottom: 8px; }
+.book-skin .cover-item .v { font-size: 21px; font-weight: 600; color: rgba(255, 255, 255, .92); }
+.book-skin .cover-footer { color: rgba(255, 255, 255, .38); font-family: var(--bk-mono); font-size: 12px; letter-spacing: .6px; }
+.book-skin .thanks-content .brand-logo { width: auto; height: 60px; filter: none; }
+.book-skin .thanks-sub { font-family: var(--bk-mono); font-size: 18px; letter-spacing: 4px; text-transform: uppercase; color: rgba(255, 255, 255, .5); }
+.book-skin .thanks-title { font-size: 110px; }
+
+/* ==========================================================================
+   Transições: o slide que sai some (fade-out) enquanto o próximo aparece
+   (fade-in); o conteúdo entra em sequência (cabeçalho, números, painéis, leitura).
+   Só na tela: a impressão (PDF), a visão geral e o PPTX usam o slide parado.
+   ========================================================================== */
+@media screen {
+  .book-skin:not(.exportando-pptx) .deck .slide {
+    display: flex; visibility: hidden; opacity: 0; transform: none; animation: none;
+    transition: opacity .7s cubic-bezier(.4, 0, .2, 1), visibility 0s linear .7s;
+  }
+  .book-skin:not(.exportando-pptx) .deck .slide.active { visibility: visible; opacity: 1; transition: opacity .7s cubic-bezier(.4, 0, .2, 1) .15s, visibility 0s; }
+  .book-skin:not(.exportando-pptx) .slide.active .slide-header { animation: btFade .6s cubic-bezier(.4, 0, .2, 1) .25s both; }
+  .book-skin:not(.exportando-pptx) .slide.active .slide-body { animation: none; }
+  .book-skin:not(.exportando-pptx) .slide.active .slide-body > *,
+  .book-skin:not(.exportando-pptx) .slide.active .agenda-card,
+  .book-skin:not(.exportando-pptx) .slide.active .cover-content > *,
+  .book-skin:not(.exportando-pptx) .slide.active .thanks-content > * { animation: btFadeUp .7s cubic-bezier(.4, 0, .2, 1) both; }
+  .book-skin:not(.exportando-pptx) .slide.active .slide-body > :nth-child(1), .book-skin:not(.exportando-pptx) .slide.active .agenda-card:nth-child(1), .book-skin:not(.exportando-pptx) .slide.active .cover-content > :nth-child(1), .book-skin:not(.exportando-pptx) .slide.active .thanks-content > :nth-child(1) { animation-delay: .35s; }
+  .book-skin:not(.exportando-pptx) .slide.active .slide-body > :nth-child(2), .book-skin:not(.exportando-pptx) .slide.active .agenda-card:nth-child(2), .book-skin:not(.exportando-pptx) .slide.active .cover-content > :nth-child(2), .book-skin:not(.exportando-pptx) .slide.active .thanks-content > :nth-child(2) { animation-delay: .5s; }
+  .book-skin:not(.exportando-pptx) .slide.active .slide-body > :nth-child(3), .book-skin:not(.exportando-pptx) .slide.active .agenda-card:nth-child(3), .book-skin:not(.exportando-pptx) .slide.active .cover-content > :nth-child(3), .book-skin:not(.exportando-pptx) .slide.active .thanks-content > :nth-child(3) { animation-delay: .65s; }
+  .book-skin:not(.exportando-pptx) .slide.active .slide-body > :nth-child(n+4), .book-skin:not(.exportando-pptx) .slide.active .agenda-card:nth-child(n+4), .book-skin:not(.exportando-pptx) .slide.active .cover-content > :nth-child(n+4), .book-skin:not(.exportando-pptx) .slide.active .thanks-content > :nth-child(n+4) { animation-delay: .8s; }
+  .book-skin:not(.exportando-pptx) .slide.active .hbar-fill { animation: btGrow 1s cubic-bezier(.4, 0, .2, 1) .7s both; }
+  .book-skin.exportando-pptx *, .book-skin.exportando-pptx *::before, .book-skin.exportando-pptx *::after { animation: none !important; transition: none !important; }
+}
+@media screen and (prefers-reduced-motion: reduce) {
+  .book-skin .slide, .book-skin .slide * { animation: none !important; transition: none !important; }
+}
+@keyframes btFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes btFadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes btGrow { from { width: 0; } to { width: var(--w); } }
+
+/* ---------- Cartão só com texto: letra maior ---------- */
+.book-skin .info-card.deck-text-only .deck-card-note { font-size: 20px; line-height: 1.8; color: var(--bk-navy); margin-top: 6px; }
+/* agenda: 3 colunas quando há 5 ou 6 menus */
+.book-skin .agenda-grid.cols-3 { grid-template-columns: repeat(3, 1fr); }
+/* caixa do título ocupa a faixa toda (no PowerPoint sem a Poppins o texto não quebra em duas linhas) */
+.book-skin .slide-title > span:last-child { flex: 1; min-width: 0; }
+.book-skin .kpi-label, .book-skin .kpi-foot, .book-skin .info-card-title { width: 100%; }

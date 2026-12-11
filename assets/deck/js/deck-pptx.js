@@ -108,7 +108,7 @@
   }
   function estiloRun(el) {
     const cs = getComputedStyle(el);
-    const o = { fontFace: FONT, fontSize: Math.max(PT(px(cs.fontSize)), 5), bold: parseInt(cs.fontWeight, 10) >= 600,
+    const o = { fontFace: /consolas|mono|courier/i.test(cs.fontFamily) ? 'Consolas' : FONT, fontSize: Math.max(PT(px(cs.fontSize)), 5), bold: parseInt(cs.fontWeight, 10) >= 600,
       italic: cs.fontStyle === 'italic', color: hex(corTexto(cs, el)) };
     const ls = px(cs.letterSpacing);
     if (ls) o.charSpacing = PT(ls);
@@ -282,15 +282,35 @@
     return n;
   }
 
+  // Transição em fade entre os slides (a PptxGenJS não grava transições: entram no XML de cada slide)
+  const TRANSICAO = '<p:transition spd="med"><p:fade/></p:transition>';
+  async function comTransicoes(tipo) {
+    const b64 = await pres.write({ outputType: 'base64' });
+    if (typeof JSZip === 'undefined') return tipo === 'base64' ? b64 : pres.write({ outputType: 'blob' });
+    const zip = await JSZip.loadAsync(b64, { base64: true });
+    const nomes = Object.keys(zip.files).filter((f) => /^ppt\/slides\/slide\d+\.xml$/.test(f));
+    for (const f of nomes) {
+      let xml = await zip.file(f).async('string');
+      if (!xml.includes('<p:transition')) {
+        xml = xml.includes('<p:timing') ? xml.replace('<p:timing', TRANSICAO + '<p:timing')
+          : xml.includes('</p:clrMapOvr>') ? xml.replace('</p:clrMapOvr>', '</p:clrMapOvr>' + TRANSICAO) : xml.replace('</p:sld>', TRANSICAO + '</p:sld>');
+        zip.file(f, xml);
+      }
+    }
+    return zip.generateAsync({ type: tipo, compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
+  }
+
   async function exportarArquivo() {
     const n = await exportar();
     const nome = (document.title || 'apresentacao').replace(/[\\/:*?"<>|]/g, '-') + '.pptx';
-    await pres.writeFile({ fileName: nome });
+    const blob = await comTransicoes('blob');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
     return n;
   }
 
-  // exportar() + base64, usado nos testes automatizados
-  async function exportarBase64() { const n = await exportar(); return { n, base64: await pres.write({ outputType: 'base64' }) }; }
+  // exportar() + base64 (Book Técnico e testes automatizados)
+  async function exportarBase64() { const n = await exportar(); return { n, base64: await comTransicoes('base64') }; }
 
   window.DECK_PPTX = { export: exportarArquivo, base64: exportarBase64 };
 })();

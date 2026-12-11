@@ -38,8 +38,11 @@
     `<div class="hero-detail-row"><span class="hero-detail-label">${esc(clip(r.label, 44))}</span>${r.chip ? `<span class="stat-chip ${CHIP[r.chip] || ''}">${esc(r.value)}</span>` : `<span class="hero-detail-value">${esc(clip(r.value, 48))}</span>`}</div>`).join('')}</div></article>`;
   const imageCard = (im) => `<article class="info-card image-card"><h3 class="info-card-title">${esc(clip(im.title || 'Imagem', 48))}</h3><div class="img-frame"><img src="${im.src}" alt=""></div>${im.caption ? `<div class="img-caption">${esc(clip(im.caption, 140))}</div>` : ''}</article>`;
   const note = (text, tone) => (text ? `<div class="note-band${tone === 'risk' ? ' danger' : tone === 'warn' ? ' warn' : ''}"><p><strong class="lbl">Leitura</strong>${esc(clip(text, 260))}</p></div>` : '');
-  const footer = () => `<footer class="slide-footer">Proprietary and Confidential · Copyright © ${new Date().getFullYear()} inventCloud</footer>`;
-  const slide = (id, eyebrow, title, subtitle, body) => `<section class="slide" data-slide="${esc(id)}"><header class="slide-header">${eyebrow ? `<div class="slide-eyebrow">${esc(eyebrow)}</div>` : ''}<h2 class="slide-title">${esc(clip(title, 70))}</h2>${subtitle ? `<div class="slide-subtitle">${esc(clip(subtitle, 120))}</div>` : ''}</header>${body}${footer()}</section>`;
+  // rodapé do book: confidencial · cliente e mês · data de geração
+  let FOOT = '';
+  const footer = () => `<footer class="slide-footer">${FOOT}</footer>`;
+  const icon = (ic) => (ic ? `<span class="slide-ic">${esc(String(ic).slice(0, 4))}</span>` : '');
+  const slide = (id, eyebrow, title, subtitle, body, ic) => `<section class="slide" data-slide="${esc(id)}"><header class="slide-header">${eyebrow ? `<div class="slide-eyebrow">${esc(eyebrow)}</div>` : ''}<h2 class="slide-title">${icon(ic)}<span>${esc(clip(title, 70))}</span></h2>${subtitle ? `<div class="slide-subtitle">${esc(clip(subtitle, 120))}</div>` : ''}</header>${body}${footer()}</section>`;
 
   // ── resumo de cada tipo de bloco → { kpis, bars, insights, details, notes, image } ──
   const STATUS_COL = /status|estado|state|situa[cç]|power|tipo|type|shape|regi[aã]o|region|location|localiza|sistema|^so$|os\b|ambiente|environment|severidade|severity|risco|risk|categoria|category|vers[aã]o|engine|edi[cç][aã]o|tier|sku|classe|plano/i;
@@ -218,7 +221,7 @@
     const tone = m.insights.some((x) => x.tone === 'risk') ? 'risk' : m.insights.some((x) => x.tone === 'warn') ? 'warn' : '';
     const body = `<div class="slide-body body-stack">${kpiRow(m.kpis)}${midHtml}${note(lead, tone)}</div>`;
     const title = group.provider && BT.data.providers[group.provider] ? BT.data.providers[group.provider].label : group.title;
-    return slide('s' + idx, `${title}${group.account ? ' · ' + group.account : ''} · ${M.nome}`, section.title, M.mesRef, body);
+    return slide('s' + idx, `${title}${group.account ? ' · ' + group.account : ''} · ${M.nome}`, section.title, M.mesRef, body, section.icon || group.icon);
   }
 
   /** Seção "leve": só alguns números, uma ficha curta e o texto — várias do mesmo menu cabem num slide só. */
@@ -226,7 +229,7 @@
   function lightCard(section, m) {
     const rows = [...m.kpis.map((k) => ({ label: k.label, value: String(k.value) })), ...((m.details[0] || {}).rows || [])].slice(0, 8);
     const text = m.notes.filter(Boolean)[0] || '';
-    return `<article class="info-card chart-card"><h3 class="info-card-title">${esc(clip(section.title, 40))}</h3>${rows.length ? `<div class="hero-detail">${rows.map((r) =>
+    return `<article class="info-card chart-card${rows.length ? '' : ' deck-text-only'}"><h3 class="info-card-title">${esc(clip(section.title, 40))}</h3>${rows.length ? `<div class="hero-detail">${rows.map((r) =>
       `<div class="hero-detail-row"><span class="hero-detail-label">${esc(clip(r.label, 34))}</span>${r.chip ? `<span class="stat-chip ${CHIP[r.chip] || ''}">${esc(r.value)}</span>` : `<span class="hero-detail-value">${esc(clip(r.value, 40))}</span>`}</div>`).join('')}</div>` : ''}${text ? `<p class="deck-card-note">${esc(clip(text, rows.length ? 220 : 520))}</p>` : ''}</article>`;
   }
   function lightSlide(group, list, M, idx) {
@@ -235,25 +238,33 @@
     const body = `<div class="slide-body body-stack">${cols ? `<div class="${cols} grow" style="height:auto;">${cards}</div>` : `<div class="grow" style="display:flex;min-height:0">${cards.replace('class="info-card', 'style="flex:1" class="info-card')}</div>`}</div>`;
     const gname = group.provider && BT.data.providers[group.provider] ? BT.data.providers[group.provider].label : group.title;
     const title = list.length === 1 ? list[0].section.title : `${gname} · visão geral`;
-    return slide('s' + idx, `${gname}${group.account ? ' · ' + group.account : ''} · ${M.nome}`, title, `${list.map((x) => x.section.title).join(' · ')} · ${M.mesRef}`, body);
+    return slide('s' + idx, `${gname}${group.account ? ' · ' + group.account : ''} · ${M.nome}`, title, `${list.map((x) => x.section.title).join(' · ')} · ${M.mesRef}`, body, list.length === 1 ? list[0].section.icon : group.icon);
   }
 
   // ── capa, agenda, resumo executivo e encerramento ──
-  const cover = (M, img) => `<section class="slide cover" data-slide="capa"><div class="cover-bg"></div><div class="cover-content">
-    <div class="cover-logos"><img src="${img.mark}" alt="inventCloud" class="brand-logo">${img.client ? `<span class="cover-logo-sep"></span><img src="${img.client}" alt="${esc(M.nome)}" class="cover-logo-cliente">` : ''}</div>
-    <div class="cover-eyebrow">Book Técnico · ${esc(M.mesRef)}</div>
-    <h1 class="cover-title md">${esc(M.nome)}</h1><div class="cover-divider"></div>
-    <div class="cover-meta"><div class="cover-author"><div class="cover-author-name">${esc(M.subtitulo || 'Relatório Mensal de Infraestrutura e Operações')}</div>
-    <div class="cover-author-role">inventCloud · ${esc([M.area, M.time].filter(Boolean).join(' · ') || M.mesRef)}</div></div></div></div>
-    <footer class="cover-footer">Proprietary and Confidential · Copyright © ${new Date().getFullYear()} inventCloud</footer></section>`;
+  // capa do book: fundo escuro, logos, "Book Técnico", cliente, subtítulo e a linha de dados (referência, ambientes…)
+  const cover = (M, img) => {
+    const items = [['Referência', M.mesRef], ['Ambientes', M.ambientes], ['Responsável', M.responsavel], ...BT.book.coverTeam(M)].filter(([, v]) => v && v !== '—');
+    return `<section class="slide cover" data-slide="capa"><div class="cover-bg"></div><div class="cover-edge"></div><div class="cover-line"></div><div class="cover-content">
+    <div class="cover-logos"><img src="${img.logo}" alt="inventCloud" class="brand-logo">${img.client ? `<img src="${img.client}" alt="${esc(M.nome)}" class="cover-logo-cliente">` : ''}</div>
+    <div class="cover-eyebrow">Book Técnico</div>
+    <h1 class="cover-title">${esc(clip(M.nome, 40))}</h1>
+    <div class="cover-sub">${esc(M.subtitulo || 'Relatório Mensal de Infraestrutura e Operações')}</div>
+    <div class="cover-row">${items.map(([l, v]) => `<div class="cover-item"><div class="l">${esc(l)}</div><div class="v">${esc(clip(v, 40))}</div></div>`).join('')}</div></div>
+    <footer class="cover-footer">inventCloud — Confidencial · Copyright © ${new Date().getFullYear()} inventCloud</footer></section>`;
+  };
+  let AG = '';
   function agenda(parts) {
     const out = [];
-    for (let i = 0; i < parts.length; i += 4) {
-      const cards = parts.slice(i, i + 4).map((p, k) => {
+    // até 6 menus por slide (2×2 ou 3×2); mais que isso, divididos por igual
+    const pages = Math.ceil(parts.length / 6); const per = Math.ceil(parts.length / pages);
+    for (let i = 0; i < parts.length; i += per) {
+      const chunk = parts.slice(i, i + per);
+      const cards = chunk.map((p, k) => {
         const secs = p.sections.map((s) => s.section.title);
         return `<article class="agenda-card"><div class="agenda-num">${String(i + k + 1).padStart(2, '0')}</div><h3>${esc(clip(p.group.title, 40))}</h3><ul>${secs.slice(0, 5).map((s) => `<li>${esc(clip(s, 40))}</li>`).join('')}${secs.length > 5 ? `<li>+ ${secs.length - 5} seção(ões)</li>` : ''}</ul></article>`;
       }).join('');
-      out.push(`<section class="slide" data-slide="agenda${i ? '-' + (i / 4 + 1) : ''}"><header class="slide-header"><h2 class="slide-title">Agenda</h2></header><div class="slide-body agenda-grid">${cards}</div>${footer()}</section>`);
+      out.push(`<section class="slide" data-slide="agenda${i ? '-' + (i / per + 1) : ''}"><header class="slide-header"><div class="slide-eyebrow">Book Técnico · ${esc(AG)}</div><h2 class="slide-title"><span class="slide-ic">🧭</span><span>Agenda</span></h2></header><div class="slide-body agenda-grid${chunk.length > 4 ? ' cols-3' : ''}">${cards}</div>${footer()}</section>`);
     }
     return out.join('');
   }
@@ -267,16 +278,18 @@
       .filter(([, v]) => v && v !== '—').map(([label, value]) => ({ label, value }));
     const cards = [reading.length ? insightsCard('Leitura do período', reading) : '', detailCard('Ficha', ficha)].filter(Boolean);
     return slide('resumo', `Resumo executivo · ${M.nome}`, 'Resumo executivo', `Os números principais de ${M.mesRef}`,
-      `<div class="slide-body chart-body">${kpiRow(kpis)}<div class="chart-content">${cards.join('')}</div></div>`);
+      `<div class="slide-body chart-body">${kpiRow(kpis)}<div class="chart-content">${cards.join('')}</div></div>`, '📊');
   }
-  const thanks = (img) => `<section class="slide thanks" data-slide="obrigado"><div class="thanks-bg"></div><div class="thanks-content"><img src="${img.mark}" alt="inventCloud" class="brand-logo"><h1 class="thanks-title">Obrigado</h1><div class="cover-divider"></div><p class="thanks-sub">inventCloud · Book Técnico</p></div>
-    <footer class="cover-footer">Proprietary and Confidential · Copyright © ${new Date().getFullYear()} inventCloud</footer></section>`;
+  const thanks = (img) => `<section class="slide thanks" data-slide="obrigado"><div class="thanks-bg"></div><div class="cover-edge"></div><div class="thanks-content"><img src="${img.logo}" alt="inventCloud" class="brand-logo"><h1 class="thanks-title">Obrigado</h1><p class="thanks-sub">inventCloud · Book Técnico</p></div>
+    <footer class="cover-footer">inventCloud — Confidencial · Copyright © ${new Date().getFullYear()} inventCloud</footer></section>`;
 
   /** Slides (HTML das <section>) a partir do book. img = { mark, client } em data URI. */
   function slides(state, selection, img) {
     const parts = BT.book.collect(state, selection);
     const M = BT.book.meta(state, parts);
     const ctx = { target: 'web', state };
+    FOOT = `<span>inventCloud — Confidencial</span><span>${esc(M.nome)} · ${esc(M.mesRef)}</span><span>Gerado em ${esc(U.today())}</span>`;
+    AG = `${M.nome} · ${M.mesRef}`;
     const all = [];
     parts.forEach(({ group, sections }) => sections.forEach(({ section, blocks }) => {
       const m = summarize(section, blocks, ctx);
@@ -296,7 +309,7 @@
 
   // ── arquivo único: CSS, scripts e imagens embutidos ──
   const ASSETS = 'assets/deck/';
-  const CSS = ['css/styles.css', 'css/componentes.css', 'css/tema-claro.css', 'css/tipografia.css'];
+  const CSS = ['css/styles.css', 'css/componentes.css', 'css/tema-claro.css', 'css/tipografia.css', 'css/tema-book.css'];
   const JS = ['js/vendor/pptxgen.bundle.js', 'js/deck-pptx.js', 'js/deck.js', 'js/escala.js'];
   let cache = null;
   async function assets() {
@@ -323,19 +336,18 @@
   async function build(state, selection) {
     const A = await assets();
     const client = BT.safeSrc(state.meta.logoCliente) || '';
-    const S = slides(state, selection, { mark: A.mark, client });
+    const S = slides(state, selection, { mark: A.mark, logo: BT.data.LOGO_WHITE, client });
     const title = `Book Técnico — ${S.M.nome} — ${S.M.mesRef}`;
     const html = `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${esc(title)}</title>
 <style>${safeStyle(A.css)}
-.kpi-value.text{font-size:34px}
 .hbar-row{grid-template-columns:minmax(0,300px) minmax(80px,1fr) minmax(44px,auto)}
 .hbar-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .insight-list.compact .insight{flex:0 0 auto;justify-content:flex-start}
 .hero-detail-value{text-align:right}
-.deck-card-note{margin:14px 0 0;font-size:15px;line-height:1.55;color:var(--text-2,#4a4f6a)}
-</style></head><body>
+.deck-card-note{margin:14px 0 0}
+</style></head><body class="book-skin">
 <main class="deck" id="deck"${client ? ` data-logo-cliente="${esc(client)}"` : ''}>
 ${S.html}
 </main>
