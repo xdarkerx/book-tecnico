@@ -153,7 +153,7 @@
 .book-skin .cover-logos { display: flex; align-items: center; justify-content: space-between; width: 100%; margin-bottom: 70px; }
 .book-skin .cover-logos .brand-logo { width: auto; height: 52px; margin: 0; filter: none; }
 .book-skin .cover-logo-sep { display: none; }
-.book-skin .cover-logo-cliente { max-height: 96px; max-width: 320px; filter: none; border-radius: 6px; }
+.book-skin .cover-logo-cliente { height: 96px; width: auto; max-width: 320px; object-fit: contain; filter: none; border-radius: 6px; }
 .book-skin .cover-eyebrow { display: flex; align-items: center; gap: 16px; font-family: var(--bk-mono); font-size: 16px; font-weight: 400; letter-spacing: 8px; color: rgba(255, 255, 255, .5); }
 .book-skin .cover-eyebrow::before { content: ''; width: 44px; height: 2px; background: rgba(94, 63, 225, .9); }
 .book-skin .cover-eyebrow::after { display: none; }
@@ -217,3 +217,6 @@
 .book-skin .hero-detail-value { flex: 0 1 auto; min-width: 0; overflow-wrap: anywhere; text-align: right; }
 .book-skin .kpi-label, .book-skin .info-card-title, .book-skin .insight header, .book-skin .agenda-card li { overflow-wrap: anywhere; }
 .book-skin .insight-list.compact .insight p { display: block; -webkit-line-clamp: unset; overflow: visible; }
+/* logo do cliente nos slides: caixa de até 200×64 ao lado da marca (quadrado ou largo, sem ficar minúsculo) */
+.book-skin .slide-mark-cliente { top: 32px; right: 136px; height: 64px; width: auto; max-width: 200px; object-fit: contain; opacity: 1; }
+.book-skin .deck.com-cliente .slide:not(.cover):not(.thanks) .slide-header { padding-right: 380px; }
