@@ -297,7 +297,7 @@
     const parts = BT.book.collect(state, selection);
     const M = BT.book.meta(state, parts);
     const ctx = { target: 'web', state };
-    FOOT = `<span>inventCloud — Confidencial</span><span>${esc(M.nome)} · ${esc(M.mesRef)}</span><span>Gerado em ${esc(U.today())}</span>`;
+    FOOT = `<span>inventCloud — Confidencial</span><span>${esc(M.nome)} · ${esc(M.mesRef)}</span><span class="foot-gerado">Gerado em ${esc(U.today())}</span>`;
     AG = `${M.nome} · ${M.mesRef}`;
     const all = [];
     parts.forEach(({ group, sections }) => sections.forEach(({ section, blocks }) => {
@@ -319,7 +319,7 @@
   // ── arquivo único: CSS, scripts e imagens embutidos ──
   const ASSETS = 'assets/deck/';
   const CSS = ['css/styles.css', 'css/componentes.css', 'css/tema-claro.css', 'css/tipografia.css', 'css/tema-book.css'];
-  const JS = ['js/vendor/pptxgen.bundle.js', 'js/deck-pptx.js', 'js/deck.js', 'js/escala.js', 'js/ajuste.js'];
+  const JS = ['js/vendor/pptxgen.bundle.js', 'js/deck-pptx.js', 'js/deck.js', 'js/escala.js', 'js/ajuste.js', 'js/opcoes.js'];
   let cache = null;
   async function assets() {
     if (cache) return cache;

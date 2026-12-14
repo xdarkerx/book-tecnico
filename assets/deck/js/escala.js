@@ -28,6 +28,7 @@
 
   // F = alternar tela cheia
   document.addEventListener('keydown', (e) => {
+    if (e.target && e.target.isContentEditable) return;   // editando um texto
     if (e.key === 'f' || e.key === 'F') {
       if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
       else document.exitFullscreen?.();

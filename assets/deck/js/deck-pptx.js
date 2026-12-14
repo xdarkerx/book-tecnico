@@ -16,8 +16,9 @@
    ============================================================ */
 (function () {
   const W = 1600, H = 900;                 // slide nativo em px
-  const IN = (v) => v / 120;               // px → polegadas (1600 px = 13,333")
-  const PT = (v) => v * 0.6;               // px → pt
+  let S = 1;                               // escala do tamanho escolhido (window.DECK_EXPORT_TAM, ver opcoes.js)
+  const IN = (v) => v / 120 * S;           // px → polegadas (1600 px = 13,333" no tamanho padrão)
+  const PT = (v) => v * 0.6 * S;           // px → pt
   const FONT = 'Poppins';
 
   // ---------------- cores
@@ -258,7 +259,12 @@
   async function exportar() {
     if (typeof PptxGenJS === 'undefined') throw new Error('Biblioteca PptxGenJS não carregada (js/vendor/pptxgen.bundle.js).');
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
-    pres = new PptxGenJS(); pres.layout = 'LAYOUT_WIDE'; pres.title = document.title; pres.author = 'inventCloud';
+    pres = new PptxGenJS();
+    const T = window.DECK_EXPORT_TAM;
+    if (T && T.w && Math.abs(T.w - W / 120) > 0.01) {
+      pres.defineLayout({ name: 'BT_TAMANHO', width: T.w, height: T.h }); pres.layout = 'BT_TAMANHO'; S = T.w / (W / 120);
+    } else { pres.layout = 'LAYOUT_WIDE'; S = 1; }
+    pres.title = document.title; pres.author = 'inventCloud';
     const slides = Array.from(document.querySelectorAll('.slide')).filter((s) => !s.classList.contains('is-hidden'));
     const ativo = document.querySelector('.slide.active');
     document.body.classList.add('exportando-pptx');
@@ -300,12 +306,16 @@
     return zip.generateAsync({ type: tipo, compression: 'DEFLATE', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
   }
 
+  // nome só com letras sem acento: alguns navegadores trocam por "download" um nome com acentos ou travessão
+  const nomeArquivoSeguro = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[—–]/g, '-').replace(/[^\w .()-]+/g, '-').replace(/\s+/g, ' ').trim();
+  window.DECK_NOME_ARQUIVO = nomeArquivoSeguro;
+
   async function exportarArquivo() {
     const n = await exportar();
-    const nome = (document.title || 'apresentacao').replace(/[\\/:*?"<>|]/g, '-') + '.pptx';
+    const nome = nomeArquivoSeguro(document.title || 'apresentacao') + '.pptx';
     const blob = await comTransicoes('blob');
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome;
-    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 30000);   // remover o link na hora faz o navegador perder o nome do arquivo
     return n;
   }
 

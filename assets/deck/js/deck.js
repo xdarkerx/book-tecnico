@@ -56,11 +56,13 @@
   const STORAGE_KEY = 'inventcloud-slides-ocultos:' + location.pathname + ':' + document.title;
   let hidden = new Set();
   try {
-    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    // Book Técnico: sem escolha guardada no navegador, vale a gravada no arquivo pelo "Salvar HTML" (opcoes.js)
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || document.documentElement.dataset.ocultos || '[]');
     if (Array.isArray(saved)) hidden = new Set(saved.map(String));
   } catch (e) { hidden = new Set(); }
 
   let currentIndex = 0;
+  window.DECK_OCULTOS = () => Array.from(hidden);
 
   function slideId(i) { return String(slides[i].dataset.slide || i + 1); }
   function isHidden(i) { return hidden.has(slideId(i)); }
@@ -109,6 +111,7 @@
   nextBtn.addEventListener('click', next);
 
   document.addEventListener('keydown', (e) => {
+    if (e.target && e.target.isContentEditable) return;   // editando um texto (opcoes.js): as teclas são do texto
     const overviewOpen = !overview.classList.contains('hidden');
     if (overviewOpen) {
       if (e.key === 'Escape' || e.key === 'o' || e.key === 'O') { e.preventDefault(); toggleOverview(); }
@@ -153,6 +156,8 @@
         <button type="button" id="overviewClose" class="overview-toolbar-btn primary">Fechar</button>
       </div>`;
     overview.insertBefore(toolbar, overviewGrid);
+    // Book Técnico: opções (rodapé, tamanho do texto e do arquivo, editar textos) — opcoes.js
+    if (window.DECK_OPCOES) window.DECK_OPCOES.montar(overview, overviewGrid, () => overview.classList.add('hidden'));
     toolbar.querySelector('#overviewShowAll').addEventListener('click', () => {
       hidden.clear(); persist(); applyHiddenClasses(); buildOverview(); updateCounter();
     });
