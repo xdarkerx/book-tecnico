@@ -350,6 +350,7 @@
     const html = `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>${esc(title)}</title>
+<meta name="generator" content="Book Técnico${BT.api && BT.api.version ? ' v' + esc(BT.api.version) : ''} · apresentação">
 <style>${safeStyle(A.css)}
 .hbar-row{grid-template-columns:minmax(0,300px) minmax(80px,1fr) minmax(44px,auto)}
 .hbar-name{min-width:0;overflow-wrap:anywhere;white-space:normal;line-height:1.25}

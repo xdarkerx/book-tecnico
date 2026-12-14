@@ -40,9 +40,7 @@
       fmtBox.innerHTML = '';
       FORMATS.forEach(([k, l, d]) => fmtBox.appendChild(h('button', { class: 'wz-mode' + (k === format ? ' on' : ''), onclick: () => { format = k; drawFmt(); } }, [h('b', {}, l), h('small', {}, d)])));
       tip.hidden = format !== 'pdf';
-      deckTip.hidden = !isDeck(format);
     };
-    const deckTip = h('div', { class: 'wz-hint', html: '💡 Cada seção vira um slide com os indicadores, as barras de distribuição e os destaques. As planilhas não entram linha a linha. No PowerPoint, instale a fonte <b>Poppins</b> para o texto ficar igual.' });
     const tip = h('div', { class: 'wz-hint', html: '💡 Na janela de impressão: destino <b>Salvar como PDF</b>, papel <b>A4</b>, retrato, e marque <b>Gráficos de fundo</b> (Chrome) / <b>Plano de fundo</b> (Edge).' });
     const toc = h('input', { type: 'checkbox', checked: !!st.meta.mostrarSumario, onchange: (e) => { st.meta.mostrarSumario = e.target.checked; BT.store.touch(); } });
 
@@ -61,7 +59,7 @@
     const m = BT.ui.modal.open({
       title: '⬇ Exportar book', size: 'md',
       body: [
-        h('div', { class: 'lbl', style: { marginBottom: '8px' } }, 'Formato'), fmtBox, tip, deckTip,
+        h('div', { class: 'lbl', style: { marginBottom: '8px' } }, 'Formato'), fmtBox, tip,
         h('div', { class: 'lbl', style: { margin: '18px 0 6px', display: 'flex', gap: '8px', alignItems: 'center' } }, ['O que exportar',
           h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { tree.querySelectorAll('input[type=checkbox]:not(:disabled)').forEach((c) => { if (!c.checked) c.click(); }); } }, '☑ Tudo'),
           h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { tree.querySelectorAll('input[type=checkbox]:not(:disabled)').forEach((c) => { if (c.checked) c.click(); }); } }, '☐ Nenhum')]),
