@@ -710,6 +710,60 @@ async function main() {
   const gcfg = { serviceAccountJson: gsa };
   const gst = (await cloudIdx.pull('gcp', gcfg, ['storage'])).results[0].rows;
   assert.deepStrictEqual([gst.map((r) => r.Project), gst[0].Size], [['proj-a'], '3 GB']); ok('GCP: sem projeto na conexão busca em todos os projetos acessíveis; tamanho do bucket pelo Cloud Monitoring');
+
+  // ── Google Workspace: conta de serviço com delegação (sub = super admin), mesmas seções do Microsoft 365 ──
+  {
+    const ymd = (d) => d.toISOString().slice(0, 10);
+    const late = ymd(new Date(Date.now() - 2 * 86400000)); // relatório de uso ainda sem dados nesse dia
+    let jwt = null; const urls = [];
+    const keepFetch = global.fetch;
+    global.fetch = async (url, o = {}) => {
+      url = String(url); urls.push(url);
+      const J = (x, st = 200) => new Response(JSON.stringify(x), { status: st });
+      if (url.includes('oauth2.googleapis.com/token')) { jwt = JSON.parse(Buffer.from(String(new URLSearchParams(String(o.body)).get('assertion')).split('.')[1], 'base64').toString()); return J({ access_token: 'WT', expires_in: 3600 }); }
+      if (!url.includes('appsstatus')) assert.strictEqual(o.headers && o.headers.authorization, 'Bearer WT');
+      if (url.endsWith('/customers/my_customer')) return J({ id: 'C01abc', customerDomain: 'acme.com', postalAddress: { organizationName: 'ACME Ltda' } });
+      if (url.includes('/customer/my_customer/domains')) return J({ domains: [{ domainName: 'acme.com', verified: true, isPrimary: true }, { domainName: 'acme.net', verified: true }, { domainName: 'velho.com', verified: false }] });
+      if (url.includes('/directory/v1/users?')) return url.includes('pageToken=p2')
+        ? J({ users: [{ primaryEmail: 'bia@acme.com', name: { fullName: 'Bia' }, suspended: true, isEnrolledIn2Sv: false }] })
+        : J({ nextPageToken: 'p2', users: [{ primaryEmail: 'ana@acme.com', name: { fullName: 'Ana' }, isAdmin: true, isEnrolledIn2Sv: true, creationTime: '2020-01-02T00:00:00Z' },
+          { primaryEmail: 'caio@acme.com', name: { fullName: 'Caio' }, isDelegatedAdmin: true, isEnrolledIn2Sv: false, isEnforcedIn2Sv: false, lastLoginTime: '1970-01-01T00:00:00.000Z' }] });
+      if (url.includes('/usage/') && url.includes('/dates/' + late)) return J({ error: { message: `Data for dates later than ${late} is not yet available.` } }, 400);
+      if (url.includes('/reports/v1/usage/dates/')) return J({ usageReports: [{ parameters: [{ name: 'accounts:gsuite_enterprise_total_licenses', intValue: '50' }, { name: 'accounts:gsuite_enterprise_used_licenses', intValue: '42' },
+        { name: 'accounts:vault_total_licenses', intValue: '0' }, { name: 'accounts:vault_used_licenses', intValue: '0' }, { name: 'accounts:num_users', intValue: '3' }] }] });
+      if (url.includes('/reports/v1/usage/users/all/dates/')) return J({ usageReports: [
+        { entity: { userEmail: 'caio@acme.com' }, parameters: [{ name: 'accounts:drive_used_quota_in_mb', intValue: '512' }, { name: 'accounts:gmail_used_quota_in_mb', intValue: '3072' }] },
+        { entity: { userEmail: 'ana@acme.com' }, parameters: [{ name: 'accounts:drive_used_quota_in_mb', intValue: '2048' }, { name: 'accounts:gmail_used_quota_in_mb', intValue: '1024' }, { name: 'gmail:last_interaction_time', datetimeValue: '2026-11-20T10:00:00.000Z' }] },
+        { entity: { userEmail: 'bia@acme.com' }, parameters: [{ name: 'accounts:gmail_used_quota_in_mb', intValue: '10' }] }] });
+      if (url.includes('alertcenter.googleapis.com')) { assert.ok(decodeURIComponent(url).includes('createTime >= "2026-11-01T00:00:00Z"')); return J({ alerts: [{ createTime: '2026-11-10T08:00:00Z', type: 'Suspicious login', source: 'Google identity', metadata: { severity: 'HIGH', status: 'NOT_STARTED' } }] }); }
+      if (url.includes('appsstatus/dashboard/incidents.json')) return J([{ number: 'g1', service_name: 'Gmail', begin: '2026-11-05T10:00:00+00:00', end: '2026-11-05T12:00:00+00:00', severity: 'medium', external_desc: 'Atraso na entrega\nmais detalhes' },
+        { number: 'g0', service_name: 'Drive', begin: '2026-10-01T10:00:00+00:00', severity: 'low', external_desc: 'antigo' }]);
+      return J({});
+    };
+    const gwsCfg = { serviceAccountJson: gsa, adminEmail: 'ana@acme.com' };
+    const per = { from: '2026-11-01', to: '2026-11-30' };
+    const R0 = require('dns').promises.Resolver.prototype; const keep = R0.resolveTxt;
+    R0.resolveTxt = async (d) => { if (d === '_dmarc.acme.net' || d === 'google._domainkey.acme.net') throw Object.assign(new Error('x'), { code: 'ENOTFOUND' }); if (d.startsWith('_dmarc')) return [['v=DMARC1; p=none']]; if (d.startsWith('google._domainkey')) return [['v=DKIM1; k=rsa; p=MIIB']]; return [['v=spf1 include:_spf.google.com ~all']]; };
+    try {
+      assert.ok(/ACME Ltda/.test((await cloudIdx.test('gws', gwsCfg)).message)); ok('Google Workspace: teste de conexão');
+      assert.deepStrictEqual([jwt.sub, jwt.iss, jwt.scope.split(' ').every((x) => /readonly$|apps\.(licensing|alerts)$/.test(x))], ['ana@acme.com', 'book@proj.iam.gserviceaccount.com', true]); ok('Google Workspace: delegação em nome do super admin, só escopos de leitura');
+      const all = await cloudIdx.pull('gws', gwsCfg, null, per);
+      const sh = (k) => (all.results.find((x) => x.kind === k) || { rows: null }).rows;
+      assert.deepStrictEqual(all.errors, []);
+      assert.deepStrictEqual(sh('tenant')[0], { 'Tenant': 'ACME Ltda', 'Tenant ID': 'C01abc', 'Domínio padrão': 'acme.com', 'Domínios': '3', 'Usuários': '3', 'Ativos': '2', 'Bloqueados': '1', 'Licenciados': '42' }); ok('Google Workspace: geral (usuários paginados, suspensos, licenciados)');
+      assert.deepStrictEqual(sh('gws_licenses'), [{ 'Licença': 'Workspace Enterprise', 'Compradas': '50', 'Atribuídas': '42', 'Livres': '8' }]); ok('Google Workspace: licenças pelo relatório de uso (dia mais recente com dados)');
+      assert.deepStrictEqual(sh('gws_drive').map((r) => [r.Conta, r['Uso (GB)']]), [['ana@acme.com', '2,00'], ['caio@acme.com', '0,50']]); ok('Google Workspace: Drive por usuário, do maior para o menor');
+      assert.deepStrictEqual(sh('gws_gmail').map((r) => [r['E-mail'], r['Uso (GB)'], r['Última atividade']]), [['caio@acme.com', '3,00', ''], ['ana@acme.com', '1,00', '2026-11-20']]); ok('Google Workspace: Gmail sem contas suspensas');
+      assert.deepStrictEqual(sh('gws_admins').map((r) => r['Função']), ['Administrador delegado', 'Super administrador']);
+      assert.deepStrictEqual(sh('gws_2sv').map((r) => [r['Usuário'], r['Último login']]), [['caio@acme.com', 'Nunca']]); ok('Google Workspace: administradores e contas ativas sem 2SV');
+      assert.deepStrictEqual(sh('gws_domains').map((r) => [r['Domínio'], r.DMARC, r['Política DMARC'], r['DKIM (google._domainkey)']]), [['acme.com', 'Sim', 'none', 'Sim'], ['acme.net', 'Não', '', 'Não']]); ok('Google Workspace: SPF, DMARC e DKIM só dos domínios verificados');
+      assert.deepStrictEqual(sh('gws_alerts')[0], { 'Data': '2026-11-10', 'Alerta': 'Suspicious login', 'Origem': 'Google identity', 'Severidade': 'Alta', 'Status': 'Não iniciado' }); ok('Google Workspace: alertas do Alert Center no período');
+      assert.deepStrictEqual(sh('gws_health').map((r) => [r.ID, r['Serviço'], r.Tipo, r['Título'], r.Resolvido]), [['g1', 'Gmail', 'Incidente', 'Atraso na entrega', 'Sim']]); ok('Google Workspace: incidentes do painel de status no mês');
+      assert.strictEqual(urls.filter((u) => u.includes('/usage/users/all/') && !u.includes(late)).length, 1); ok('Google Workspace: Drive e Gmail usam o mesmo relatório (uma busca)');
+      const bad = await cloudIdx.pull('gws', { serviceAccountJson: gsa }, ['tenant']);
+      assert.ok(/super administrador/.test(bad.errors[0].message)); ok('Google Workspace: sem o e-mail do admin, erro claro');
+    } finally { R0.resolveTxt = keep; global.fetch = keepFetch; }
+  }
   const gsc = await cloudIdx.pull('gcp', gcfg, ['score']);
   const grec = gsc.results.find((r) => r.kind === 'score_recs').rows; const gal = gsc.results.find((r) => r.kind === 'score_alerts').rows;
   assert.deepStrictEqual([grec[0]['Achado'], grec[0]['Recursos afetados'], grec[0].Severidade, gal[0].Alerta, gal[0].Severidade, /pontuação de segurança nativa/.test(gsc.errors[0].message)], ['PUBLIC_BUCKET_ACL', '2', 'Alta', 'Malware: Bad Domain', 'Crítica', true]); ok('GCP: Security Command Center — achados agrupados (recomendações) e ameaças (alertas); avisa que não há pontuação nativa');

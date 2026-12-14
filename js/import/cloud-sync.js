@@ -49,16 +49,18 @@
     return { fixed, managed, summary };
   }
 
-  const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'm365', 'snmp', 'zabbix', 'glpi', 'wazuh', 'defender'];
+  const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'm365', 'gws', 'snmp', 'zabbix', 'glpi', 'wazuh', 'defender'];
   // categorias das fontes (abas das Conexões e fontes da sincronização)
-  // Microsoft 365 fica por último e separado: poucos clientes usam
+  // Microsoft 365 e Google Workspace ficam por último e separados: poucos clientes usam
   const CATS = [['Cloud', ['oci', 'aws', 'azure', 'gcp']], ['On-premises', ['vmware', 'ovm', 'snmp']],
-    ['Monitoramento e segurança', ['zabbix', 'glpi', 'wazuh', 'defender']], ['Microsoft 365', ['m365'], 'sep']];
+    ['Monitoramento e segurança', ['zabbix', 'glpi', 'wazuh', 'defender']], ['Microsoft 365 e Google Workspace', ['m365', 'gws'], 'sep']];
   /** Agrupa itens (ou chaves "aws~hml") pelas categorias, na ordem de CATS; grupos vazios saem. */
   const byCat = (keys) => CATS.map(([label, ps, sep]) => [label, keys.filter((k) => ps.includes(typeOf(k))), sep]).filter(([, l]) => l.length);
   /** Bloco de uma categoria: título pequeno em cima e os botões numa grade de 4 colunas (alinhados entre as categorias). */
   const catBlock = (label, kids, sep) => h('div', { class: 'src-cat' + (sep ? ' src-cat-sep' : '') }, [h('div', { class: 'src-cat-lbl' }, label), h('div', { class: 'src-grid' }, kids)]);
 
+  // Google Workspace: escopos da delegação em todo o domínio (iguais a server/cloud/gws.js › SCOPES)
+  const GWS_SCOPES = ['admin.directory.user.readonly', 'admin.directory.domain.readonly', 'admin.directory.customer.readonly', 'admin.reports.usage.readonly', 'apps.licensing', 'apps.alerts'].map((x) => 'https://www.googleapis.com/auth/' + x).join(',');
   const ADV = ['userClientId', 'userApproved']; // ficam depois do botão Entrar
   const USER_TENANT = ['tenantId', 'Tenant do cliente (ID ou domínio)', 'vazio = o da sua conta'];
   const USER_CLIENT = ['userClientId', 'Client ID próprio (opcional)', 'só se a empresa bloquear o padrão'];
@@ -97,6 +99,10 @@
       fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret']],
       userHelp: 'Entre com a <b>sua conta Microsoft</b>. Para trazer tudo, ela precisa da função <b>Leitor Global</b> no tenant do cliente. Na primeira vez, o tenant pode pedir a aprovação de um administrador para as permissões de leitura.',
       userFields: [USER_TENANT, USER_CLIENT, ['userApproved', 'Usar só as permissões já aprovadas (se aparecer "Precisa de aprovação do administrador")', '', 'check']]
+    },
+    gws: {
+      help: 'Preenche o menu <b>Google Workspace</b> do book (geral, licenças, Drive, Gmail, segurança e saúde dos serviços) e as <b>Melhorias</b> — as mesmas seções do Microsoft 365. No Google Cloud, crie uma <b>conta de serviço</b> com uma chave JSON. No <b>Admin Console › Segurança › Acesso e controle de dados › Controles de API › Delegação em todo o domínio</b>, adicione o <b>Client ID</b> dela com estes escopos (todos de leitura):<code style="display:block;white-space:normal;overflow-wrap:anywhere;margin:6px 0;user-select:all">' + GWS_SCOPES + '</code>Ative no projeto as APIs <i>Admin SDK</i>, <i>Enterprise License Manager</i> e <i>Alert Center</i>. O e-mail abaixo é o de um <b>super administrador</b>: a conta de serviço lê em nome dele, sem alterar nada.',
+      fields: [['adminEmail', 'E-mail de um super administrador', 'admin@empresa.com.br'], ['serviceAccountJson', 'JSON da conta de serviço (chave)', '{ "type": "service_account", … }', 'secret'], ['customerId', 'Customer ID (vazio = o do administrador)', 'my_customer']]
     },
     snmp: {
       help: 'Preenche o <b>Storage</b> do menu <b>On-Premises</b> com o painel <b>Saúde operacional e pontos de atenção</b> (localidades, saúde do parque, capacidade crítica e pontos críticos) e a planilha dos storages físicos. Fabricantes: <b>Dell</b> (PowerVault ME, EqualLogic, Compellent), <b>Seagate</b> (Exos/AssuredSAN), <b>Synology</b>, <b>QNAP</b> e <b>TrueNAS</b> — detectados sozinhos; o que o modelo não expõe por SNMP fica em branco. Habilite o <b>SNMP v2c</b> (somente leitura) em cada storage e libere a porta <b>UDP 161</b> a partir deste servidor.',
@@ -355,6 +361,8 @@
       for (const f of e.target.files) {
         try {
           const parsed = parseKeyFile(f.name, await BT.core.utils.readAsText(f));
+          // conta de serviço do Google com a aba do Google Workspace aberta: é dela, não do GCP
+          if (cur === 'gws' && parsed.gcp && parsed.gcp.serviceAccountJson) { parsed.gws = { serviceAccountJson: parsed.gcp.serviceAccountJson }; delete parsed.gcp; }
           Object.entries(parsed).forEach(([p, cfg]) => { if (!FORMS[typeOf(p)]) return; const k = p.includes('~') ? p : (p === cur ? curKey : p); data.providers[k] = Object.assign({}, data.providers[k] || {}, cfg, { enabled: true }); got.push(P()[typeOf(p)].label); });
         } catch (err) { console.warn(err); }
       }
@@ -466,7 +474,7 @@
     storage: { vmware: 'Datastores', ovm: 'Repositórios' } };
   const ONPREM = ['vmware', 'ovm'];
   // conectores com tipos próprios (não usam os tipos das clouds): tudo é buscado
-  const OWN_KINDS = { m365: [['tenant', 'Geral'], ['licenses', 'Licenças'], ['storage', 'SharePoint e OneDrive'], ['exchange', 'Exchange'], ['security', 'Segurança (pode levar alguns minutos)'], ['health', 'Saúde dos serviços']] };
+  const OWN_KINDS = { gws: [['tenant', 'Geral'], ['licenses', 'Licenças'], ['drive', 'Drive'], ['gmail', 'Gmail'], ['security', 'Segurança'], ['health', 'Saúde dos serviços']], m365: [['tenant', 'Geral'], ['licenses', 'Licenças'], ['storage', 'SharePoint e OneDrive'], ['exchange', 'Exchange'], ['security', 'Segurança (pode levar alguns minutos)'], ['health', 'Saúde dos serviços']] };
   const kindLabel = (p, kind) => (OWN_KINDS[p] && (OWN_KINDS[p].find((x) => x[0] === kind) || [])[1]) || (SERVICE[kind] && SERVICE[kind][p]) || ((KINDS.find((x) => x[0] === kind) || [kind, kind])[1].replace(/^\S+\s/, '').replace(/ \(.*\)$/, ''));
   const ONPREM_DEST = { servers: ['Servidores', 'servers'], storage: ['Storage', 'storage'], network: ['Networking', 'network'] };
   const ALL_KINDS = ['servers', 'storage', 'network', 'backup', 'baseline', 'tenant', 'score'];
@@ -614,6 +622,7 @@
           const vsev = (pf.vulns && pf.vulns.severities) || ['Crítica', 'Alta'];
           if (P()[p].tool) r.results.forEach((res) => items.push(...toolItems(p, res, { key: k, severities: vsev, book: key }).map((it) => (account ? Object.assign(it, { path: it.path.replace(P()[p].label, label) }) : it))));
           else if (p === 'm365') items.push(...await BT.importer.m365.items(r.results, { label, account, primary, k, key }));
+          else if (p === 'gws') items.push(...await BT.importer.gws.items(r.results, { label, account, primary, k, key }));
           else items.push(...await cloudItems(p, r.results, { label, account, primary, k, key, pf, vsev }));
         } catch (e) { errors.push(`${label}: ${e.message}`); }
       }

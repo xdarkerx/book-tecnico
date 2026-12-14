@@ -25,7 +25,7 @@
   const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
   const tokensOf = (path) => norm(path).replace(/\.[a-z0-9]+$/, '').split(/[^a-z0-9]+/).filter(Boolean);
 
-  const PROVIDERS = { m365: ['m365', 'o365', 'office365', 'microsoft365', '365'], oci: ['oci', 'oracle'], aws: ['aws', 'amazon', 'ec2', 's3'], azure: ['azure', 'microsoft'], gcp: ['gcp', 'google'], vmware: ['vmware', 'rvtools', 'onprem', 'vsphere', 'esxi', 'vcenter'] };
+  const PROVIDERS = { m365: ['m365', 'o365', 'office365', 'microsoft365', '365'], gws: ['gws', 'workspace', 'gsuite', 'googleworkspace'], oci: ['oci', 'oracle'], aws: ['aws', 'amazon', 'ec2', 's3'], azure: ['azure', 'microsoft'], gcp: ['gcp', 'google'], vmware: ['vmware', 'rvtools', 'onprem', 'vsphere', 'esxi', 'vcenter'] };
   // seção canônica → palavras que a identificam + mapeador sugerido
   const ALIASES = [
     { title: 'servidores', words: ['servidores', 'servidor', 'servers', 'server', 'vms', 'vm', 'compute', 'instances', 'instancias', 'ec2', 'vinfo', 'rvtools'], mapper: 'servers' },
@@ -130,6 +130,11 @@
     // Microsoft 365: menu feito à mão no book (sem provedor)
     if (it.provider === 'm365' && (!it.account || it.primary)) {
       const mine = T.groups.filter((g) => !g.account && !g.provider && /microsoft 365|office 365|m365/i.test(g.title || ''));
+      if (mine.length) return mine;
+    }
+    // Google Workspace: menu feito à mão no book (sem provedor)
+    if (it.provider === 'gws' && (!it.account || it.primary)) {
+      const mine = T.groups.filter((g) => !g.account && !g.provider && /google workspace|g ?suite/i.test(g.title || ''));
       if (mine.length) return mine;
     }
     if (!it.account || !it.primary) return exact;
@@ -339,17 +344,17 @@
           // fica logo depois do último menu da mesma cloud (ex.: AWS · HML depois de AWS · PRD)
           const last = T.groups.map((x) => x.provider).lastIndexOf(it.provider);
           // M365 sem menu no book: entra depois da última cloud (antes de Operações)
-          const at = last >= 0 ? last : it.provider === 'm365' ? T.groups.reduce((a, x, i) => (x.provider ? i : a), -1) : -1;
+          const at = last >= 0 ? last : (BT.data.providers[it.provider] || {}).saas ? T.groups.reduce((a, x, i) => (x.provider ? i : a), -1) : -1;
           if (at >= 0) T.groups.splice(at + 1, 0, g); else T.groups.push(g);
         }
         if (!g) g = T.groups[T.groups.length - 1] || (T.groups.push(BT.store.makeGroup({ title: 'Book', icon: '📄' })), T.groups[0]);
         // menu de cloud/conta (ex.: 2º vCenter): mesmos nomes e ícones do menu padrão ("Redes" → "Networking")
         let title = it.newTitle || 'Importados';
         if (g.provider && /^redes?$/i.test(norm(title))) title = 'Networking';
-        const SEC_ICON = { geral: '🏷️', servidores: '🖥️', networking: '🌐', seguranca: '🔒', storage: '💾', backup: '📦', baseline: '🌐', vulnerabilidades: '🛡️', licencas: '📝', 'uso sharepoint & onedrive': '☁️', exchange: '📧', 'saude dos servicos': '📈' };
+        const SEC_ICON = { geral: '🏷️', servidores: '🖥️', networking: '🌐', seguranca: '🔒', storage: '💾', backup: '📦', baseline: '🌐', vulnerabilidades: '🛡️', licencas: '📝', 'uso sharepoint & onedrive': '☁️', exchange: '📧', drive: '📁', gmail: '✉️', 'saude dos servicos': '📈' };
         const s = BT.store.makeSection({ title, icon: it.kind === 'image' ? '🖼️' : SEC_ICON[norm(title)] || '📄' });
         // menu de cloud: mantém a ordem padrão (Geral, Servidores, Networking, Segurança, Storage, Backup)
-        const RANK = g.provider === 'm365' ? ['geral', 'licencas', 'uso sharepoint & onedrive', 'exchange', 'seguranca', 'saude dos servicos'] : ['geral', 'servidores', 'networking', 'seguranca', 'storage', 'backup'];
+        const RANK = g.provider === 'm365' ? ['geral', 'licencas', 'uso sharepoint & onedrive', 'exchange', 'seguranca', 'saude dos servicos'] : g.provider === 'gws' ? ['geral', 'licencas', 'drive', 'gmail', 'seguranca', 'saude dos servicos'] : ['geral', 'servidores', 'networking', 'seguranca', 'storage', 'backup'];
         const rank = (t) => { const i = RANK.indexOf(norm(t)); return i < 0 ? RANK.length : i; };
         if (it.first) g.sections.unshift(s);
         else if (g.provider) { const at = g.sections.findIndex((x) => rank(x.title) > rank(s.title)); if (at < 0) g.sections.push(s); else g.sections.splice(at, 0, s); }
@@ -773,12 +778,13 @@
         if (t && !(g.provider && /servidores|storage|networking/i.test(s.title))) files.push({ path: `${folder}/${slug(s.title)}.csv`, content: csv(t.data.columns) });
         if (s.blocks.some((b) => b.type === 'image')) files.push({ path: `${folder}/${slug(s.title)}/COLOQUE-IMAGENS-AQUI.txt`, content: `Imagens (PNG/JPG) colocadas nesta pasta vão para a seção "${s.title}" do menu "${g.title}".` });
       });
-      if (g.provider && g.provider !== 'vmware' && g.provider !== 'm365') {
+      if (g.provider && g.provider !== 'vmware' && g.provider !== 'm365' && g.provider !== 'gws') {
         const st = BT.blocks.scoreTables(g.provider);
         files.push({ path: `${folder}/security-score.csv`, content: csv(['Conta', 'Pontuação', 'Fonte', 'Detalhe']) },
           { path: `${folder}/security-recomendacoes.csv`, content: csv(st.recs.columns) }, { path: `${folder}/security-alertas.csv`, content: csv(st.alerts.columns) });
       }
-      if (g.provider === 'm365') files.push({ path: `${folder}/COLOQUE-EXPORTS-AQUI.txt`, content: 'Coloque aqui a planilha .xlsx do assessment do Microsoft 365 (abas Summary, Licenses, Mailboxes, SharePoint, OneDrive, MFA, SecureScore…). Ela é reconhecida pelas abas.' });
+      if (g.provider === 'gws') files.push({ path: `${folder}/LEIA-ME.txt`, content: 'O Google Workspace vem pela sincronização (🔑 Conexões › Google Workspace). Planilhas CSV colocadas nas pastas das seções entram como tabelas.' });
+      else if (g.provider === 'm365') files.push({ path: `${folder}/COLOQUE-EXPORTS-AQUI.txt`, content: 'Coloque aqui a planilha .xlsx do assessment do Microsoft 365 (abas Summary, Licenses, Mailboxes, SharePoint, OneDrive, MFA, SecureScore…). Ela é reconhecida pelas abas.' });
       else if (g.provider) files.push({ path: `${folder}/COLOQUE-EXPORTS-AQUI.txt`, content: `Coloque aqui os exports de ${(BT.data.providers[g.provider] || { display: g.title }).display} com estes nomes:\n  servidores.csv/.xlsx  → inventário de VMs/instâncias\n  storage.csv           → buckets, volumes, discos\n  redes.csv             → ${g.provider === 'oci' ? 'VCNs' : g.provider === 'azure' ? 'VNets' : 'VPCs/redes'}\n  baseline.csv          → todos os recursos (contagem por tipo)\n  backup.csv, seguranca.csv → planilhas no formato das colunas do book\n  geral.csv             → Geral › Tenant (colunas no formato desta cloud)\n  security-score.csv    → Cloud Security Score (Conta; Pontuação 0–100; Fonte; Detalhe)\n  security-recomendacoes.csv, security-alertas.csv → recomendações e alertas do Security Score\nO conteúdo é detectado automaticamente; os nomes só indicam o destino.` });
     });
     files.push({ path: 'book/objetivo.txt', content: 'Apresentar a visão técnica e operacional do ambiente do cliente, consolidando inventário, topologia, segurança, incidentes e recomendações técnicas.' });

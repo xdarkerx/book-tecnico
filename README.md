@@ -395,6 +395,28 @@ Microsoft. O book recebe o que a sua conta pode ver.
 - **Aplicativos usados:** os da Microsoft para linha de comando (Azure CLI e Graph Command Line Tools). Se a empresa bloqueia
   esses, informe um *Client ID próprio* (aplicativo público, URI de redirecionamento `http://localhost`).
 
+#### Google Workspace
+Mesmas seções do Microsoft 365, num menu **Google Workspace** próprio (criado na primeira sincronização):
+
+| Seção | O que vem |
+|---|---|
+| **Geral** | domínio principal, domínios, usuários, ativos, suspensos/arquivados e licenciados |
+| **Licenças** | compradas, atribuídas e livres por edição (relatório de uso do cliente) + gráfico |
+| **Drive** | uso do Google Drive por usuário, indicadores e gráfico dos maiores |
+| **Gmail** | uso das caixas, última atividade, caixas sem atividade há 1 ano ou mais |
+| **Segurança** | contas ativas sem verificação em duas etapas, super administradores e delegados, alertas do **Alert Center** no mês e SPF/DMARC/DKIM (seletor `google`) de cada domínio |
+| **Saúde dos serviços** | incidentes do painel de status público do Google Workspace no mês |
+
+As recomendações (2SV, DMARC/DKIM, excesso de super admins, alertas altos em aberto, licenças sobrando) vão para
+**Operações › Melhorias**. Não existe um "Secure Score" do Google pela API, então essa parte não tem pontuação.
+
+**Configuração:** no Google Cloud, crie uma **conta de serviço** e uma chave JSON e ative as APIs *Admin SDK*,
+*Enterprise License Manager* e *Alert Center*. No **Admin Console › Segurança › Acesso e controle de dados ›
+Controles de API › Delegação em todo o domínio**, adicione o Client ID da conta de serviço com os escopos mostrados
+em 🔑 Conexões › Google Workspace (todos de leitura). Na conexão, informe o **e-mail de um super administrador** —
+a conta de serviço lê em nome dele, sem alterar nada. Os relatórios de uso do Google chegam com 2 a 4 dias de
+atraso: o Book Técnico usa o dia mais recente que já tem dados.
+
 #### Padrões da equipe (o que já vem marcado)
 Em **⚙️ Configurações › Administrador › 📋 Padrões da equipe** (só administradores) ficam os padrões da equipe. Valem para books **criados do zero**; um book
 copiado (⧉ próximo mês) mantém o que estava no original e os books antigos não mudam.

@@ -524,7 +524,7 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     const J = (x) => JSON.parse(JSON.stringify(x));
     const prevP = BT.data.providers;
     BT.book = BT.book || {};
-    for (const x of ['blocks/kpi.js', 'data/providers.js', 'import/detect.js', 'import/wizard.js', 'import/zip-import.js', 'import/m365.js', 'import/auto-text.js', 'book/renderer.js']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', x), 'utf8'), { window: { BT }, console });
+    for (const x of ['blocks/kpi.js', 'data/providers.js', 'import/detect.js', 'import/wizard.js', 'import/zip-import.js', 'import/m365.js', 'import/gws.js', 'import/auto-text.js', 'book/renderer.js']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', x), 'utf8'), { window: { BT }, console });
     BT.core.utils.today = () => '01/12/2026'; BT.core.utils.monthLabel = (m, a) => `Novembro de ${a}`; BT.core.utils.clone = J;
     BT.importer.mappers.raw = BT.importer.mappers.raw || { key: 'raw', dynamicColumns: (sh) => sh.fields.map((x) => ({ key: x, name: x, on: true })), map: (sh) => sh.rows.map((r) => Object.assign({}, r)) };
     BT.importer.mappers.servers = BT.importer.mappers.servers || { key: 'servers', summary: () => [] };
@@ -629,6 +629,30 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     assert.ok(sx.blocks.some((b) => b.type === 'score') && g365.sections.some((x) => x.title === 'Exchange') && /26,3%/.test(sx.blocks.find((b) => b.type === 'text').data.html));
     ok('Microsoft 365: usa o menu feito à mão (sem provedor) e a seção "Security", com texto breve');
     assert.deepStrictEqual(J(BT.importer.m365.findings([{ kind: 'm365_domains', rows: [{ 'Domínio': 'x.com', SPF: 'Não verificado', DMARC: 'Não', 'Política DMARC': '' }] }]).map((r) => r.Achado)), ['DMARC ausente em x.com']); ok('Microsoft 365: domínio sem resposta de DNS não vira recomendação');
+    // Google Workspace: as mesmas seções do Microsoft 365, num menu próprio
+    {
+      const R = (kind, rows) => ({ kind, name: kind, fields: Object.keys(rows[0] || {}), rows });
+      const res = [R('tenant', [{ 'Tenant': 'ACME', 'Usuários': '3', 'Ativos': '2', 'Bloqueados': '1', 'Domínios': '2' }]), R('gws_licenses', [{ 'Licença': 'Workspace Business Standard', 'Compradas': '50', 'Atribuídas': '30', 'Livres': '20' }]),
+        R('gws_drive', [{ 'Usuário': 'Ana', 'Conta': 'a@x', 'Uso (GB)': '2,00', 'Última atividade': '' }]), R('gws_gmail', [{ 'Nome': 'Ana', 'E-mail': 'a@x', 'Uso (GB)': '1,00', 'Última atividade': '2020-01-01', 'Criada em': '' }]),
+        R('gws_2sv', [{ 'Nome': 'Caio', 'Usuário': 'c@x', '2SV obrigatória': 'Não', 'Último login': 'Nunca' }]), R('gws_admins', [{ 'Função': 'Super administrador', 'Nome': 'Ana', 'Usuário': 'a@x' }]),
+        R('gws_alerts', []), R('gws_domains', [{ 'Domínio': 'x.com', SPF: 'Sim', DMARC: 'Sim', 'Política DMARC': 'none', 'DKIM (google._domainkey)': 'Não' }]),
+        R('gws_health', [{ 'ID': 'g1', 'Serviço': 'Gmail', 'Tipo': 'Incidente', 'Título': 't', 'Início': '2026-11-05', 'Resolvido': 'Sim' }])];
+      assert.deepStrictEqual(J(BT.importer.gws.findings(res).map((r) => [r.Prioridade, r.Achado])), [['Alta', '1 conta ativa sem verificação em duas etapas'], ['Média', 'DMARC só em monitoramento em x.com'], ['Média', 'DKIM do Google não publicado em x.com'], ['Baixa', '20 de 50 licenças Workspace Business Standard livres']]);
+      ok('Google Workspace: melhorias (2SV, DMARC, DKIM, licenças livres)');
+      const gi = await BT.importer.gws.items(res, { key: { ano: '2026', mes: '11' } });
+      const T4 = { meta: {}, groups: [{ id: 'op', title: 'Operações', sections: [] }] };
+      BT.importer.zip.prepare(gi, T4); await BT.importer.zip.applyItems(T4, gi, {});
+      const gw = T4.groups.find((x) => x.provider === 'gws');
+      assert.deepStrictEqual(J([gw.title, gw.sections.map((x) => x.title)]), ['Google Workspace', ['Geral', 'Licenças', 'Drive', 'Gmail', 'Segurança', 'Saúde dos serviços']]);
+      assert.ok(T4.groups.find((x) => x.id === 'op').sections.some((x) => x.blocks.some((b) => b.type === 'table' && /Google Workspace/.test(b.data.title))));
+      const gml = gw.sections.find((x) => x.title === 'Gmail');
+      assert.ok(gml.blocks.some((b) => b.type === 'kpi' && b.data.items.some((i) => /sem atividade/i.test(i.label) && i.value === '1')));
+      ok('Google Workspace: menu próprio com Geral, Licenças, Drive, Gmail, Segurança e Saúde; melhorias em Operações');
+      BT.importer.autoText.apply(T4);
+      const txt = (t) => (gw.sections.find((x) => x.title === t).blocks.find((b) => b.type === 'text') || { data: {} }).data.html || '';
+      assert.ok(/Google Workspace tem 3 usuários/.test(txt('Geral')) && /sem verificação em duas etapas/.test(txt('Segurança')) && /O Google publicou/.test(txt('Saúde dos serviços')) && /caixa do Gmail/.test(txt('Gmail')));
+      ok('Google Workspace: textos breves de cada seção');
+    }
     // mês sem nenhum item: a planilha copiada do mês anterior é esvaziada
     {
       const sec = { id: 'sg', title: 'Segurança', blocks: [{ id: 'mf', type: 'table', data: { title: 'Contas sem MFA', columns: [{ name: 'Nome' }, { name: 'Usuário' }], rows: [['A', 'a@x']] } }] };
