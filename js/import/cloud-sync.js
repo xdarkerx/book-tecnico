@@ -650,11 +650,11 @@
       onStatus('Pronto — abrindo a revisão…', 1, 1);
       const { items, errors } = res;
       m.close();
-      if (errors.length) BT.ui.toast('Alguns itens falharam: ' + errors.join(' | '), { type: 'err', ms: 14000 });
-      if (!items.length) return;
+      // sem itens: o aviso vai num toast; com itens, fica dentro da revisão (o toast cobria o botão Aplicar)
+      if (!items.length) { if (errors.length) BT.ui.toast('Alguns itens falharam: ' + errors.join(' | '), { type: 'err', ms: 14000 }); return; }
       // guarda as escolhas desta sincronização: a geração automática do book do próximo mês usa as mesmas
       const saveProfile = ({ risks }) => { const prof = Object.assign({}, pf, { risks, area: key.area }); delete prof.period; BT.api.saveSyncProfile && BT.api.saveSyncProfile(key.cliente, prof).catch(() => {}); };
-      BT.importer.zip.review(items, null, null, '🔄 Sincronizar — revisar e escolher itens', { onApplied: saveProfile });
+      BT.importer.zip.review(items, null, null, '🔄 Sincronizar — revisar e escolher itens', { onApplied: saveProfile, warnings: errors });
     };
     const btn = h('button', { class: 'btn btn-primary btn-sm', onclick: go }, '🔄 Buscar dados');
     const KCATS = [['Infraestrutura', ['servers', 'storage', 'network', 'backup']], ['Inventário', ['baseline', 'tenant']], ['Segurança', ['score', 'vulns']]];

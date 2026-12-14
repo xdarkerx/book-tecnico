@@ -82,3 +82,6 @@
 .lg-rep.missing{border-left:3px solid #e0a020}
 .lg-rep.errors{border-left:3px solid #d0405a}
 .lg-rep.notes{border-left:3px solid var(--p)}
+/* avisos da sincronização dentro da revisão (antes num toast que cobria o botão Aplicar) */
+.wz-warn{margin:0 0 12px;padding:10px 14px;border-radius:var(--r);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent);font-size:12px;line-height:1.5;color:var(--tx2)}
+.wz-warn ul{margin:4px 0 0;padding-left:18px}

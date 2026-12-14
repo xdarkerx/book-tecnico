@@ -577,6 +577,7 @@
       }
 
       if (introEl) body.appendChild(introEl);
+      if (hooks.warnings && hooks.warnings.length) body.appendChild(h('div', { class: 'wz-warn', role: 'status' }, [h('b', {}, `⚠ ${hooks.warnings.length === 1 ? 'Um item não veio' : hooks.warnings.length + ' itens não vieram'} — o resto pode ser aplicado normalmente:`), h('ul', {}, hooks.warnings.map((w) => h('li', {}, w)))]));
       const usable = items.filter((i) => i.kind !== 'error' && !(i.kind === 'data' && !i.items.length));
       const allOn = usable.length && usable.every((i) => i.include);
       body.appendChild(h('div', { class: 'wz-toolbar', style: { marginBottom: '8px' } }, [
