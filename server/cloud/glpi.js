@@ -33,7 +33,19 @@ async function session(cfg) {
   };
 }
 
+const when = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+/** Modo "sessão do navegador": o que o favorito mandou da aba do GLPI (glpi-browser.js). */
+function dropOf(cfg) {
+  const d = cfg._drop;
+  if (!d || !Array.isArray(d.tickets)) throw new Error('Ainda não chegou nada do GLPI: abra o GLPI em outra aba (já logado) e clique no favorito "Book Técnico ← GLPI" (🔑 Conexões › GLPI).');
+  return d;
+}
+
 async function test(cfg) {
+  if (cfg.authMode === 'browser') {
+    const d = dropOf(cfg);
+    return { message: `${d.count} chamado(s) recebidos da aba do GLPI em ${when(d.at)}${d.user ? ' (' + d.user + ')' : ''}. Para atualizar, clique de novo no favorito.` };
+  }
   const s = await session(cfg);
   try {
     const me = await s.get('/getFullSession');
@@ -47,6 +59,14 @@ async function pull(cfg, kind, opts = {}) {
   const now = new Date();
   const from = opts.from ? new Date(opts.from + 'T00:00:00') : new Date(now.getFullYear(), now.getMonth(), 1);
   const to = opts.to ? new Date(opts.to + 'T23:59:59') : now;
+  if (cfg.authMode === 'browser') {
+    const d = dropOf(cfg);
+    const out = summarize(d.tickets, cfg, from, to);
+    // o favorito traz os últimos 13 meses: avisa quando o período do book não está todo coberto
+    if (d.at < to.getTime()) out.push({ kind: 'warning', message: `GLPI: chamados coletados da aba do navegador em ${when(d.at)} — o que mudou depois disso não entrou. Para atualizar, clique de novo no favorito e sincronize.` });
+    if (d.since && from < new Date(String(d.since).replace(' ', 'T'))) out.push({ kind: 'warning', message: `GLPI: a coleta pelo navegador começa em ${new Date(String(d.since).replace(' ', 'T')).toLocaleDateString('pt-BR')}; chamados abertos antes disso não entraram.` });
+    return out;
+  }
   const s = await session(cfg);
   const tickets = [];
   try {
@@ -59,7 +79,11 @@ async function pull(cfg, kind, opts = {}) {
       if (list.length < 200 || oldest < from) break;
     }
   } finally { s.close(); }
+  return summarize(tickets, cfg, from, to);
+}
 
+/** Chamados (formato da API: /Ticket?expand_dropdowns=true) → indicadores, gráficos e planilha do período. */
+function summarize(tickets, cfg, from, to) {
   const ent = String(cfg.entity || '').toLowerCase();
   const inPeriod = tickets.filter((t) => {
     const d = new Date(String(t.date || '').replace(' ', 'T'));
@@ -97,4 +121,4 @@ async function pull(cfg, kind, opts = {}) {
   return [{ kind: 'tickets', name: 'GLPI', summary, sheets: { tickets: U.sheet('raw', 'Chamados (GLPI)', rows) } }];
 }
 
-module.exports = { label: 'GLPI', test, pull };
+module.exports = { label: 'GLPI', test, pull, summarize };

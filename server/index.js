@@ -19,6 +19,7 @@ const storage = require('./storage');
 const { httpError, clientIp } = require('./storage/common');
 const cloud = require('./cloud');
 const msUser = require('./cloud/ms-user'); // Azure e Microsoft 365 com a conta da pessoa
+const glpiBrowser = require('./cloud/glpi-browser'); // GLPI pela sessão de outra aba do navegador
 const snmpConn = require('./cloud/snmp'); // comunidades por storage (mascarar/restaurar nas conexões)
 const pages = require('./html-include');
 const auth = require('./auth');
@@ -160,9 +161,25 @@ async function msConn(q, provider) {
   return (await storage.api.getConnections(q.cliente)).providers?.[provider];
 }
 
+/** GLPI pela sessão do navegador: a conexão (precisa estar nesse modo) e onde fica o que a aba do GLPI mandou. */
+async function glpiConn(q) {
+  if (!q.cliente || !isProv(q.provider) || provType(q.provider) !== 'glpi') throw httpError(400, 'Conexão do GLPI inválida.');
+  const cfg = (await storage.api.getConnections(q.cliente)).providers?.[q.provider];
+  if (!cfg || cfg.authMode !== 'browser') throw httpError(400, 'Esta conexão do GLPI não está no modo "Sessão do navegador". Salve as conexões e tente de novo.');
+  if (!glpiBrowser.originOf(cfg.url || '')) throw httpError(400, 'Informe a URL do GLPI na conexão e salve.');
+  return cfg;
+}
+const glpiDropId = (cliente, provider) => `${cliente}/${provider}`;
+/** Teste e sincronização: o modo navegador lê a última entrega da aba do GLPI. */
+async function withGlpiDrop(cliente, provider, cfg) {
+  if (provType(provider) !== 'glpi' || !cfg || cfg.authMode !== 'browser') return cfg;
+  return Object.assign({}, cfg, { _drop: await storage.api.kvGet('glpi_drops', glpiDropId(cliente, provider)) });
+}
+
 // ── login e permissões ────────────────────────────────────
 const PUBLIC_API = new Set(['GET /api/health', 'GET /api/auth/me', 'POST /api/auth/login', 'POST /api/auth/logout', 'POST /api/auth/setup',
-  'GET /api/auth/saml/login', 'POST /api/auth/saml/acs', 'GET /api/auth/saml/metadata']);
+  'GET /api/auth/saml/login', 'POST /api/auth/saml/acs', 'GET /api/auth/saml/metadata',
+  'GET /api/cloud/glpi/receber']); // janelinha do GLPI: sem login, mostra o aviso em HTML (e não um JSON 401)
 /** Rotas que mudam a configuração do sistema: só administradores (com login ligado). */
 const ADMIN_API = new Set(['GET /api/connections/export', 'POST /api/settings/storage', 'PUT /api/settings/mongo', 'POST /api/settings/mongo/test', 'POST /api/settings/storage/delete',
   'GET /api/users', 'PUT /api/users', 'DELETE /api/users', 'DELETE /api/users/sessions', 'GET /api/auth/config', 'PUT /api/auth/config',
@@ -313,7 +330,27 @@ async function api(req, res, url) {
     case 'POST /api/cloud/test': {
       const { provider } = await readBody(req);
       const cfg = (await storage.api.getConnections(q.cliente)).providers?.[provider];
-      return send(res, 200, await cloud.test(provType(provider), msUser.attach(msWho(req, me), q.cliente, provider, provType(provider), cfg)));
+      return send(res, 200, await cloud.test(provType(provider), msUser.attach(msWho(req, me), q.cliente, provider, provType(provider), await withGlpiDrop(q.cliente, provider, cfg))));
+    }
+    // ── GLPI pela sessão do navegador: favorito na aba do GLPI → janelinha → servidor (cloud/glpi-browser.js) ──
+    case 'GET /api/cloud/glpi/receber': {
+      const page = (o) => send(res, 200, glpiBrowser.receiverHtml(o), { 'Content-Type': MIME['.html'], 'Cross-Origin-Opener-Policy': 'unsafe-none' });
+      if (auth.enabled() && !me) return page({ error: 'Entre no Book Técnico neste navegador e clique no favorito de novo.' });
+      let cfg; try { cfg = await glpiConn(q); } catch (e) { return page({ error: e.message }); }
+      return page({ glpiOrigin: glpiBrowser.originOf(cfg.url), cliente: q.cliente, provider: q.provider, nome: cfg.name || '' });
+    }
+    case 'GET /api/cloud/glpi/bookmarklet': {
+      const cfg = await glpiConn(q);
+      if (!/^https?:\/\/[^/\s]+$/i.test(String(q.origin || ''))) throw httpError(400, 'Endereço do Book Técnico inválido.');
+      const d = await storage.api.kvGet('glpi_drops', glpiDropId(q.cliente, q.provider));
+      return send(res, 200, { code: glpiBrowser.bookmarklet(q.origin, q.cliente, q.provider), glpi: glpiBrowser.originOf(cfg.url), last: d ? { at: d.at, count: d.count, since: d.since } : null });
+    }
+    case 'POST /api/cloud/glpi/drop': {
+      await glpiConn(q);
+      const d = glpiBrowser.clean(await readBody(req));
+      await storage.api.kvSet('glpi_drops', glpiDropId(q.cliente, q.provider), d);
+      logs.audit('connections.glpi-drop', `GLPI: ${d.count} chamado(s) recebidos da aba do navegador para o cliente ${q.cliente}`);
+      return send(res, 200, { count: d.count, at: d.at });
     }
     // ── Azure e Microsoft 365 com a conta da pessoa (a sessão fica no servidor, nunca no navegador nem no banco) ──
     case 'GET /api/cloud/ms/session': {
@@ -339,7 +376,7 @@ async function api(req, res, url) {
     case 'POST /api/cloud/pull': {
       const { provider, kinds, from, to, severities, onlyWithAlerts, newOnly, backupMode } = await readBody(req);
       const cfg = (await storage.api.getConnections(q.cliente)).providers?.[provider];
-      return send(res, 200, await cloud.pull(provType(provider), msUser.attach(msWho(req, me), q.cliente, provider, provType(provider), cfg), kinds, { from, to, severities, onlyWithAlerts: !!onlyWithAlerts, newOnly: !!newOnly, backupMode: ['jobs', 'policies', 'both'].includes(backupMode) ? backupMode : 'both' }));
+      return send(res, 200, await cloud.pull(provType(provider), msUser.attach(msWho(req, me), q.cliente, provider, provType(provider), await withGlpiDrop(q.cliente, provider, cfg)), kinds, { from, to, severities, onlyWithAlerts: !!onlyWithAlerts, newOnly: !!newOnly, backupMode: ['jobs', 'policies', 'both'].includes(backupMode) ? backupMode : 'both' }));
     }
   }
   throw httpError(404, 'Rota não encontrada: ' + route);

@@ -145,6 +145,24 @@ async function main() {
   assert.strictEqual((await call('GET', '/api/clients')).status, 401); assert.strictEqual((await call('GET', '/api/health')).status, 200); ok('com login ligado, a API exige sessão (health continua público)');
   const users0 = JSON.parse(fs.readFileSync(path.join(DATA, 'settings.json'), 'utf8'));
   assert.ok(users0.auth.enabled); ok('configuração do login em data/settings.json');
+  // GLPI pela sessão do navegador: favorito na aba do GLPI → janelinha → servidor (com o login do app)
+  assert.strictEqual((await call('PUT', '/api/connections?cliente=acme', { providers: { glpi: { authMode: 'browser', url: 'https://glpi.acme.com/glpi' } } }, ana)).status, 200);
+  assert.ok(/Entre no Book Técnico/.test((await call('GET', '/api/cloud/glpi/receber?cliente=acme&provider=glpi')).data)); ok('GLPI navegador: janelinha sem login do app pede para entrar (sem dados)');
+  const rcv = (await call('GET', '/api/cloud/glpi/receber?cliente=acme&provider=glpi', null, ana)).data;
+  assert.ok(rcv.includes('"glpi":"https://glpi.acme.com"') && !rcv.includes('<script>alert')); ok('GLPI navegador: janelinha só aceita a origem do GLPI da conexão');
+  const bm = (await call('GET', '/api/cloud/glpi/bookmarklet?cliente=acme&provider=glpi&origin=' + encodeURIComponent('http://localhost:8090'), null, ana)).data;
+  assert.ok(/^javascript:/.test(bm.code) && decodeURIComponent(bm.code).includes('"http://localhost:8090","acme","glpi"') && bm.last === null); ok('GLPI navegador: favorito com o endereço do app, cliente e conexão');
+  assert.strictEqual((await call('GET', '/api/cloud/glpi/bookmarklet?cliente=acme&provider=glpi&origin=javascript:x', null, ana)).status, 400); ok('GLPI navegador: endereço do app inválido recusado');
+  const dropBody = { since: '2025-09-01 00:00:00', tickets: [{ id: 5, name: 'Link caiu', date: '2026-09-03 10:00:00', solvedate: '2026-09-03 12:00:00', status: 5, priority: 4, type: 1, itilcategories_id: 'Rede', evil: '<x>' },
+    { id: 6, name: 'x'.repeat(500), date: '2026-09-04 10:00:00', status: 2, priority: 9, type: 2 }, { id: 7, date: 'ontem' }] };
+  assert.strictEqual((await call('POST', '/api/cloud/glpi/drop?cliente=acme&provider=glpi', dropBody, ana, { origin: 'https://glpi.acme.com' })).status, 403); ok('GLPI navegador: gravação vinda de outro site bloqueada');
+  assert.strictEqual((await call('POST', '/api/cloud/glpi/drop?cliente=acme&provider=glpi', dropBody)).status, 401); ok('GLPI navegador: gravação exige o login do app');
+  assert.strictEqual((await call('POST', '/api/cloud/glpi/drop?cliente=acme&provider=glpi', dropBody, ana)).data.count, 2); ok('GLPI navegador: chamados gravados (inválidos descartados)');
+  const gp = (await call('POST', '/api/cloud/pull?cliente=acme', { provider: 'glpi', from: '2026-09-01', to: '2026-09-30' }, ana)).data;
+  assert.deepStrictEqual([gp.results[0].summary.total, gp.results[0].summary.resolvidos, gp.results[0].summary.mttrHoras], [2, 1, 2]);
+  assert.ok(gp.results[0].sheets.tickets.rows.every((r) => !('evil' in r)) && gp.results[0].sheets.tickets.rows[1]['Título'].length === 300); ok('GLPI navegador: sincronização usa a última entrega da aba');
+  assert.ok(gp.errors.some((e) => /coletados da aba do navegador/.test(e.message)) === false); ok('GLPI navegador: sem aviso quando a coleta cobre o período');
+  await call('PUT', '/api/connections?cliente=acme', { providers: {} }, ana);
   assert.strictEqual((await call('PUT', '/api/users', { username: 'bruno', name: 'Bruno Lima', password: 'senha-bruno-1' }, ana)).status, 200); ok('admin cria usuário');
   const list0 = (await call('GET', '/api/users', null, ana)).data;
   assert.strictEqual(list0.length, 2); assert.ok(!JSON.stringify(list0).includes('hash') && !JSON.stringify(list0).includes('salt')); ok('lista de usuários sem hash/salt');

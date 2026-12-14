@@ -104,6 +104,7 @@
     saveAutomation: (c, b) => http('PUT', '/api/automation?cliente=' + encodeURIComponent(slug(c)), b),
     runAutomation: (c, month) => http('POST', '/api/automation/run?cliente=' + encodeURIComponent(slug(c)), month || {}),
     saveSyncProfile: (c, p) => http('PUT', '/api/automation/profile?cliente=' + encodeURIComponent(slug(c)), p),
+    glpiBookmarklet: (c, p) => http('GET', `/api/cloud/glpi/bookmarklet?cliente=${encodeURIComponent(slug(c))}&provider=${encodeURIComponent(p)}&origin=${encodeURIComponent(location.origin)}`),
     msSession: (c, p) => http('GET', `/api/cloud/ms/session?cliente=${encodeURIComponent(slug(c))}&provider=${encodeURIComponent(p)}`),
     msLogin: (c, provider, mode) => http('POST', '/api/cloud/ms/login?cliente=' + encodeURIComponent(slug(c)), { provider, mode }),
     msStatus: (id) => http('GET', '/api/cloud/ms/login?id=' + encodeURIComponent(id)),

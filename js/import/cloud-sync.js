@@ -111,7 +111,12 @@
     glpi: {
       help: 'Preenche <b>Incidentes</b> com os chamados do período (indicadores, gráficos por status/categoria e a planilha). Habilite a API REST em <i>Configurar › Geral › API</i>; o token pessoal fica em <i>Preferências › Chaves de acesso remoto</i>.',
       fields: [['url', 'URL do GLPI', 'https://glpi.empresa.com'], ['appToken', 'App-Token (cliente da API)', '', 'secret'], ['userToken', 'Token de usuário (API token)', '', 'secret'], ['user', 'ou usuário', ''], ['password', 'senha', '', 'secret'],
-        ['entity', 'Entidade (filtra pelo nome, opcional)', 'Nome da entidade'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+        ['entity', 'Entidade (filtra pelo nome, opcional)', 'Nome da entidade'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']],
+      // sem token: o login é feito no próprio GLPI, em outra aba (SSO, MFA…), e um favorito traz os chamados de lá (server/cloud/glpi-browser.js)
+      modes: [['', '🔑 Token da API'], ['browser', '🌐 Sessão do navegador (outra aba)']],
+      userMode: 'browser',
+      userHelp: 'Para quando o GLPI não tem a API liberada ou o login é por SSO/MFA. Você entra no GLPI normalmente em outra aba e clica no favorito <b>Book Técnico ← GLPI</b>: ele exporta os chamados dos últimos 13 meses (e os ainda abertos) com a sessão daquela aba e entrega aqui. O cookie e a senha do GLPI não saem do navegador. A sincronização e o book automático usam a última entrega.',
+      userFields: [['url', 'URL do GLPI (como aparece na barra de endereço)', 'https://glpi.empresa.com'], ['entity', 'Entidade (filtra pelo nome, opcional)', 'Nome da entidade']]
     },
     wazuh: {
       help: 'Preenche <b>Vulnerabilidades</b> com os CVEs dos agentes (um por linha, com os servidores afetados), indicadores e gráfico por severidade. Use um usuário da API do manager (porta 55000) com leitura de agentes. <b>Wazuh 4.8 ou mais novo:</b> os CVEs ficam no indexer (porta 9200): informe o endereço e um usuário com leitura do índice <code>wazuh-states-vulnerabilities-*</code>.',
@@ -224,7 +229,8 @@
         h('div', { class: 'fd' }, [h('label', {}, 'Nome da conta (aparece no book)'), h('input', { class: 'inp', value: cfg.name || '', placeholder: 'ex.: PRD, HML', oninput: (e) => { cfg.name = e.target.value.trim(); const b = form.querySelector('.cx-accounts .btn-primary .acc-name'); if (b) b.textContent = accName(data.providers, curKey); const t = form.querySelector('.acc-on'); if (t) t.textContent = onLabel(); } })]),
         h('button', { class: 'btn btn-ghost btn-xs btn-del', title: 'Remover esta conta', onclick: removeAccount }, '🗑 Remover conta')
       ]));
-      const F = FORMS[cur]; const asUser = !!F.userFields && cfg.authMode === 'user';
+      const F = FORMS[cur]; const userMode = F.userMode || 'user'; const asUser = !!F.userFields && cfg.authMode === userMode;
+      const modes = F.modes || [['', '🔑 App Registration'], ['user', '👤 Minha conta Microsoft']];
       const on = h('input', { type: 'checkbox', checked: isOn(cfg), onchange: (e) => { cfg.enabled = e.target.checked; drawTabs(); } });
       const touch = () => { if (cfg.enabled === false || !on.checked) { cfg.enabled = true; on.checked = true; drawTabs(); } };
       const fieldsBox = (list) => h('div', { class: 'fg fg2' }, list.map(([k, label, ph, type]) => {
@@ -236,15 +242,61 @@
         ]);
       }));
       form.append(
-        F.userFields ? h('div', { class: 'cx-mode', role: 'group', 'aria-label': 'Como conectar' }, [['', '🔑 App Registration'], ['user', '👤 Minha conta Microsoft']].map(([v, l]) =>
-          h('button', { class: 'btn btn-xs ' + ((cfg.authMode === 'user') === (v === 'user') ? 'btn-primary' : 'btn-sec'), 'aria-pressed': String((cfg.authMode === 'user') === (v === 'user')), onclick: () => { if (v) cfg.authMode = v; else delete cfg.authMode; drawForm(); } }, l))) : '',
+        F.userFields ? h('div', { class: 'cx-mode', role: 'group', 'aria-label': 'Como conectar' }, modes.map(([v, l]) =>
+          h('button', { class: 'btn btn-xs ' + (asUser === (v === userMode) ? 'btn-primary' : 'btn-sec'), 'aria-pressed': String(asUser === (v === userMode)), onclick: () => { if (v) cfg.authMode = v; else delete cfg.authMode; drawForm(); } }, l))) : '',
         h('div', { class: 'cx-help', html: asUser ? F.userHelp : F.help }),
         h('label', { class: 'switch', style: { marginBottom: '12px' } }, [on, h('span', { class: 'acc-on' }, onLabel())]),
         fieldsBox((asUser ? F.userFields : F.fields).filter(([k]) => !ADV.includes(k))),
-        asUser ? msBox(cfg, curKey, touch) : '',
+        asUser ? (userMode === 'browser' ? glpiBox(cfg, curKey, touch) : msBox(cfg, curKey, touch)) : '',
         asUser ? fieldsBox(F.userFields.filter(([k]) => ADV.includes(k))) : ''
       );
     };
+    /** GLPI pela sessão do navegador: o favorito (arrastar para a barra) e o que chegou por último. */
+    let glpiPoll = 0;
+    function glpiBox(cfg, key, touch) {
+      clearTimeout(glpiPoll);
+      const box = h('div', { class: 'cx-ms', 'aria-live': 'polite' });
+      const when = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      let lastAt = null;
+      const status = h('div');
+      const drawLast = (last) => {
+        lastAt = last ? last.at : null;
+        status.replaceChildren(last ? h('div', { class: 'cx-ms-on' }, ['✓ ', h('b', {}, `${last.count} chamado(s)`), ` recebidos em ${when(last.at)}`, h('span', { class: 'muted' }, ' · clique de novo no favorito para atualizar')])
+          : h('div', {}, 'Ainda não chegou nada do GLPI.'));
+      };
+      // já salva neste modo: mostra direto; senão, o botão salva e gera
+      const draw = async (saveFirst) => {
+        let r;
+        try {
+          if (saveFirst) { if (!cfg.url) throw new Error('Informe a URL do GLPI acima.'); touch(); await save(); }
+          r = await BT.api.glpiBookmarklet(clienteSlug, key);
+        } catch (e) {
+          box.replaceChildren(h('div', { class: 'cx-ms-row' }, [h('button', { class: 'btn btn-primary btn-sm', onclick: () => draw(true) }, '🔖 Salvar e gerar o favorito')]),
+            saveFirst ? h('div', { class: 'cx-result err' }, '✕ ' + e.message) : h('div', { class: 'muted' }, 'Informe a URL do GLPI e clique no botão: ele salva a conexão e mostra o favorito para a barra do navegador.'));
+          return;
+        }
+        drawLast(r.last);
+        const link = h('a', { class: 'btn btn-primary btn-sm cx-bookmarklet', href: r.code, title: 'Arraste para a barra de favoritos', onclick: (e) => { e.preventDefault(); BT.ui.toast('Arraste este botão para a barra de favoritos e clique nele na aba do GLPI.', { ms: 5000 }); } }, `📥 Book Técnico ← GLPI (${data.nome})`);
+        box.replaceChildren(
+          h('ol', { class: 'cx-steps' }, [
+            h('li', {}, ['Arraste o botão para a barra de favoritos (', h('kbd', {}, 'Ctrl+Shift+B'), ' mostra a barra): ', link]),
+            h('li', {}, ['Abra o GLPI e entre normalmente: ', h('a', { class: 'cx-link', href: /^https?:\/\//i.test(cfg.url || '') ? cfg.url : r.glpi, target: '_blank', rel: 'noopener noreferrer' }, cfg.url || r.glpi)]),
+            h('li', {}, 'Na aba do GLPI, clique no favorito. Uma janelinha do Book Técnico mostra quantos chamados chegaram.'),
+            h('li', {}, 'Volte aqui e sincronize (📥 Importar › 🔄 Sincronizar).')]),
+          h('div', { class: 'cx-ms-row' }, [h('button', { class: 'btn btn-ghost btn-xs', onclick: () => navigator.clipboard.writeText(r.code).then(() => BT.ui.toast('Código do favorito copiado ✓ — crie um favorito e cole no endereço (URL).', { type: 'ok', ms: 6000 }), () => {}) }, '📋 Copiar código do favorito')]),
+          status,
+          h('div', { class: 'cx-help', style: { margin: '8px 0 0' } }, '🔒 O favorito só funciona para este cliente e esta conexão. A janelinha só aceita dados vindos do endereço do GLPI acima. Se o GLPI abrir por outro endereço, corrija a URL e arraste o favorito de novo.'));
+        // atualiza sozinho quando a janelinha grava
+        const tick = async () => {
+          if (!box.isConnected) return;
+          try { const x = await BT.api.glpiBookmarklet(clienteSlug, key); if (x.last && x.last.at !== lastAt) { drawLast(x.last); BT.ui.toast(`GLPI: ${x.last.count} chamado(s) recebidos ✓`, { type: 'ok' }); } } catch (e) { /* tenta de novo */ }
+          glpiPoll = setTimeout(tick, 4000);
+        };
+        glpiPoll = setTimeout(tick, 4000);
+      };
+      draw(false);
+      return box;
+    }
     /** "Minha conta Microsoft": entrar, quem está conectado e sair. A senha só é digitada na página da Microsoft. */
     let msRun = null; // login em andamento
     const stopMs = (cancel) => { if (!msRun) return; clearTimeout(msRun.timer); if (cancel) BT.api.msCancel(msRun.id).catch(() => {}); msRun = null; };

@@ -183,3 +183,8 @@ body.start-open{overflow:hidden}
 .cp:has(> span > small){align-items:flex-start;padding-top:10px;padding-bottom:10px}
 /* itens soltos de um bloco de opções (slider, chave, grade extra) ganham um respiro entre si */
 .opt-group > :not(.src-row-lbl) + *{margin-top:8px}
+/* GLPI pela sessão do navegador: passos e o favorito para arrastar (cloud-sync.js › glpiBox) */
+.cx-steps{margin:0 0 10px;padding-left:20px;line-height:1.7}
+.cx-steps li{margin:4px 0}
+.cx-bookmarklet{cursor:grab;margin-left:4px;text-decoration:none}
+.cx-steps kbd{font:600 11px var(--mono,monospace);padding:1px 5px;border:1px solid var(--bd);border-radius:4px;background:var(--sf2)}

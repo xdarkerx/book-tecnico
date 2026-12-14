@@ -346,7 +346,16 @@ Configure-os nas mesmas **Conexões** do cliente. A sincronização usa o **per�
 | Fonte | Preenche |
 |---|---|
 | **Zabbix** (URL, API token ou usuário/senha, host groups) | **Capacidade:** relatório igual ao book original, com indicadores, resumo executivo, top 5 hosts com mais alertas (CPU/MEM/DISCO), top CPU, top memória, filesystems em alerta, gráfico de alertas por dia e de severidade. **Monitoramento:** hosts com CPU/memória médias, maior disco e alertas. **Servidores — Recomendações:** onde aumentar **CPU, RAM ou disco**, com prioridade. |
-| **GLPI** (URL, App-Token, token de usuário) | **Incidentes:** indicadores (chamados, incidentes, requisições, resolvidos, em aberto, backlog, tempo médio), gráficos por status, categoria e dia, e a planilha de chamados |
+| **GLPI** (URL, App-Token, token de usuário — ou **sessão do navegador**, abaixo) | **Incidentes:** indicadores (chamados, incidentes, requisições, resolvidos, em aberto, backlog, tempo médio), gráficos por status, categoria e dia, e a planilha de chamados |
+
+**GLPI pela sessão do navegador (sem token, para SSO/MFA ou API desligada):** em 🔑 Conexões › GLPI, escolha
+**🌐 Sessão do navegador**, informe a URL e clique em **Salvar e gerar o favorito**. Arraste o botão
+**📥 Book Técnico ← GLPI** para a barra de favoritos. Depois, entre no GLPI normalmente em outra aba e clique no favorito:
+ele exporta os chamados dos últimos 13 meses (e os ainda abertos) pela busca de chamados do próprio GLPI, com a sessão
+daquela aba, e abre uma janelinha do Book Técnico que grava os dados no servidor. O cookie e a senha do GLPI não saem do
+navegador; a janelinha só aceita dados vindos do endereço do GLPI da conexão e grava com o seu login do Book Técnico.
+A sincronização e o book automático usam a **última entrega**: clique no favorito antes de sincronizar o mês.
+Se o seu perfil do GLPI não puder exportar a busca de chamados, a janelinha mostra o erro e as colunas recebidas.
 
 Na sincronização do Zabbix dá para escolher as **severidades** que entram (Desastre, Alta, Média, Atenção,
 Informação, Não classificado). Também dá para **incluir ou não os servidores sem nenhum alerta** no período (planilha de Monitoramento).
