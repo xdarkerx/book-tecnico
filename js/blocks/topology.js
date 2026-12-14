@@ -185,7 +185,7 @@
     return '#' + [ch(n >> 16), ch((n >> 8) & 255), ch(n & 255)].map((v) => v.toString(16).padStart(2, '0')).join('');
   }
 
-  function tree(d, pos) {
+  function tree(d, pos, frag = { edges: [] }) {
     const m = d.model || {};
     const hidden = new Set(d.hidden || []);
     const nets = (m.networks || []).filter((n) => !hidden.has(n.id)).slice(0, 80);
@@ -203,6 +203,7 @@
       if (ids.has(o) && !parentOf[o]) parentOf[o] = hb;
       if (o === 'onprem') (onprem[hb] = onprem[hb] || []).push(l);
     });
+    (m.links || []).forEach((l) => { if (l.type === 'peering' && ids.has(l.a) && ids.has(l.b)) frag.edges.push([l.a, l.b, 'peering']); });
     const groups = [];
     for (const hb of m.hubs || []) { const kids = nets.filter((n) => parentOf[n.id] === hb.id); if (kids.length) groups.push({ hub: hb, kids }); }
     const loose = nets.filter((n) => !parentOf[n.id]);
@@ -229,9 +230,10 @@
     const dcs = [...new Set((m.hubs || []).map((x) => x.region).concat(nets.map((n) => n.region)).filter(Boolean))].slice(0, 3);
     const isVM = d.provider === 'vmware' || d.provider === 'ovm';
     pos.root = { x: rootX, y: rootY - 4, w: rootW, h: 86 };
-    out.push(isVM ? ICON.server(rootX + 14, rootY, rootW - 28, '#3d4466') : ICON.cloud(rootX + 6, rootY - 4, rootW - 12, accent));
-    out.push(`<text x="${Wt / 2}" y="${rootY + 62}" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2547">${esc(PROV_NAME[d.provider] || 'Rede')}${d.account ? ' · ' + esc(d.account) : ''}</text>`);
-    if (dcs.length) out.push(`<text x="${Wt / 2}" y="${rootY + 77}" font-size="10" text-anchor="middle" fill="#6b7194">${esc(dcs.join(' · '))}</text>`);
+    frag.root = (isVM ? ICON.server(rootX + 14, rootY, rootW - 28, '#3d4466') : ICON.cloud(rootX + 6, rootY - 4, rootW - 12, accent))
+      + `<text x="${Wt / 2}" y="${rootY + 62}" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2547">${esc(PROV_NAME[d.provider] || 'Rede')}${d.account ? ' · ' + esc(d.account) : ''}</text>`
+      + (dcs.length ? `<text x="${Wt / 2}" y="${rootY + 77}" font-size="10" text-anchor="middle" fill="#6b7194">${esc(dcs.join(' · '))}</text>` : '');
+    out.push(frag.root);
     const line = (pts, color = '#9aa3c7') => lines.push(`<path d="M${pts.map((p) => p.map((v) => Math.round(v * 10) / 10).join(',')).join(' L')}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round"/>`);
     const card = (n, nx, ry) => {
       pos[n.id] = { x: nx, y: ry, w: CW, h: CH };
@@ -248,7 +250,7 @@
       const devW = nVm ? Math.min(nVm, 5) * 13 + (nVm > 5 ? 16 : 0) : 0;
       if (nVm) c += devices(nx + CW - 8 - devW, ry + 52, nVm, '#8a93b5');
       tagsOf(n).filter(([k, t]) => !/^\d+ VMs?$/.test(t)).forEach(([k, t]) => { const [bg, fg] = TAG[k]; const w = 10 + t.length * 5.1; if (tx + w > nx + CW - 10 - devW) return; c += `<rect x="${tx}" y="${ry + 50}" width="${w}" height="15" rx="7.5" fill="${bg}"/><text x="${tx + w / 2}" y="${ry + 60.8}" font-size="8.8" font-weight="600" text-anchor="middle" fill="${fg}">${esc(t)}</text>`; tx += w + 4; });
-      out.push(c);
+      out.push(c); frag[n.id] = c;
     };
     let y = rootY + 100;
     let firstBus = null;
@@ -259,15 +261,18 @@
         const cx = x + gr.w / 2; const col = gr.hub ? SW : '#9aa3c7';
         let childTop;
         if (gr.hub) {
+          const hs0 = out.length;
           out.push(ICON.switch(cx - HUBW / 2, hubTop, HUBW - 16, SW));
-          pos[gr.hub.id] = { x: cx - HUBW / 2, y: hubTop, w: HUBW, h: 76 };
+          pos[gr.hub.id] = { x: cx - HUBW / 2, y: hubTop, w: HUBW, h: (onprem[gr.hub.id] || []).length ? 92 : 76 };
+          frag.edges.push(['root', gr.hub.id]); gr.kids.forEach((n) => frag.edges.push([gr.hub.id, n.id]));
           out.push(`<text x="${cx}" y="${hubTop + 58}" font-size="10" font-weight="700" text-anchor="middle" fill="${SW}" letter-spacing=".05em">${esc(String(gr.hub.type).toUpperCase())}</text><text x="${cx}" y="${hubTop + 72}" font-size="12" font-weight="600" text-anchor="middle" fill="#1f2547">${esc(cut(gr.hub.name, 26))}</text>`);
           const op = onprem[gr.hub.id] || [];
           if (op.length) { const types = [...new Set(op.map((l) => (l.type === 'dedicated' ? String(l.label || 'Dedicado').split(' · ')[0] : 'VPN')))]; out.push(`<text x="${cx}" y="${hubTop + 86}" font-size="9.5" text-anchor="middle" fill="#c23b6c">⇄ on-premises: ${esc(types.join(', '))}${op.length > 1 ? ` (${op.length})` : ''}</text>`); }
+          frag[gr.hub.id] = out.slice(hs0).join('');
           tops.push(cx);
           childTop = hubTop + 108;
           line([[cx, hubTop + 76 + (op.length ? 14 : 0)], [cx, childTop - 16]], col);
-        } else { tops.push(cx); childTop = hubTop + 20; line([[cx, hubTop - 22], [cx, childTop - 16]], col); }
+        } else { gr.kids.forEach((n) => frag.edges.push(['root', n.id])); tops.push(cx); childTop = hubTop + 20; line([[cx, hubTop - 22], [cx, childTop - 16]], col); }
         // redes: linhas de até "cols"; a 1ª ligada ao hub por cima, as de baixo por um tronco à esquerda do bloco
         const rowW = gr.cols * CW + (gr.cols - 1) * G; const x0 = cx - rowW / 2; const sx = x0 - 9;
         const rows = Math.ceil(gr.kids.length / gr.cols);
@@ -351,6 +356,8 @@
     pc: ['💻 Estação', '#5a6280', (x, y, s, c) => ICON.desktop(x + 2, y + 2, s - 4, c).replace(/stroke-width="1.6"/g, 'stroke-width="2.4"')]
   };
   const LINK = {
+    auto: ['Ligação', '#9aa3c7', '', 1.8], // árvore da topologia (cloud → hub → rede) no modo livre
+    peering: ['↔ Peering', '#00a383', '5 3', 1.8],
     vpn: ['🔒 VPN', '#c23b6c', '6 4', 2],
     mpls: ['🛰️ MPLS', '#8a6408', '', 2.6],
     dedicated: ['⚡ Link dedicado', '#00845f', '', 2.6],
@@ -375,7 +382,13 @@
   }
   const PER = 6; // itens por linha
   const rowW = (n) => Math.min(n, PER) * (IW + 18) - 18 + 2 * PAD;
-  function itemsRow(list, icons, Wt, y0, pos, gap = 22) {
+  const itemName = (it) => it.name || (EQ[it.kind] ? EQ[it.kind][0].replace(/^\S+\s/, '') : 'Item');
+  /** Cartão de um item (tamanho fixo IW×IH). */
+  const itemSvg = (it, icons, x, y) => `<rect x="${x}" y="${y}" width="${IW}" height="${IH}" rx="10" fill="#fff" stroke="#d8dbe8"/>`
+    + itemIcon(it, icons, x + (IW - IS) / 2, y + 8)
+    + `<text x="${x + IW / 2}" y="${y + 64}" font-size="11" font-weight="700" text-anchor="middle" fill="#1f2547">${esc(cut(itemName(it), 20))}</text>`
+    + (it.sub ? `<text x="${x + IW / 2}" y="${y + 78}" font-size="9" text-anchor="middle" fill="#6b7194">${esc(cut(it.sub, 25))}</text>` : '');
+  function itemsRow(list, icons, Wt, y0, pos, gap = 22, frag) {
     if (!list.length) return { h: 0, body: '' };
     const per = Math.max(1, Math.min(PER, Math.floor((Wt - 2 * PAD + 18) / (IW + 18))));
     let body = '';
@@ -385,52 +398,121 @@
       row.forEach((it, i) => {
         const x = x0 + i * (IW + 18);
         pos[it.id] = { x, y, w: IW, h: IH };
-        body += `<rect x="${x}" y="${y}" width="${IW}" height="${IH}" rx="10" fill="#fff" stroke="#d8dbe8"/>`
-          + itemIcon(it, icons, x + (IW - IS) / 2, y + 8)
-          + `<text x="${x + IW / 2}" y="${y + 64}" font-size="11" font-weight="700" text-anchor="middle" fill="#1f2547">${esc(cut(it.name || (EQ[it.kind] ? EQ[it.kind][0].replace(/^\S+\s/, '') : 'Item'), 20))}</text>`
-          + (it.sub ? `<text x="${x + IW / 2}" y="${y + 78}" font-size="9" text-anchor="middle" fill="#6b7194">${esc(cut(it.sub, 25))}</text>` : '');
+        const s = itemSvg(it, icons, x, y);
+        if (frag) frag[it.id] = s;
+        body += s;
       });
     }
     const rows = Math.ceil(list.length / per);
     return { h: rows * IH + (rows - 1) * gap, body };
   }
-  /** Ligações: curvas entre as bordas (de cima para baixo) ou um arco quando os dois estão na mesma altura. */
-  function linksSvg(links, pos) {
+  /** Ligações. Uma acima da outra: de baixo de uma para cima da outra. Lado a lado (modo livre): pela lateral.
+   *  Na mesma altura (faixa de itens): arco por baixo. Os rótulos não ficam um em cima do outro. */
+  function linksSvg(links, pos, free) {
     const ok = links.filter((l) => pos[l.a] && pos[l.b] && l.a !== l.b);
     if (!ok.length) return { body: '', used: [] };
-    // várias ligações saindo do mesmo lado de um item: espalha os pontos pela borda
     const slots = {}; const slot = (id, side) => { const k = id + side; slots[k] = (slots[k] || 0) + 1; return slots[k] - 1; };
     const plan = ok.map((l) => {
       const A = pos[l.a], B = pos[l.b];
-      const same = Math.abs((A.y + A.h / 2) - (B.y + B.h / 2)) < 20;
-      const [up, dn] = A.y + A.h / 2 <= B.y + B.h / 2 ? [l.a, l.b] : [l.b, l.a];
-      return { l, same, up, dn, su: same ? slot(l.a, 'b') : slot(up, 'b'), sd: same ? slot(l.b, 'b') : slot(dn, 't') };
+      const vgap = Math.max(B.y - (A.y + A.h), A.y - (B.y + B.h)), hgap = Math.max(B.x - (A.x + A.w), A.x - (B.x + B.w));
+      let mode = vgap >= 16 ? 'v' : free && hgap >= 16 ? 'h' : 'arc';
+      if (!free && Math.abs((A.y + A.h / 2) - (B.y + B.h / 2)) < 20) mode = 'arc';
+      if (mode === 'v') { const [up, dn] = A.y <= B.y ? [l.a, l.b] : [l.b, l.a]; return { l, mode, p: up, q: dn, sp: slot(up, 'b'), sq: slot(dn, 't') }; }
+      if (mode === 'h') { const [lf, rt] = A.x <= B.x ? [l.a, l.b] : [l.b, l.a]; return { l, mode, p: lf, q: rt, sp: slot(lf, 'r'), sq: slot(rt, 'l') }; }
+      return { l, mode, p: l.a, q: l.b, sp: slot(l.a, 'b'), sq: slot(l.b, 'b') };
     });
-    const total = slots;
-    const xAt = (id, side, k) => { const P = pos[id]; const n = total[id + side] || 1; return P.x + (P.w * (k + 1)) / (n + 1); };
+    const along = (id, side, k) => { const P = pos[id]; const n = slots[id + side] || 1; return side === 'l' || side === 'r' ? P.y + (P.h * (k + 1)) / (n + 1) : P.x + (P.w * (k + 1)) / (n + 1); };
+    const r = (v) => Math.round(v * 10) / 10;
+    const placed = [];
     let lines = '', labels = '', arcs = 0;
-    plan.forEach(({ l, same, up, dn, su, sd }) => {
+    plan.forEach(({ l, mode, p, q, sp, sq }) => {
       const [, c, dash, sw] = LINK[l.type] || LINK.lan;
+      const P = pos[p], Q = pos[q];
       let d, mx, my;
-      if (same) {
-        const A = pos[l.a], B = pos[l.b];
-        const x1 = xAt(l.a, 'b', su), x2 = xAt(l.b, 'b', sd), y1 = A.y + A.h, y2 = B.y + B.h, dip = Math.max(y1, y2) + 34;
-        d = `M${x1},${y1} C${x1},${dip} ${x2},${dip} ${x2},${y2}`;
-        mx = (x1 + x2) / 2; my = (y1 + 3 * dip + 3 * dip + y2) / 8;
+      if (mode === 'v') {
+        const x1 = along(p, 'b', sp), y1 = P.y + P.h, x2 = along(q, 't', sq), y2 = Q.y, k = Math.max(24, (y2 - y1) / 2);
+        d = `M${x1},${y1} C${x1},${y1 + k} ${x2},${y2 - k} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + y2) / 2;
+      } else if (mode === 'h') {
+        const x1 = P.x + P.w, y1 = along(p, 'r', sp), x2 = Q.x, y2 = along(q, 'l', sq), k = Math.max(24, (x2 - x1) / 2);
+        d = `M${x1},${y1} C${x1 + k},${y1} ${x2 - k},${y2} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + y2) / 2;
       } else {
-        const A = pos[up], B = pos[dn];
-        const x1 = xAt(up, 'b', su), y1 = A.y + A.h, x2 = xAt(dn, 't', sd), y2 = B.y, k = Math.max(30, (y2 - y1) / 2);
-        d = `M${x1},${y1} C${x1},${y1 + k} ${x2},${y2 - k} ${x2},${y2}`;
-        mx = (x1 + x2) / 2; my = (y1 + y2) / 2;
+        const x1 = along(p, 'b', sp), x2 = along(q, 'b', sq), y1 = P.y + P.h, y2 = Q.y + Q.h, dip = Math.max(y1, y2) + ARC + 16 * (arcs++ % 3);
+        d = `M${x1},${y1} C${x1},${dip} ${x2},${dip} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + 6 * dip + y2) / 8;
       }
-      const r = (v) => Math.round(v * 10) / 10;
       d = d.replace(/-?\d+(\.\d+)?/g, (v) => r(Number(v)));
       lines += `<path d="${d}" fill="none" stroke="#fff" stroke-width="${sw + 4}" stroke-linecap="round" opacity=".9"/><path d="${d}" fill="none" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linecap="round"/>`;
-      const t = String(l.label || (LINK[l.type] || LINK.lan)[0].replace(/^\S+\s/, ''));
-      if (t) { const w = 12 + cut(t, 26).length * 5.4; labels += `<rect x="${r(mx - w / 2)}" y="${r(my - 8)}" width="${r(w)}" height="16" rx="8" fill="#fff" stroke="${c}"/><text x="${r(mx)}" y="${r(my + 3.6)}" font-size="9" font-weight="600" text-anchor="middle" fill="${c}">${esc(cut(t, 26))}</text>`; }
+      const t = l.type === 'auto' ? '' : String(l.label || (LINK[l.type] || LINK.lan)[0].replace(/^\S+\s/, ''));
+      if (t) {
+        const w = 12 + cut(t, 26).length * 5.4;
+        // rótulo em cima de outro: tenta um pouco acima/abaixo
+        for (const off of [0, -18, 18, -36, 36]) { const y = my + off; if (!placed.some((b) => Math.abs(b.x - mx) < (b.w + w) / 2 + 4 && Math.abs(b.y - y) < 17)) { my = y; break; } }
+        placed.push({ x: mx, y: my, w });
+        labels += `<rect x="${r(mx - w / 2)}" y="${r(my - 8)}" width="${r(w)}" height="16" rx="8" fill="#fff" stroke="${c}"/><text x="${r(mx)}" y="${r(my + 3.6)}" font-size="9" font-weight="600" text-anchor="middle" fill="${c}">${esc(cut(t, 26))}</text>`;
+      }
     });
-    return { body: lines + labels, used: [...new Set(ok.map((l) => (LINK[l.type] ? l.type : 'lan')))] };
+    return { body: lines + labels, used: [...new Set(ok.filter((l) => LINK[l.type] || l.type !== 'auto').map((l) => (LINK[l.type] ? l.type : 'lan')))] };
   }
+  const linkLegend = (used, y) => {
+    let lx = PAD, leg = '';
+    used.forEach((k) => { const [t, c, dash, sw] = LINK[k]; const name = t.replace(/^\S+\s/, ''); leg += `<line x1="${lx}" x2="${lx + 22}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''}/><text x="${lx + 28}" y="${y + 3.5}" font-size="10" fill="#6b7194">${esc(name)}</text>`; lx += 44 + name.length * 5.6; });
+    return leg;
+  };
+
+  /** Posições automáticas de tudo (topologia em árvore + faixas de itens), usadas pelo modo livre como ponto de partida. */
+  function autoLayout(d) {
+    const ex = extraOf(d), pos = {}, frag = { edges: [] };
+    const base = tree(d, pos, frag);
+    const top = base ? ex.items.filter((i) => i.place !== 'bottom') : ex.items, bot = base ? ex.items.filter((i) => i.place === 'bottom') : [];
+    const Wt = Math.max(base ? base.W : 640, rowW(top.length), rowW(bot.length));
+    const T = itemsRow(top, ex.icons, Wt, PAD, pos, 60, frag);
+    const shift = T.h ? PAD + T.h + 60 : 0;
+    if (base) {
+      const dx = (Wt - base.W) / 2, ids = new Set(ex.items.map((i) => i.id));
+      Object.keys(pos).forEach((k) => { if (!ids.has(k)) pos[k] = { x: pos[k].x + dx, y: pos[k].y + shift, w: pos[k].w, h: pos[k].h, dx, dy: shift }; });
+      itemsRow(bot, ex.icons, Wt, shift + base.legY + 40, pos, 60, frag);
+    }
+    return { ex, pos, frag, base };
+  }
+  const SNAP = 10;
+  /** Modo livre (arrastar): cada equipamento, rede, hub e a cloud no lugar escolhido; as ligações acompanham.
+   *  opt.viewBox congela a área durante o arraste; opt.selected realça um item; opt.editor marca os nós para o editor. */
+  function free(d, width, opt = {}) {
+    const { ex, pos, frag, base } = autoLayout(d);
+    const nodes = Object.keys(pos);
+    if (!nodes.length) return emptySvg(width);
+    const lay = d.layout || {};
+    const P = {};
+    nodes.forEach((id) => { const a = pos[id], L = lay[id]; P[id] = L && isFinite(L.x) && isFinite(L.y) ? { x: Number(L.x), y: Number(L.y), w: a.w, h: a.h } : { x: a.x, y: a.y, w: a.w, h: a.h }; });
+    let body = '';
+    nodes.forEach((id) => {
+      const a = pos[id], dx = P[id].x - a.x + (a.dx || 0), dy = P[id].y - a.y + (a.dy || 0);
+      const inner = frag[id] || '';
+      const sel = opt.selected === id ? `<rect x="${a.x - (a.dx || 0) - 5}" y="${a.y - (a.dy || 0) - 5}" width="${a.w + 10}" height="${a.h + 10}" rx="12" fill="none" stroke="#5E3FE1" stroke-width="2" stroke-dasharray="5 4"/>` : '';
+      // área de toque transparente do tamanho do nó (o arraste pega em qualquer ponto, não só no desenho)
+      const hit = opt.editor ? `<rect x="${a.x - (a.dx || 0)}" y="${a.y - (a.dy || 0)}" width="${a.w}" height="${a.h}" fill="transparent"/>` : '';
+      body += `<g${opt.editor ? ` data-node="${esc(id)}" style="cursor:move"` : ''} transform="translate(${Math.round(dx * 10) / 10},${Math.round(dy * 10) / 10})">${hit}${inner}${sel}</g>`;
+    });
+    const auto = frag.edges.map(([a, b, t]) => ({ a, b, type: t === 'peering' ? 'peering' : 'auto' }));
+    const Lb = linksSvg(auto, P, true), Lm = linksSvg(ex.links, P, true);
+    // a cloud tem o nome mais largo que o ícone: entra na área do desenho
+    const boxes = nodes.map((id) => (id === 'root' ? { x: P[id].x - 70, y: P[id].y, w: P[id].w + 140, h: P[id].h } : P[id]));
+    const x0 = Math.min(...boxes.map((b) => b.x)) - PAD, y0 = Math.min(...boxes.map((b) => b.y)) - PAD;
+    const x1 = Math.max(...boxes.map((b) => b.x + b.w)) + PAD, y1 = Math.max(...boxes.map((b) => b.y + b.h)) + PAD + (Lm.used.length ? 34 : 0);
+    let vb = opt.viewBox || [x0, y0, Math.max(640, x1 - x0), y1 - y0];
+    vb = vb.map((v) => Math.round(v));
+    const leg = Lm.used.length ? linkLegend(Lm.used, vb[1] + vb[3] - 14).replace(/x(\d?)="(\d+(\.\d+)?)"/g, (m0, k, v) => `x${k}="${Number(v) + vb[0]}"`) : '';
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${Math.round(vb[3] * width / vb[2])}" viewBox="${vb.join(' ')}" font-family="${FONT}">${Lb.body}${body}${Lm.body}${leg}</svg>`;
+  }
+
+  /** Posição atual de cada nó no modo livre (a gravada pelo arraste ou a automática). */
+  function positions(d) {
+    const { pos } = autoLayout(d); const lay = d.layout || {}; const out = {};
+    Object.keys(pos).forEach((id) => { const L = lay[id]; out[id] = L && isFinite(L.x) && isFinite(L.y) ? { x: Number(L.x), y: Number(L.y), w: pos[id].w, h: pos[id].h } : { x: pos[id].x, y: pos[id].y, w: pos[id].w, h: pos[id].h }; });
+    return out;
+  }
+  /** Congela as posições atuais (ao entrar no modo livre e depois de "Reorganizar"). */
+  const freeze = (d) => { const P = positions(d); d.layout = Object.fromEntries(Object.entries(P).map(([k, v]) => [k, { x: Math.round(v.x), y: Math.round(v.y) }])); };
+
   /** Desenho final: itens de cima → topologia sincronizada → itens de baixo → legendas; as ligações por cima de tudo. */
   function compose(d, width) {
     const ex = extraOf(d);
@@ -462,11 +544,7 @@
     } else y += 8;
     const L = linksSvg(ex.links, pos);
     let leg = '';
-    if (L.used.length) {
-      let lx = PAD; const ly = y + 8;
-      L.used.forEach((k) => { const [t, c, dash, sw] = LINK[k]; const name = t.replace(/^\S+\s/, ''); leg += `<line x1="${lx}" x2="${lx + 22}" y1="${ly}" y2="${ly}" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''}/><text x="${lx + 28}" y="${ly + 3.5}" font-size="10" fill="#6b7194">${esc(name)}</text>`; lx += 44 + name.length * 5.6; });
-      y += 22;
-    }
+    if (L.used.length) { leg = linkLegend(L.used, y + 8); y += 22; }
     const H = Math.ceil(y);
     return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${Math.round(H * width / Wt)}" viewBox="0 0 ${Wt} ${H}" font-family="${FONT}">${T.body}${baseBody}${L.body}${legend}${leg}</svg>`;
   }
@@ -531,7 +609,7 @@
       else {
         e.links.forEach((l, i) => box.appendChild(h('div', { class: 'topo-row' }, [
           sel(ends, l.a, (v) => { l.a = v; }, 'De'),
-          sel(Object.entries(LINK).map(([k, v]) => [k, v[0]]), l.type, (v) => { l.type = v; }, 'Tipo da ligação'),
+          sel(Object.entries(LINK).filter(([k]) => k !== 'auto').map(([k, v]) => [k, v[0]]), l.type, (v) => { l.type = v; }, 'Tipo da ligação'),
           sel(ends, l.b, (v) => { l.b = v; }, 'Para'),
           inp(l.label, 'Rótulo (ex.: VPN IPsec 200 Mb)', (v) => { l.label = v; }),
           h('button', { class: 'mini-btn', title: 'Remover ligação', onclick: () => { e.links.splice(i, 1); draw(); save(); } }, '✕')
@@ -556,13 +634,14 @@
       box.appendChild(h('div', { class: 'muted', style: { fontSize: '11.5px', marginTop: '4px' } }, 'PNG, JPG, GIF, WEBP ou SVG. A imagem é copiada para dentro do book e desenhada sempre em 40×40, sem distorcer. Itens e ligações continuam quando a topologia é sincronizada de novo.'));
     }
     draw();
+    box.refresh = draw;
     return box;
   }
 
   /** Estilo em uso: o escolhido no editor; sem escolha, o padrão da equipe. Dois estilos: detalhado (árvore) e compacto.
    *  "detailed" e "tree" gravados por versões anteriores são o detalhado de hoje. */
-  const styleOf = (d) => ((d.styleByUser && d.style) || (BT.data && BT.data.defaults && BT.data.defaults.blocks().topologyStyle) || d.style) === 'compact' ? 'compact' : 'tree';
-  const svg = (d, width = W) => compose(d, width);
+  const styleOf = (d) => { const s = (d.styleByUser && d.style) || (BT.data && BT.data.defaults && BT.data.defaults.blocks().topologyStyle) || d.style; return s === 'compact' || s === 'free' ? s : 'tree'; };
+  const svg = (d, width = W, opt) => (styleOf(d) === 'free' ? free(d, width, opt) : compose(d, width));
 
   const count = (d) => ((d.model && d.model.networks) || []).filter((n) => !(d.hidden || []).includes(n.id)).length;
 
@@ -573,20 +652,101 @@
     svg,
     editor(block, ctx) {
       const d = block.data;
-      const preview = h('div', { class: 'chart-preview', style: { overflowX: 'auto' } });
+      const preview = h('div', { class: 'chart-preview topo-canvas', tabindex: '0', 'aria-label': 'Desenho da topologia' });
       const list = h('div', { class: 'cprow', style: { maxHeight: '160px', overflowY: 'auto' } });
-      const redraw = () => { preview.innerHTML = svg(d, 760); };
+      // ── modo livre: arrastar, selecionar, ligar e remover direto no desenho ──
+      let selId = null, linking = false, dragVB = null, raf = 0;
+      const isFree = () => styleOf(d) === 'free';
+      const redraw = () => {
+        preview.classList.toggle('free', isFree()); preview.classList.toggle('linking', linking);
+        preview.innerHTML = isFree() ? svg(d, 760, { editor: true, selected: selId, viewBox: dragVB }) : svg(d, 760);
+      };
       const save = () => { ctx.save(); redraw(); };
+      let extraBox = null;
+      const toSvg = (ev) => { const el = preview.querySelector('svg'); const m = el.getScreenCTM(); return new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse()); };
+      const snap = (v) => Math.round(v / SNAP) * SNAP;
+      const isItem = (id) => extraOf(d).items.some((i) => i.id === id);
+      const isNet = (id) => ((d.model && d.model.networks) || []).some((n) => n.id === id);
+      const nameOf = (id) => { if (id === 'root') return PROV_NAME[d.provider] || 'Cloud'; const it = extraOf(d).items.find((i) => i.id === id); if (it) return itemName(it); const m = d.model || {}; const x = (m.networks || []).concat(m.hubs || []).find((n) => n.id === id); return x ? x.name : id; };
+      const tools = h('div', { class: 'topo-tools' });
+      function drawTools() {
+        tools.innerHTML = '';
+        tools.style.display = isFree() ? '' : 'none';
+        if (!isFree()) return;
+        const addSel = h('select', { class: 'inp inp-sm', 'aria-label': 'Adicionar equipamento', onchange: (e) => {
+          const v = e.target.value; e.target.value = ''; if (!v) return;
+          const ex = (d.extra = Object.assign({ items: [], links: [], icons: [] }, d.extra || {}));
+          const it = v.startsWith('icon:') ? { id: BT.uid('itm'), kind: 'custom', icon: v.slice(5), name: '', sub: '' } : { id: BT.uid('itm'), kind: v, name: '', sub: '' };
+          ex.items.push(it);
+          const vb = (preview.querySelector('svg').getAttribute('viewBox') || '0 0 760 400').split(' ').map(Number);
+          d.layout = d.layout || {}; d.layout[it.id] = { x: snap(vb[0] + vb[2] / 2 - IW / 2), y: snap(vb[1] + 20) };
+          selId = it.id; extraBox && extraBox.refresh(); drawTools(); save();
+        } }, [h('option', { value: '' }, '＋ Equipamento…'), ...Object.entries(EQ).map(([k, v]) => h('option', { value: k }, v[0])), ...extraOf(d).icons.map((i) => h('option', { value: 'icon:' + i.id }, '🖼️ ' + i.name))]);
+        tools.append(addSel,
+          h('button', { class: 'btn btn-ghost btn-xs' + (linking ? ' on' : ''), disabled: !selId, title: 'Selecione um item e depois clique no destino', onclick: () => { linking = !linking; drawTools(); redraw(); } }, linking ? '✖ Cancelar ligação' : '🔗 Ligar a…'),
+          h('button', { class: 'btn btn-ghost btn-xs', disabled: !selId || !(isItem(selId) || isNet(selId)), title: 'Equipamento: remove (com as ligações). Rede: esconde do desenho (volta em “Redes no desenho”). Atalho: Delete', onclick: () => removeSel() }, '🗑️ Remover'),
+          h('button', { class: 'btn btn-ghost btn-xs', title: 'Volta todos para a posição automática', onclick: () => { if (!confirm('Reorganizar o desenho? As posições arrastadas serão perdidas.')) return; d.layout = {}; freeze(d); selId = null; drawTools(); save(); } }, '↺ Reorganizar'),
+          h('span', { class: 'topo-hint' }, linking ? `Clique no destino da ligação de “${cut(nameOf(selId), 24)}”.` : selId ? `Selecionado: ${cut(nameOf(selId), 28)} · setas movem · Delete remove` : 'Arraste para mover · clique para selecionar'));
+      }
+      function removeSel() {
+        if (selId && isNet(selId)) { d.hidden = [...new Set([...(d.hidden || []), selId])]; selId = null; drawList(); drawTools(); save(); BT.ui.toast('Rede escondida do desenho — volte a mostrar em “Redes no desenho”.'); return; }
+        if (!selId || !isItem(selId)) return;
+        const ex = d.extra; ex.items = ex.items.filter((i) => i.id !== selId); ex.links = ex.links.filter((l) => l.a !== selId && l.b !== selId);
+        if (d.layout) delete d.layout[selId];
+        selId = null; linking = false; extraBox && extraBox.refresh(); drawTools(); save();
+      }
+      preview.addEventListener('pointerdown', (e) => {
+        if (!isFree() || e.button) return;
+        const g = e.target.closest('[data-node]');
+        if (!g) { selId = null; linking = false; drawTools(); redraw(); return; }
+        const id = g.getAttribute('data-node');
+        e.preventDefault(); preview.focus({ preventScroll: true });
+        if (linking && selId && id !== selId) {
+          const ex = (d.extra = Object.assign({ items: [], links: [], icons: [] }, d.extra || {}));
+          ex.links.push({ id: BT.uid('lnk'), a: selId, b: id, type: 'vpn', label: '' });
+          linking = false; selId = id; extraBox && extraBox.refresh(); drawTools(); save();
+          BT.ui.toast('Ligação criada (VPN). Troque o tipo e o rótulo em “Ligações”, abaixo.');
+          return;
+        }
+        const P0 = positions(d)[id]; if (!P0) return;
+        const start = toSvg(e); let moved = false;
+        dragVB = preview.querySelector('svg').getAttribute('viewBox').split(' ').map(Number);
+        if (!d.layout || !Object.keys(d.layout).length) freeze(d);
+        selId = id;
+        preview.setPointerCapture(e.pointerId);
+        const move = (ev) => {
+          const p = toSvg(ev); const nx = snap(P0.x + p.x - start.x), ny = snap(P0.y + p.y - start.y);
+          if (!moved && Math.abs(p.x - start.x) < 3 && Math.abs(p.y - start.y) < 3) return;
+          moved = true; d.layout[id] = { x: nx, y: ny };
+          if (!raf) raf = requestAnimationFrame(() => { raf = 0; redraw(); });
+        };
+        const up = () => {
+          preview.removeEventListener('pointermove', move); preview.removeEventListener('pointerup', up); preview.removeEventListener('pointercancel', up);
+          dragVB = null; drawTools();
+          if (moved) save(); else redraw();
+        };
+        preview.addEventListener('pointermove', move); preview.addEventListener('pointerup', up); preview.addEventListener('pointercancel', up);
+        redraw();
+      });
+      preview.addEventListener('keydown', (e) => {
+        if (!isFree() || !selId) return;
+        const step = e.shiftKey ? 50 : SNAP; const k = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+        if (k) { e.preventDefault(); if (!d.layout || !Object.keys(d.layout).length) freeze(d); const p = positions(d)[selId]; d.layout[selId] = { x: p.x + k[0], y: p.y + k[1] }; save(); }
+        else if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); removeSel(); }
+        else if (e.key === 'Escape') { linking = false; selId = null; drawTools(); redraw(); }
+      });
       const nets = (d.model && d.model.networks) || [];
       d.hidden = d.hidden || [];
-      nets.forEach((n) => list.appendChild(BT.ui.opt.check(!d.hidden.includes(n.id), `${n.name}${n.cidr ? ' (' + n.cidr + ')' : ''}`, (on) => { d.hidden = on ? d.hidden.filter((x) => x !== n.id) : [...d.hidden, n.id]; save(); })));
+      const drawList = () => { list.innerHTML = ''; nets.forEach((n) => list.appendChild(BT.ui.opt.check(!d.hidden.includes(n.id), `${n.name}${n.cidr ? ' (' + n.cidr + ')' : ''}`, (on) => { d.hidden = on ? d.hidden.filter((x) => x !== n.id) : [...d.hidden, n.id]; save(); }))); };
+      drawList();
       // detalhado (padrão): árvore com ícones · compacto: cartões com etiquetas, subnets só se pedir
       const subOn = () => d.showSubnets === true && !!d.styleByUser;
       // a lista de subnets só existe no compacto: no detalhado a opção some (não faria nada)
       const subLbl = BT.ui.opt.check(subOn(), '🔀 Mostrar subnets', (on) => { d.style = styleOf(d); d.styleByUser = true; d.showSubnets = on; save(); });
       const showSub = () => { subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; subLbl.input.checked = subOn(); };
-      const styleRow = BT.ui.opt.group('Estilo do desenho', BT.ui.opt.radios([['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']], styleOf(d), (k) => { d.style = k; d.styleByUser = true; showSub(); save(); }));
+      const styleRow = BT.ui.opt.group('Estilo do desenho', BT.ui.opt.radios([['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto'], ['free', '✋ Livre (arrastar)']], styleOf(d), (k) => { d.style = k; d.styleByUser = true; if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); selId = null; linking = false; drawTools(); showSub(); save(); }));
       showSub();
+      drawTools();
       redraw();
       // de qual cloud vem o desenho + "🔄 Atualizar pela sincronização" (só Redes dessa cloud; preenche este bloco)
       const clouds = Object.values((BT.data && BT.data.providers) || {}).filter((p) => !p.tool && !p.saas && p.key !== 'generic');
@@ -599,10 +759,10 @@
         syncRow,
         nets.length ? null : h('div', { class: 'muted', style: { margin: '6px 0' } }, 'Preenchido ao sincronizar "🌐 Redes" desta cloud (Sincronizar dados).'),
         styleRow,
+        tools, preview,
         BT.ui.opt.group('Mostrar no desenho', [subLbl, BT.ui.opt.check(d.showGateways !== false, '🚪 Mostrar gateways', (on) => { d.showGateways = on; save(); })]),
         nets.length ? h('div', { class: 'src-row-lbl' }, 'Redes no desenho') : null, nets.length ? list : null,
-        BT.ui.opt.section('Itens e ligações manuais', [extraEditor(d, save)]),
-        preview
+        BT.ui.opt.section('Itens e ligações manuais', [(extraBox = extraEditor(d, () => { save(); drawTools(); }))])
       ]);
     },
     render: (b, ctx) => BT.blocks.titleHtml(b, ctx) + `<div class="bchart btopo">${svg(b.data, 680)}</div>`,

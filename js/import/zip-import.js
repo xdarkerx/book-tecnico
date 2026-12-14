@@ -461,7 +461,7 @@
             fresh.forEach((b) => { if (b.type === 'monitor' && prev && prev.type === 'monitor') ['show', 'title', 'hidden', 'showNoAvg'].forEach((k) => { if (prev.data[k] !== undefined && prev.data[k] !== '') b.data[k] = prev.data[k]; }); });
             // bloco novo sem anterior: opções padrão da equipe
             fresh.forEach((b) => { if (b.type === 'score' && !b.data.show && BT.data.defaults) BT.data.defaults.applyToBlock(b); });
-            fresh.forEach((b) => { if (b.type === 'topology' && prev && prev.type === 'topology') ['title', 'hidden', 'extra', ...(prev.data.styleByUser ? ['style', 'styleByUser', 'showSubnets', 'showGateways'] : [])].forEach((k) => { if (prev.data[k] !== undefined) b.data[k] = prev.data[k]; }); });
+            fresh.forEach((b) => { if (b.type === 'topology' && prev && prev.type === 'topology') ['title', 'hidden', 'extra', 'layout', ...(prev.data.styleByUser ? ['style', 'styleByUser', 'showSubnets', 'showGateways'] : [])].forEach((k) => { if (prev.data[k] !== undefined) b.data[k] = prev.data[k]; }); });
             sec.blocks.splice(at, 0, ...fresh);
           }
           if (it.kind === 'image') {

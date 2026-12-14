@@ -441,10 +441,23 @@ desenhado a partir da API, no lugar da imagem vazia de topologia:
 | Azure | VNets e subnets, gateway de VPN/ExpressRoute, Azure Firewall, Bastion, NAT, peerings e conexões VPN/ExpressRoute |
 | GCP | Redes VPC e subnets por região, Cloud NAT, Cloud VPN, Interconnect, peerings e saída para a internet |
 
-Dois estilos: **Detalhado** (padrão: árvore de cima para baixo — a cloud ou o vCenter no topo, os switches/hubs
+Três estilos: **Detalhado** (padrão: árvore de cima para baixo — a cloud ou o vCenter no topo, os switches/hubs
 como vDS, vSwitch, DRG e Transit Gateway desenhados como equipamentos, e as redes embaixo, com linhas em ângulo reto),
-e **Compacto** (cartões com etiquetas). No editor dá para trocar o
+**Compacto** (cartões com etiquetas) e **✋ Livre (arrastar)**, para editar como no draw.io. No editor dá para trocar o
 estilo, esconder redes e ligar/desligar subnets e gateways; a escolha feita no editor continua na próxima sincronização.
+
+**✋ Modo livre.** Escolha *Livre (arrastar)* e o desenho vira uma área de edição, com o desenho automático como
+ponto de partida:
+- **Arraste** a cloud, os hubs, as redes e os equipamentos. Eles se alinham numa grade de 10 px, e as ligações
+  acompanham, saindo pela lateral quando os elementos ficam lado a lado.
+- **Clique** para selecionar. As **setas** movem (com Shift, 5× mais) e **Delete** remove o equipamento (uma rede
+  só é escondida e volta em *Redes no desenho*). **Esc** tira a seleção.
+- **🔗 Ligar a…**: selecione um elemento, clique em *Ligar a…* e depois no destino. A ligação nasce como VPN; o tipo
+  e o rótulo se trocam em *Ligações*, logo abaixo.
+- **＋ Equipamento…** põe um equipamento novo (ou um ícone seu) no topo do desenho.
+- **↺ Reorganizar** volta tudo para a posição automática.
+- As posições ficam gravadas no book e continuam na próxima sincronização. Uma rede nova que chegar depois entra na
+  posição automática; arraste-a ou use *Reorganizar*. O PDF, o HTML e o Word saem exatamente como ficou na tela.
 
 **Itens e ligações manuais.** No editor do bloco, em *Itens e ligações manuais*:
 - **Equipamentos prontos:** firewall, roteador, switch, servidor, datacenter, filial/escritório, usuários, Wi-Fi/AP,

@@ -497,6 +497,26 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   assert.ok(only.includes('>R1<') && only.includes('>Filial<') && / C[\d.]+,[\d.]+ [\d.]+,[\d.]+ /.test(only) && !/Sem redes/.test(only));
   assert.ok(!T.isEmpty({ data: { model: { networks: [] }, extra: { items: [{ id: 'x', kind: 'router' }] } } }));
   ok('topologia só com itens manuais (sem sincronizar): desenha os itens ligados e o bloco não some do book');
+  // modo livre (arrastar): posição gravada vale, as ligações acompanham, o editor marca os nós e o book não
+  {
+    const fd = JSON.parse(JSON.stringify(Object.assign({}, d, { hidden: [], extra: { items: [{ id: 'fw', kind: 'firewall', name: 'FW' }], links: [{ id: 'l', a: 'fw', b: 'a', type: 'vpn', label: 'VPN X' }], icons: [] }, style: 'free', styleByUser: true })));
+    const s0 = T.svg(fd, 900);
+    assert.ok(/vpc-prd/.test(s0) && /TRANSIT GATEWAY/.test(s0) && />FW</.test(s0) && />VPN X</.test(s0) && !/data-node/.test(s0) && !/NaN|undefined/.test(s0), 'livre sem posições = automático');
+    const ed = T.svg(fd, 900, { editor: true, selected: 'fw' });
+    ['root', 'tgw', 'a', 'b', 'fw'].forEach((id) => assert.ok(ed.includes(`data-node="${id}"`), 'nó ' + id));
+    assert.ok(ed.includes('stroke-dasharray="5 4"'), 'selecionado realçado');
+    const pathOf = (sv) => (sv.match(/<path d="(M[^"]+)" fill="none" stroke="#c23b6c"/) || [])[1];
+    const before = pathOf(s0);
+    fd.layout = { fw: { x: 1500, y: 900 } };
+    const s1 = T.svg(fd, 900);
+    assert.ok(/translate\(/.test(s1) && pathOf(s1) && pathOf(s1) !== before, 'a ligação acompanha o item arrastado');
+    const vb = s1.match(/viewBox="(-?\d+) (-?\d+) (\d+) (\d+)"/).slice(1).map(Number);
+    assert.ok(vb[0] + vb[2] >= 1500 + 132 && vb[1] + vb[3] >= 900 + 88, 'área cresce até o item arrastado: ' + vb);
+    assert.ok(T.svg(fd, 900, { viewBox: [0, 0, 800, 600] }).includes('viewBox="0 0 800 600"'), 'área congelada durante o arraste');
+    fd.layout.fw = { x: 'x', y: null };
+    assert.ok(!/NaN/.test(T.svg(fd, 900)), 'posição inválida volta para a automática');
+    ok('topologia livre: posições arrastadas, ligações acompanham, área cresce e congela no arraste; o book sai sem marcações do editor');
+  }
 }
 
 // padrões da equipe: book novo recebe as opções; bloco com opção gravada (book copiado/antigo) fica como estava
