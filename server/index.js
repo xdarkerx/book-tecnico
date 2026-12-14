@@ -19,6 +19,7 @@ const storage = require('./storage');
 const { httpError, clientIp } = require('./storage/common');
 const cloud = require('./cloud');
 const msUser = require('./cloud/ms-user'); // Azure e Microsoft 365 com a conta da pessoa
+const imageFetch = require('./image-fetch'); // ícones da topologia por link
 const glpiBrowser = require('./cloud/glpi-browser'); // GLPI pela sessão de outra aba do navegador
 const snmpConn = require('./cloud/snmp'); // comunidades por storage (mascarar/restaurar nas conexões)
 const pages = require('./html-include');
@@ -327,6 +328,7 @@ async function api(req, res, url) {
       logs.audit('connections.save', `Conexões do cliente ${q.cliente} salvas${on.length ? ': ' + on.join(', ') : ' (nenhuma ligada)'}`);
       return send(res, 200, { ok: true });
     }
+    case 'POST /api/image/fetch': { const b = await readBody(req); return send(res, 200, await imageFetch.fetchImage(b.url)); }
     case 'POST /api/cloud/test': {
       const { provider } = await readBody(req);
       const cfg = (await storage.api.getConnections(q.cliente)).providers?.[provider];

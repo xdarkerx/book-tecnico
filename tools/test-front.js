@@ -476,6 +476,27 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   assert.ok(/<ellipse/.test(ic) && /\+2/.test(ic)); ok('topologia: ícone de TI pelo nome da rede (banco) e computadores para as VMs');
   const s2 = T.svg(Object.assign({}, d, { hidden: ['b'] }));
   assert.ok(!/vpc-hml/.test(s2) && !/TRANSIT GATEWAY/.test(s2)); ok('topologia: desenha redes, hub, internet e on-prem; rede oculta (e o hub só dela) sai do desenho');
+  // itens e ligações manuais: equipamentos prontos, ícone próprio do mesmo tamanho, ligações com rótulo e legenda
+  const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+  const ex = { icons: [{ id: 'i1', name: 'Meu', src: PNG }, { id: 'i2', name: 'ruim', src: 'javascript:alert(1)' }],
+    items: [{ id: 'fw', kind: 'firewall', name: 'FW <b>Matriz</b>', sub: '10.0.0.1' }, { id: 'cu', kind: 'custom', icon: 'i1', name: 'Appliance' }, { id: 'bad', kind: 'custom', icon: 'i2', name: 'Sem ícone' }, { id: 'sa', kind: 'saas', name: 'M365', place: 'bottom' }],
+    links: [{ id: 'l1', a: 'fw', b: 'root', type: 'vpn', label: 'VPN 200 Mb' }, { id: 'l2', a: 'fw', b: 'a', type: 'mpls' }, { id: 'l3', a: 'a', b: 'sa', type: 'internet' }, { id: 'l4', a: 'fw', b: 'cu', type: 'lan' }, { id: 'l5', a: 'fw', b: 'b', type: 'dedicated', label: 'oculta' }, { id: 'l6', a: 'fw', b: 'nao-existe', type: 'vpn', label: 'fantasma' }] };
+  const dx = Object.assign({}, d, { hidden: ['b'], extra: ex });
+  for (const st of ['tree', 'compact']) {
+    const sx = T.svg(Object.assign({}, dx, { style: st, styleByUser: true }));
+    assert.ok(sx.includes('FW &lt;b&gt;Matriz&lt;/b&gt;') && !sx.includes('<b>Matriz'), st + ': nome escapado');
+    assert.ok((sx.match(/<image /g) || []).length === 1 && sx.includes(`width="40" height="40" href="${PNG}"`) && sx.includes('preserveAspectRatio="xMidYMid meet"'), st + ': ícone próprio 40×40');
+    assert.ok(!sx.includes('javascript:') && />\?</.test(sx), st + ': ícone com src inválido vira "?"');
+    assert.ok(sx.includes('>VPN 200 Mb<') && sx.includes('>MPLS<') && sx.includes('stroke-dasharray="6 4"') && sx.includes('>M365<'), st + ': ligações com rótulo e item de baixo');
+    assert.ok(!sx.includes('fantasma') && !sx.includes('>oculta<'), st + ': ligação para rede oculta ou inexistente não aparece');
+    assert.ok(sx.includes('fill="#6b7194">VPN<') && !sx.includes('fill="#6b7194">Link dedicado<'), st + ': legenda só com os tipos usados');
+    assert.ok(!/NaN|undefined/.test(sx), st);
+  }
+  ok('topologia: equipamentos e ícone próprio (40×40, sem distorcer), ligações com rótulo, legenda e itens acima/abaixo — nos dois estilos');
+  const only = T.svg({ model: { networks: [] }, extra: { items: [{ id: 'x', kind: 'router', name: 'R1' }, { id: 'y', kind: 'branch', name: 'Filial' }], links: [{ a: 'x', b: 'y', type: 'mpls', label: 'MPLS' }] } });
+  assert.ok(only.includes('>R1<') && only.includes('>Filial<') && / C[\d.]+,[\d.]+ [\d.]+,[\d.]+ /.test(only) && !/Sem redes/.test(only));
+  assert.ok(!T.isEmpty({ data: { model: { networks: [] }, extra: { items: [{ id: 'x', kind: 'router' }] } } }));
+  ok('topologia só com itens manuais (sem sincronizar): desenha os itens ligados e o bloco não some do book');
 }
 
 // padrões da equipe: book novo recebe as opções; bloco com opção gravada (book copiado/antigo) fica como estava

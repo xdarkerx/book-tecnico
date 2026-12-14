@@ -1316,6 +1316,40 @@ async function main() {
     ok('SNMP: planilha "Storage físico (SNMP)" com situação e pontos de atenção');
     agent.close();
   }
+  // ── ícones da topologia por link: só endereços públicos, só imagens, SVG sem script ──
+  {
+    const IF = require('../server/image-fetch');
+    ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.0.10', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1'].forEach((ip) => assert.ok(IF.blockedIp(ip), ip));
+    ['8.8.8.8', '151.101.1.69', '2606:4700::1111'].forEach((ip) => assert.ok(!IF.blockedIp(ip), ip));
+    for (const u of ['http://127.0.0.1/x.png', 'http://169.254.169.254/latest/meta-data', 'http://[::1]/a.png', 'ftp://example.com/a.png', 'file:///etc/passwd', 'http://u:p@example.com/a.png', 'nada'])
+      await assert.rejects(IF.fetchImage(u, { resolve: async () => [{ address: '93.184.216.34' }] }), /interno|http|senha|inválido/i, u);
+    await assert.rejects(IF.fetchImage('http://intranet.local/a.png', { resolve: async () => [{ address: '10.0.0.5' }] }), /interno/);
+    ok('ícone por link: recusa localhost, redes privadas, metadados da cloud, outros protocolos e link com senha');
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a3c1c8a90000000049454e44ae426082', 'hex');
+    const http = require('http');
+    const srv = http.createServer((req, res) => {
+      if (req.url === '/a.png') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end(png); }
+      if (req.url === '/go') { res.writeHead(302, { location: '/a.png' }); return res.end(); }
+      if (req.url === '/meta') { res.writeHead(302, { location: 'http://169.254.169.254/latest/' }); return res.end(); }
+      if (req.url === '/i.svg') { res.writeHead(200); return res.end('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><a href="https://evil"><rect width="4" height="4"/></a><foreignObject><p>x</p></foreignObject></svg>'); }
+      if (req.url === '/page') { res.writeHead(200, { 'content-type': 'image/png' }); return res.end('<html>não é imagem</html>'); }
+      if (req.url === '/big') { res.writeHead(200); return res.end(Buffer.alloc(2 * 1024 * 1024 + 10)); }
+      res.writeHead(404); res.end();
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const base = `http://test-icons.example:${srv.address().port}`;
+    const o = { resolve: async (h) => (h === '169.254.169.254' ? [{ address: h }] : [{ address: '127.0.0.1' }]), blocked: (ip) => ip !== '127.0.0.1' && IF.blockedIp(ip) };
+    const r1 = await IF.fetchImage(base + '/a.png', o);
+    assert.ok(r1.type === 'png' && r1.src === 'data:image/png;base64,' + png.toString('base64')); ok('ícone por link: baixa o PNG e devolve data: URL (tipo pelos bytes, não pelo cabeçalho)');
+    assert.strictEqual((await IF.fetchImage(base + '/go', o)).type, 'png');
+    await assert.rejects(IF.fetchImage(base + '/meta', o), /interno/); ok('ícone por link: segue redirecionamento, mas recusa quando ele aponta para endereço interno');
+    const sv = Buffer.from((await IF.fetchImage(base + '/i.svg', o)).src.split(',')[1], 'base64').toString();
+    assert.ok(sv.includes('<rect') && !/script|onload|foreignObject|evil/i.test(sv), sv); ok('ícone por link: SVG sem script, eventos, links externos e foreignObject');
+    await assert.rejects(IF.fetchImage(base + '/page', o), /não é uma imagem/);
+    await assert.rejects(IF.fetchImage(base + '/big', o), /2 MB/);
+    await assert.rejects(IF.fetchImage(base + '/nada', o), /404/); ok('ícone por link: recusa o que não é imagem, acima de 2 MB e erro do site');
+    srv.close();
+  }
   global.fetch = realFetch;
   console.log(`\n${passed} testes ok`);
 }

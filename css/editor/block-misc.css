@@ -96,3 +96,12 @@
 .score-band{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1px solid var(--bd);border-left:4px solid;border-radius:var(--r);background:var(--sf2)}
 .score-band-from{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--mt);min-height:30px}
 .score-band-from .inp{flex:1;min-width:0}
+/* Topologia: itens e ligações manuais, ícones próprios */
+.topo-extra .btn-dashed{margin:2px 0 4px}
+.topo-row{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:0 0 6px}
+.topo-row > .inp{flex:1;min-width:120px;width:auto}
+.topo-row > select.inp{flex:0 1 190px}
+.topo-emo{width:28px;text-align:center;font-size:17px;flex-shrink:0}
+.topo-icons{display:flex;flex-wrap:wrap;gap:6px;margin:2px 0 4px}
+.topo-ic{display:flex;align-items:center;gap:6px;border:1px solid var(--bd);border-radius:8px;padding:3px 4px 3px 3px;font-size:11.5px;max-width:220px}
+.topo-ic span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

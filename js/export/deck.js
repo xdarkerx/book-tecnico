@@ -149,10 +149,16 @@
     },
     topology(b) {
       const m = (b.data && b.data.model) || {}; const nets = (m.networks || []).filter((n) => !(b.data.hidden || []).includes(n.id));
-      if (!nets.length) return {};
-      return { kpis: [{ label: 'Redes', value: fmt(nets.length), foot: 'VCNs / VPCs / VNets' }, { label: 'Sub-redes', value: fmt(nets.reduce((s, n) => s + (n.subnets || []).length, 0)), foot: 'em todas as redes' },
+      // itens e ligações manuais (firewall, datacenter, filiais…): lista "A ⇄ B" com o tipo do link
+      const ex = (b.data && b.data.extra) || {}; const items = ex.items || [];
+      const nm = Object.fromEntries([...items.map((i) => [i.id, i.name || i.kind]), ...(m.networks || []).map((n) => [n.id, n.name]), ...(m.hubs || []).map((x) => [x.id, x.name]), ['root', 'Cloud']]);
+      const TYPE = { vpn: 'VPN', mpls: 'MPLS', dedicated: 'Link dedicado', internet: 'Internet', lan: 'LAN' };
+      const manual = (ex.links || []).filter((l) => nm[l.a] && nm[l.b]).map((l) => ({ label: `${nm[l.a]} ⇄ ${nm[l.b]}`, value: l.label || TYPE[l.type] || 'Ligação' }));
+      const extra = manual.length ? { details: [{ title: 'Ligações', rows: manual.slice(0, 12) }] } : {};
+      if (!nets.length) return items.length ? Object.assign({ kpis: [{ label: 'Equipamentos', value: fmt(items.length), foot: 'no desenho da topologia' }] }, extra) : {};
+      return Object.assign(extra, { kpis: [{ label: 'Redes', value: fmt(nets.length), foot: 'VCNs / VPCs / VNets' }, { label: 'Sub-redes', value: fmt(nets.reduce((s, n) => s + (n.subnets || []).length, 0)), foot: 'em todas as redes' },
         { label: 'Gateways', value: fmt(nets.reduce((s, n) => s + (n.gateways || []).length, 0)), foot: 'internet, NAT, serviço…' }, { label: 'Conexões', value: fmt((m.links || []).length + (m.hubs || []).length), foot: 'hubs, peerings e VPNs' }],
-      bars: [{ title: 'Sub-redes por rede', rows: nets.map((n) => ({ name: n.name || n.cidr, detail: n.cidr, value: (n.subnets || []).length })).filter((x) => x.value).sort((a, c) => c.value - a.value).map((x) => Object.assign(x, { label: fmt(x.value) })) }] };
+      bars: [{ title: 'Sub-redes por rede', rows: nets.map((n) => ({ name: n.name || n.cidr, detail: n.cidr, value: (n.subnets || []).length })).filter((x) => x.value).sort((a, c) => c.value - a.value).map((x) => Object.assign(x, { label: fmt(x.value) })) }] });
     }
   };
   // painéis de storage e backup: os dados vêm do bloco (ou da planilha ligada a ele)

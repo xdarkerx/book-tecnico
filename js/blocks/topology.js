@@ -7,6 +7,7 @@
  *     links:    [{ a, b, type: 'attach' | 'peering' | 'internet' | 'vpn' | 'dedicated', label }]   (a/b = id, 'internet' ou 'onprem')
  *   }
  * }
+ *   extra: { items, links, icons }  ← itens, ligações e ícones adicionados à mão (ver "Itens e ligações manuais")
  * O desenho é SVG: aparece igual no editor, no HTML, no PDF e (como imagem) no Word.
  */
 (function (BT) {
@@ -23,7 +24,7 @@
   // ── Estilo compacto: cartões pequenos com a conectividade em etiquetas; linhas só entre hub e externos ──
   const SHORT = { 'Internet GW': 'IGW', 'NAT GW': 'NAT', 'Service GW': 'SGW', 'VPN GW': 'VGW', 'VPN / ExpressRoute GW': 'VPN GW', 'Azure Firewall': 'Firewall', 'Cloud NAT': 'NAT', 'Cloud VPN': 'VPN', 'Route Server': 'Route Server', 'Bastion': 'Bastion' };
   const TAG = { internet: ['#eef0f6', '#4b5170'], hub: ['#f0ecff', '#5E3FE1'], peering: ['#e6f7f2', '#00845f'], vpn: ['#fdf0f4', '#c23b6c'], dedicated: ['#fff6e0', '#8a6408'], gw: ['#f4f5fa', '#6b7194'] };
-  function compact(d, width) {
+  function compact(d, pos) {
     const m = d.model || {};
     const hidden = new Set(d.hidden || []);
     const all = (m.networks || []).filter((n) => !hidden.has(n.id));
@@ -31,7 +32,7 @@
     const ids = new Set(nets.map((n) => n.id));
     const name = Object.fromEntries((m.networks || []).map((n) => [n.id, n.name]));
     const hubById = Object.fromEntries((m.hubs || []).map((x) => [x.id, x]));
-    if (!nets.length) return emptySvg(width);
+    if (!nets.length) return null;
     const accent = COLOR[d.provider] || '#5E3FE1';
     const CW = 4, gap = 14;
     const cols = Math.min(CW, nets.length);
@@ -56,6 +57,7 @@
       for (let i = 0; i < hubs.length; i += hcols) {
         hubs.slice(i, i + hcols).forEach((hb, j) => {
           const x = PAD + j * (hw + gap);
+          pos[hb.id] = { x, y, w: hw, h: hh };
           const n = attachedTo[hb.id].length;
           const ls = hubOnprem[hb.id] || [];
           const tags = [...new Set(ls.map((l) => l.type))].map((tp) => {
@@ -98,6 +100,7 @@
       const rh = Math.max(...row.map((n) => 40 + subH(n) + layout(n).length * 18 + 6));
       row.forEach((n, j) => {
         const x = PAD + j * (cw + gap);
+        pos[n.id] = { x, y, w: cw, h: rh };
         const subs = n.subnets || []; const pub = subs.filter((s) => s.public === true).length;
         const line2 = [n.cidr, subs.length ? `${subs.length} subnet${subs.length !== 1 ? 's' : ''}${pub ? ` (${pub} púb.)` : ''}` : ''].filter(Boolean).join(' · ');
         let s = `<rect x="${x}" y="${y}" width="${cw}" height="${rh}" rx="8" fill="#fff" stroke="#d8dbe8"/><rect x="${x}" y="${y}" width="4" height="${rh}" rx="2" fill="${accent}"/>
@@ -119,7 +122,8 @@
     const leg = [['internet', 'Internet'], ['hub', 'Anexada ao hub'], ['peering', 'Peering'], ['vpn', 'VPN'], ['dedicated', 'Link dedicado'], ['gw', 'Gateway']].map(([k, t]) => { const [bg, fg] = TAG[k]; const w = 14 + t.length * 5.6; const o = `<rect x="${lx}" y="${ly - 9}" width="${w}" height="14" rx="7" fill="${bg}"/><text x="${lx + w / 2}" y="${ly + 1}" font-size="9" text-anchor="middle" fill="${fg}">${t}</text>`; lx += w + 8; return o; }).join('');
     const more = all.length - nets.length;
     const H = ly + 14;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${Math.round(H * width / W)}" viewBox="0 0 ${W} ${H}" font-family="${FONT}">${parts.join('')}${leg}${more > 0 ? `<text x="${W - PAD}" y="${ly + 1}" font-size="9.5" text-anchor="end" fill="#9098b8">+ ${more} rede(s) fora do desenho</text>` : ''}</svg>`;
+    pos.root = { x: W / 2 - 40, y: PAD, w: 80, h: 0 }; // sem raiz no compacto: ligações com a "cloud" chegam ao topo
+    return { W, H, body: parts.join(''), legY: ly - 6, legend: `${leg}${more > 0 ? `<text x="${W - PAD}" y="${ly + 1}" font-size="9.5" text-anchor="end" fill="#9098b8">+ ${more} rede(s) fora do desenho</text>` : ''}` };
   }
   // ── Estilo detalhado (padrão, hierárquico): árvore de cima para baixo, com ícones de equipamento e linhas em ângulo reto ──
   //   raiz (vCenter / a cloud) → hubs (vDS, vSwitch, DRG, Transit Gateway…) → redes (port groups, VCNs, VPCs, VNets)
@@ -181,11 +185,11 @@
     return '#' + [ch(n >> 16), ch((n >> 8) & 255), ch(n & 255)].map((v) => v.toString(16).padStart(2, '0')).join('');
   }
 
-  function tree(d, width) {
+  function tree(d, pos) {
     const m = d.model || {};
     const hidden = new Set(d.hidden || []);
     const nets = (m.networks || []).filter((n) => !hidden.has(n.id)).slice(0, 80);
-    if (!nets.length) return emptySvg(width);
+    if (!nets.length) return null;
     const ids = new Set(nets.map((n) => n.id));
     const hubById = Object.fromEntries((m.hubs || []).map((x) => [x.id, x]));
     const name = Object.fromEntries((m.networks || []).map((n) => [n.id, n.name]));
@@ -224,11 +228,13 @@
     const rootW = 96, rootX = Wt / 2 - rootW / 2, rootY = PAD;
     const dcs = [...new Set((m.hubs || []).map((x) => x.region).concat(nets.map((n) => n.region)).filter(Boolean))].slice(0, 3);
     const isVM = d.provider === 'vmware' || d.provider === 'ovm';
+    pos.root = { x: rootX, y: rootY - 4, w: rootW, h: 86 };
     out.push(isVM ? ICON.server(rootX + 14, rootY, rootW - 28, '#3d4466') : ICON.cloud(rootX + 6, rootY - 4, rootW - 12, accent));
     out.push(`<text x="${Wt / 2}" y="${rootY + 62}" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2547">${esc(PROV_NAME[d.provider] || 'Rede')}${d.account ? ' · ' + esc(d.account) : ''}</text>`);
     if (dcs.length) out.push(`<text x="${Wt / 2}" y="${rootY + 77}" font-size="10" text-anchor="middle" fill="#6b7194">${esc(dcs.join(' · '))}</text>`);
     const line = (pts, color = '#9aa3c7') => lines.push(`<path d="M${pts.map((p) => p.map((v) => Math.round(v * 10) / 10).join(',')).join(' L')}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round"/>`);
     const card = (n, nx, ry) => {
+      pos[n.id] = { x: nx, y: ry, w: CW, h: CH };
       const subs = n.subnets || []; const pub = subs.filter((s) => s.public === true).length;
       const l2 = [n.cidr, subs.length ? `${subs.length} subnet${subs.length !== 1 ? 's' : ''}${pub ? ` (${pub} púb.)` : ''}` : ''].filter(Boolean).join(' · ');
       let c = `<rect x="${nx}" y="${ry}" width="${CW}" height="${CH}" rx="9" fill="#fff" stroke="#cfd5e6"/><rect x="${nx}" y="${ry}" width="${CW}" height="4" rx="2" fill="${accent}"/>`
@@ -254,6 +260,7 @@
         let childTop;
         if (gr.hub) {
           out.push(ICON.switch(cx - HUBW / 2, hubTop, HUBW - 16, SW));
+          pos[gr.hub.id] = { x: cx - HUBW / 2, y: hubTop, w: HUBW, h: 76 };
           out.push(`<text x="${cx}" y="${hubTop + 58}" font-size="10" font-weight="700" text-anchor="middle" fill="${SW}" letter-spacing=".05em">${esc(String(gr.hub.type).toUpperCase())}</text><text x="${cx}" y="${hubTop + 72}" font-size="12" font-weight="600" text-anchor="middle" fill="#1f2547">${esc(cut(gr.hub.name, 26))}</text>`);
           const op = onprem[gr.hub.id] || [];
           if (op.length) { const types = [...new Set(op.map((l) => (l.type === 'dedicated' ? String(l.label || 'Dedicado').split(' · ')[0] : 'VPN')))]; out.push(`<text x="${cx}" y="${hubTop + 86}" font-size="9.5" text-anchor="middle" fill="#c23b6c">⇄ on-premises: ${esc(types.join(', '))}${op.length > 1 ? ` (${op.length})` : ''}</text>`); }
@@ -292,19 +299,277 @@
     leg.forEach(([c, t, k]) => { legend += k === 'sw' ? `<rect x="${lx}" y="${ly - 8}" width="16" height="10" rx="2" fill="${c}"/>` : ICON.net(lx, ly - 10, 14, c); legend += `<text x="${lx + 22}" y="${ly + 1}" font-size="10" fill="#6b7194">${esc(t)}</text>`; lx += 34 + t.length * 5.3; });
     const more = (m.networks || []).filter((n) => !hidden.has(n.id)).length - nets.length;
     const H = ly + 16;
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${Math.round(H * width / Wt)}" viewBox="0 0 ${Wt} ${H}" font-family="${FONT}">${lines.join('')}${out.join('')}${legend}${more > 0 ? `<text x="${Wt - PAD}" y="${ly + 1}" font-size="10" text-anchor="end" fill="#9098b8">+ ${more} rede(s) fora do desenho</text>` : ''}</svg>`;
+    return { W: Wt, H, body: lines.join('') + out.join(''), legY: ly - 10, legend: `${legend}${more > 0 ? `<text x="${Wt - PAD}" y="${ly + 1}" font-size="10" text-anchor="end" fill="#9098b8">+ ${more} rede(s) fora do desenho</text>` : ''}` };
   }
+  // ── Itens e ligações manuais (v7.7): equipamentos prontos ou ícones próprios, sempre do mesmo tamanho ──
+  //   data.extra = { items: [{ id, kind, icon?, name, sub, place: 'top'|'bottom' }],
+  //                  links: [{ id, a, b, type: 'vpn'|'mpls'|'dedicated'|'internet'|'lan', label }],
+  //                  icons: [{ id, name, src (data: URL guardado no book) }] }
+  //   a/b de uma ligação: id de um item, de uma rede, de um hub ou 'root' (a cloud).
+  const EQ = {
+    firewall: ['🧱 Firewall', '#DC5282', (x, y, s, c) => {
+      let p = `<rect x="${x}" y="${y + s * 0.12}" width="${s}" height="${s * 0.76}" rx="3" fill="${c}"/>`;
+      for (let r = 1; r < 4; r++) p += `<line x1="${x}" x2="${x + s}" y1="${y + s * 0.12 + r * s * 0.19}" y2="${y + s * 0.12 + r * s * 0.19}" stroke="#fff" stroke-width="1.4"/>`;
+      for (let r = 0; r < 4; r++) for (let k = 1; k < 3; k++) { const bx = x + (k * s) / 3 + (r % 2 ? -s / 6 : 0); p += `<line x1="${bx}" x2="${bx}" y1="${y + s * 0.12 + r * s * 0.19}" y2="${y + s * 0.12 + (r + 1) * s * 0.19}" stroke="#fff" stroke-width="1.4"/>`; }
+      return p;
+    }],
+    router: ['🔀 Roteador', '#0b6fa4', (x, y, s, c) => {
+      const cx = x + s / 2, ry = s * 0.18, top = y + s * 0.3, hh = s * 0.4;
+      const a = (x1, y1, x2, y2) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>`;
+      return `<path d="M${x},${top} v${hh} a${s / 2},${ry} 0 0 0 ${s},0 v-${hh} Z" fill="${shade(c, -25)}"/><ellipse cx="${cx}" cy="${top}" rx="${s / 2}" ry="${ry}" fill="${c}"/>`
+        + a(cx - s * 0.3, top, cx - s * 0.08, top) + a(cx + s * 0.08, top, cx + s * 0.3, top) + a(cx, top - ry * 0.75, cx, top - ry * 0.2) + a(cx, top + ry * 0.2, cx, top + ry * 0.75);
+    }],
+    switch: ['🔌 Switch', '#0b6fa4', (x, y, s, c) => ICON.switch(x, y + s * 0.28, s * 0.86, c)],
+    server: ['🖥️ Servidor', '#3d4466', (x, y, s, c) => ICON.server(x + s * 0.06, y + s * 0.1, s * 0.88, c)],
+    datacenter: ['🏢 Datacenter', '#322490', (x, y, s, c) => {
+      let p = '';
+      for (let i = 0; i < 3; i++) {
+        const rx = x + i * (s / 3) + 1, rw = s / 3 - 3;
+        p += `<rect x="${rx}" y="${y + 2}" width="${rw}" height="${s - 4}" rx="2" fill="${c}"/>`;
+        for (let k = 0; k < 5; k++) p += `<rect x="${rx + 2}" y="${y + 6 + k * ((s - 12) / 5)}" width="${rw - 4}" height="${(s - 12) / 5 - 2.5}" rx="1" fill="${shade(c, 45)}"/><circle cx="${rx + rw - 4}" cy="${y + 6 + k * ((s - 12) / 5) + ((s - 12) / 5 - 2.5) / 2}" r="1.1" fill="#7CFFB2"/>`;
+      }
+      return p;
+    }],
+    branch: ['🏬 Filial / escritório', '#00845f', (x, y, s, c) => {
+      let p = `<rect x="${x + s * 0.1}" y="${y + s * 0.18}" width="${s * 0.8}" height="${s * 0.8}" rx="2" fill="${c}"/><rect x="${x + s * 0.04}" y="${y + s * 0.1}" width="${s * 0.92}" height="${s * 0.1}" rx="2" fill="${shade(c, -25)}"/>`;
+      for (let r = 0; r < 3; r++) for (let k = 0; k < 3; k++) if (!(r === 2 && k === 1)) p += `<rect x="${x + s * (0.2 + k * 0.23)}" y="${y + s * (0.28 + r * 0.2)}" width="${s * 0.13}" height="${s * 0.11}" fill="#fff" opacity=".85"/>`;
+      return p + `<rect x="${x + s * 0.42}" y="${y + s * 0.72}" width="${s * 0.16}" height="${s * 0.26}" fill="${shade(c, -35)}"/>`;
+    }],
+    users: ['👥 Usuários', '#5E3FE1', (x, y, s, c) => {
+      const person = (cx, sc, col) => `<circle cx="${cx}" cy="${y + s * 0.3 * sc + s * (1 - sc) * 0.6}" r="${s * 0.15 * sc}" fill="${col}"/><path d="M${cx - s * 0.26 * sc},${y + s * 0.96} a${s * 0.26 * sc},${s * 0.3 * sc} 0 0 1 ${s * 0.52 * sc},0 Z" fill="${col}"/>`;
+      return person(x + s * 0.32, 0.8, shade(c, 50)) + person(x + s * 0.68, 0.8, shade(c, 50)) + person(x + s / 2, 1, c);
+    }],
+    wifi: ['📶 Wi-Fi / AP', '#3c9cc4', (x, y, s, c) => {
+      const cx = x + s / 2, cy = y + s * 0.82;
+      let p = `<circle cx="${cx}" cy="${cy}" r="${s * 0.07}" fill="${c}"/>`;
+      [0.28, 0.5, 0.72].forEach((r) => { p += `<path d="M${cx - s * r * 0.7},${cy - s * r * 0.7} A${s * r},${s * r} 0 0 1 ${cx + s * r * 0.7},${cy - s * r * 0.7}" fill="none" stroke="${c}" stroke-width="${s * 0.08}" stroke-linecap="round"/>`; });
+      return p;
+    }],
+    storage: ['🗄️ Storage / NAS', '#6d8aa6', (x, y, s, c) => ICON.storage(x + 2, y + 2, s - 4, c).replace(/stroke-width="1.6"/g, 'stroke-width="2.2"')],
+    internet: ['🌐 Internet', '#4b5170', (x, y, s, c) => ICON.globe(x + 2, y + 2, s - 4, c).replace(/stroke-width="1.6"/g, 'stroke-width="2.2"')],
+    saas: ['☁️ SaaS / outra cloud', '#86a9ef', (x, y, s, c) => ICON.cloud(x - s * 0.02, y + s * 0.18, s * 1.04, c)],
+    pc: ['💻 Estação', '#5a6280', (x, y, s, c) => ICON.desktop(x + 2, y + 2, s - 4, c).replace(/stroke-width="1.6"/g, 'stroke-width="2.4"')]
+  };
+  const LINK = {
+    vpn: ['🔒 VPN', '#c23b6c', '6 4', 2],
+    mpls: ['🛰️ MPLS', '#8a6408', '', 2.6],
+    dedicated: ['⚡ Link dedicado', '#00845f', '', 2.6],
+    internet: ['🌐 Internet', '#4b5170', '2 4', 2],
+    lan: ['🔗 LAN / cabo', '#7d86ab', '', 1.8]
+  };
+  const IW = 132, IH = 88, IS = 40, ARC = 30; // ARC: quanto o arco entre dois itens da mesma linha desce // tamanho fixo de cada item (o ícone sempre em 40×40)
+  const ICON_SRC = /^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,][^"'<>\s]*$/i; // só imagens guardadas no book
+  const extraOf = (d) => {
+    const e = d.extra || {};
+    return { items: Array.isArray(e.items) ? e.items : [], links: Array.isArray(e.links) ? e.links : [], icons: Array.isArray(e.icons) ? e.icons : [] };
+  };
+  /** Desenha o ícone de um item no quadrado (x, y, IS). Ícone próprio: <image> encaixado sem distorcer. */
+  function itemIcon(it, icons, x, y) {
+    if (it.kind === 'custom') {
+      const ic = icons.find((i) => i.id === it.icon); const src = ic && String(ic.src || '');
+      if (src && ICON_SRC.test(src)) return `<image x="${x}" y="${y}" width="${IS}" height="${IS}" href="${esc(src)}" xlink:href="${esc(src)}" preserveAspectRatio="xMidYMid meet"/>`;
+      return `<rect x="${x}" y="${y}" width="${IS}" height="${IS}" rx="6" fill="#eceef6"/><text x="${x + IS / 2}" y="${y + IS / 2 + 4}" font-size="11" text-anchor="middle" fill="#9098b8">?</text>`;
+    }
+    const e = EQ[it.kind] || EQ.server;
+    return e[2](x, y, IS, e[1]);
+  }
+  const PER = 6; // itens por linha
+  const rowW = (n) => Math.min(n, PER) * (IW + 18) - 18 + 2 * PAD;
+  function itemsRow(list, icons, Wt, y0, pos, gap = 22) {
+    if (!list.length) return { h: 0, body: '' };
+    const per = Math.max(1, Math.min(PER, Math.floor((Wt - 2 * PAD + 18) / (IW + 18))));
+    let body = '';
+    for (let r = 0; r * per < list.length; r++) {
+      const row = list.slice(r * per, r * per + per);
+      const rw = row.length * IW + (row.length - 1) * 18, x0 = (Wt - rw) / 2, y = y0 + r * (IH + gap);
+      row.forEach((it, i) => {
+        const x = x0 + i * (IW + 18);
+        pos[it.id] = { x, y, w: IW, h: IH };
+        body += `<rect x="${x}" y="${y}" width="${IW}" height="${IH}" rx="10" fill="#fff" stroke="#d8dbe8"/>`
+          + itemIcon(it, icons, x + (IW - IS) / 2, y + 8)
+          + `<text x="${x + IW / 2}" y="${y + 64}" font-size="11" font-weight="700" text-anchor="middle" fill="#1f2547">${esc(cut(it.name || (EQ[it.kind] ? EQ[it.kind][0].replace(/^\S+\s/, '') : 'Item'), 20))}</text>`
+          + (it.sub ? `<text x="${x + IW / 2}" y="${y + 78}" font-size="9" text-anchor="middle" fill="#6b7194">${esc(cut(it.sub, 25))}</text>` : '');
+      });
+    }
+    const rows = Math.ceil(list.length / per);
+    return { h: rows * IH + (rows - 1) * gap, body };
+  }
+  /** Ligações: curvas entre as bordas (de cima para baixo) ou um arco quando os dois estão na mesma altura. */
+  function linksSvg(links, pos) {
+    const ok = links.filter((l) => pos[l.a] && pos[l.b] && l.a !== l.b);
+    if (!ok.length) return { body: '', used: [] };
+    // várias ligações saindo do mesmo lado de um item: espalha os pontos pela borda
+    const slots = {}; const slot = (id, side) => { const k = id + side; slots[k] = (slots[k] || 0) + 1; return slots[k] - 1; };
+    const plan = ok.map((l) => {
+      const A = pos[l.a], B = pos[l.b];
+      const same = Math.abs((A.y + A.h / 2) - (B.y + B.h / 2)) < 20;
+      const [up, dn] = A.y + A.h / 2 <= B.y + B.h / 2 ? [l.a, l.b] : [l.b, l.a];
+      return { l, same, up, dn, su: same ? slot(l.a, 'b') : slot(up, 'b'), sd: same ? slot(l.b, 'b') : slot(dn, 't') };
+    });
+    const total = slots;
+    const xAt = (id, side, k) => { const P = pos[id]; const n = total[id + side] || 1; return P.x + (P.w * (k + 1)) / (n + 1); };
+    let lines = '', labels = '', arcs = 0;
+    plan.forEach(({ l, same, up, dn, su, sd }) => {
+      const [, c, dash, sw] = LINK[l.type] || LINK.lan;
+      let d, mx, my;
+      if (same) {
+        const A = pos[l.a], B = pos[l.b];
+        const x1 = xAt(l.a, 'b', su), x2 = xAt(l.b, 'b', sd), y1 = A.y + A.h, y2 = B.y + B.h, dip = Math.max(y1, y2) + 34;
+        d = `M${x1},${y1} C${x1},${dip} ${x2},${dip} ${x2},${y2}`;
+        mx = (x1 + x2) / 2; my = (y1 + 3 * dip + 3 * dip + y2) / 8;
+      } else {
+        const A = pos[up], B = pos[dn];
+        const x1 = xAt(up, 'b', su), y1 = A.y + A.h, x2 = xAt(dn, 't', sd), y2 = B.y, k = Math.max(30, (y2 - y1) / 2);
+        d = `M${x1},${y1} C${x1},${y1 + k} ${x2},${y2 - k} ${x2},${y2}`;
+        mx = (x1 + x2) / 2; my = (y1 + y2) / 2;
+      }
+      const r = (v) => Math.round(v * 10) / 10;
+      d = d.replace(/-?\d+(\.\d+)?/g, (v) => r(Number(v)));
+      lines += `<path d="${d}" fill="none" stroke="#fff" stroke-width="${sw + 4}" stroke-linecap="round" opacity=".9"/><path d="${d}" fill="none" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linecap="round"/>`;
+      const t = String(l.label || (LINK[l.type] || LINK.lan)[0].replace(/^\S+\s/, ''));
+      if (t) { const w = 12 + cut(t, 26).length * 5.4; labels += `<rect x="${r(mx - w / 2)}" y="${r(my - 8)}" width="${r(w)}" height="16" rx="8" fill="#fff" stroke="${c}"/><text x="${r(mx)}" y="${r(my + 3.6)}" font-size="9" font-weight="600" text-anchor="middle" fill="${c}">${esc(cut(t, 26))}</text>`; }
+    });
+    return { body: lines + labels, used: [...new Set(ok.map((l) => (LINK[l.type] ? l.type : 'lan')))] };
+  }
+  /** Desenho final: itens de cima → topologia sincronizada → itens de baixo → legendas; as ligações por cima de tudo. */
+  function compose(d, width) {
+    const ex = extraOf(d);
+    const pos = {};
+    const base = styleOf(d) === 'compact' ? compact(d, pos) : tree(d, pos);
+    if (!base && !ex.items.length) return emptySvg(width);
+    const ids = new Set(ex.items.map((i) => i.id));
+    const top = base ? ex.items.filter((i) => i.place !== 'bottom') : ex.items, bot = base ? ex.items.filter((i) => i.place === 'bottom') : [];
+    const Wt = Math.max(base ? base.W : 640, rowW(top.length), rowW(bot.length));
+    // ligações entre itens da mesma faixa descem em arco: reserva espaço abaixo de cada linha
+    const sameBand = (set) => ex.links.some((l) => set.some((i) => i.id === l.a) && set.some((i) => i.id === l.b));
+    const gapT = sameBand(top) ? 22 + ARC + 40 : 22, gapB = sameBand(bot) ? 22 + ARC + 40 : 22;
+    const T = itemsRow(top, ex.icons, Wt, PAD, pos, gapT);
+    let y = T.h ? PAD + T.h + (gapT > 22 ? gapT : 26) : 0;
+    let baseBody = '', legend = '';
+    if (base) {
+      const dx = (Wt - base.W) / 2, dy = y;
+      Object.keys(pos).forEach((k) => { if (!ids.has(k)) pos[k] = { x: pos[k].x + dx, y: pos[k].y + dy, w: pos[k].w, h: pos[k].h }; });
+      baseBody = `<g transform="translate(${dx},${dy})">${base.body}</g>`;
+      legend = `<g transform="translate(${dx},${dy})">${base.legend}</g>`;
+      y += base.legY;
+      const legY = base.legY + dy;
+      if (bot.length) { y += 34; }
+      const B = itemsRow(bot, ex.icons, Wt, y, pos, gapB);
+      baseBody += B.body;
+      if (B.h) y += B.h + (gapB > 22 ? gapB : 12);
+      legend = `<g transform="translate(0,${y - legY})">${legend}</g>`;
+      y += base.H - base.legY;
+    } else y += 8;
+    const L = linksSvg(ex.links, pos);
+    let leg = '';
+    if (L.used.length) {
+      let lx = PAD; const ly = y + 8;
+      L.used.forEach((k) => { const [t, c, dash, sw] = LINK[k]; const name = t.replace(/^\S+\s/, ''); leg += `<line x1="${lx}" x2="${lx + 22}" y1="${ly}" y2="${ly}" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''}/><text x="${lx + 28}" y="${ly + 3.5}" font-size="10" fill="#6b7194">${esc(name)}</text>`; lx += 44 + name.length * 5.6; });
+      y += 22;
+    }
+    const H = Math.ceil(y);
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${Math.round(H * width / Wt)}" viewBox="0 0 ${Wt} ${H}" font-family="${FONT}">${T.body}${baseBody}${L.body}${legend}${leg}</svg>`;
+  }
+
+  /** Editor dos itens e ligações manuais e dos ícones próprios. */
+  function extraEditor(d, save) {
+    const box = h('div', { class: 'topo-extra' });
+    const ensure = () => { d.extra = Object.assign({ items: [], links: [], icons: [] }, d.extra || {}); return d.extra; };
+    const inp = (v, ph, on, w) => h('input', { class: 'inp inp-sm', value: v || '', placeholder: ph, style: w ? { width: w } : {}, oninput: (e) => { on(e.target.value); save(); } });
+    const sel = (opts, cur, on, label) => h('select', { class: 'inp inp-sm', 'aria-label': label, onchange: (e) => { on(e.target.value); draw(); save(); } }, opts.map(([v, t]) => h('option', { value: v, selected: v === cur }, t)));
+    const thumb = (src) => h('img', { src: ICON_SRC.test(src) ? src : '', alt: '', style: { width: '28px', height: '28px', objectFit: 'contain', background: '#fff', borderRadius: '5px', border: '1px solid var(--bd)', flexShrink: 0 } });
+    async function addIcon(src, name) {
+      if (!/^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,]/i.test(src)) return BT.ui.toast('Use uma imagem PNG, JPG, GIF, WEBP ou SVG.');
+      // ícone pequeno: até 160 px de largura (o desenho usa 40×40; o resto é margem para o PDF ficar nítido)
+      if (!/^data:image\/(svg|gif)/i.test(src)) src = await BT.core.utils.compressImage(src, 160);
+      if (src.length > 400000) return BT.ui.toast('Ícone grande demais (máx. ~300 KB). Use uma imagem menor.');
+      const e = ensure(); const ic = { id: BT.uid('ico'), name: String(name || 'Ícone').replace(/\.[^.]+$/, '').slice(0, 40), src };
+      e.icons.push(ic); draw(); save(); return ic;
+    }
+    async function fromLink(url) {
+      url = String(url || '').trim(); if (!url) return;
+      try {
+        let src;
+        if (BT.api && BT.api.fetchImage) src = (await BT.api.fetchImage(url)).src;
+        else { // sem servidor: o navegador tenta baixar (só funciona se o site permitir — CORS)
+          const r = await fetch(url); if (!r.ok) throw new Error('O site respondeu ' + r.status);
+          const blob = await r.blob(); src = await BT.core.utils.readAsDataURL(blob);
+        }
+        const name = decodeURIComponent(url.split(/[?#]/)[0].split('/').pop() || 'Ícone');
+        if (await addIcon(src, name)) BT.ui.toast('Ícone importado e guardado no book.');
+      } catch (err) { BT.ui.toast('Não consegui baixar a imagem: ' + (err.message || err) + (BT.api && BT.api.fetchImage ? '' : ' — baixe o arquivo e use "Enviar imagem".')); }
+    }
+    function draw() {
+      const e = ensure(); box.innerHTML = '';
+      const kindOpts = [...Object.entries(EQ).map(([k, v]) => [k, v[0]]), ...e.icons.map((i) => ['icon:' + i.id, '🖼️ ' + i.name])];
+      // itens
+      box.appendChild(h('div', { class: 'src-row-lbl' }, 'Equipamentos e itens'));
+      if (!e.items.length) box.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', margin: '0 0 6px' } }, 'Adicione firewalls, roteadores, datacenter, filiais, usuários, SaaS… ou um ícone seu. Todos saem do mesmo tamanho.'));
+      e.items.forEach((it, i) => {
+        const cur = it.kind === 'custom' ? 'icon:' + it.icon : it.kind;
+        const ic = it.kind === 'custom' && e.icons.find((x) => x.id === it.icon);
+        box.appendChild(h('div', { class: 'topo-row' }, [
+          ic ? thumb(ic.src) : h('span', { class: 'topo-emo' }, (EQ[it.kind] || EQ.server)[0].split(' ')[0]),
+          sel(kindOpts, cur, (v) => { if (v.startsWith('icon:')) { it.kind = 'custom'; it.icon = v.slice(5); } else { it.kind = v; delete it.icon; } }, 'Tipo do item'),
+          inp(it.name, 'Nome (ex.: FortiGate 100F)', (v) => { it.name = v; }),
+          inp(it.sub, 'Detalhe (ex.: Matriz · 10.0.0.1)', (v) => { it.sub = v; }),
+          sel([['top', '⬆️ Acima'], ['bottom', '⬇️ Abaixo']], it.place === 'bottom' ? 'bottom' : 'top', (v) => { it.place = v; }, 'Posição'),
+          h('button', { class: 'mini-btn', title: 'Remover item (e as ligações dele)', onclick: () => { e.items.splice(i, 1); e.links = e.links.filter((l) => l.a !== it.id && l.b !== it.id); draw(); save(); } }, '✕')
+        ]));
+      });
+      box.appendChild(h('button', { class: 'btn-dashed', onclick: () => { e.items.push({ id: BT.uid('itm'), kind: 'firewall', name: '', sub: '', place: 'top' }); draw(); save(); } }, '＋ Adicionar equipamento'));
+      // ligações
+      const m = d.model || {}; const hidden = new Set(d.hidden || []);
+      const ends = [
+        ...e.items.map((it) => [it.id, '🔹 ' + (it.name || (EQ[it.kind] ? EQ[it.kind][0].replace(/^\S+\s/, '') : 'Item'))]),
+        ...((m.networks || []).length ? [['root', '☁️ ' + (PROV_NAME[d.provider] || 'Cloud') + ' (raiz)']] : []),
+        ...(m.hubs || []).map((x) => [x.id, '🔀 ' + x.type + ' · ' + x.name]),
+        ...(m.networks || []).filter((n) => !hidden.has(n.id)).map((n) => [n.id, '🌐 ' + n.name])
+      ];
+      box.appendChild(h('div', { class: 'src-row-lbl', style: { marginTop: '12px' } }, 'Ligações'));
+      if (ends.length < 2) box.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, 'Adicione ao menos um equipamento (ou sincronize as redes) para ligar.'));
+      else {
+        e.links.forEach((l, i) => box.appendChild(h('div', { class: 'topo-row' }, [
+          sel(ends, l.a, (v) => { l.a = v; }, 'De'),
+          sel(Object.entries(LINK).map(([k, v]) => [k, v[0]]), l.type, (v) => { l.type = v; }, 'Tipo da ligação'),
+          sel(ends, l.b, (v) => { l.b = v; }, 'Para'),
+          inp(l.label, 'Rótulo (ex.: VPN IPsec 200 Mb)', (v) => { l.label = v; }),
+          h('button', { class: 'mini-btn', title: 'Remover ligação', onclick: () => { e.links.splice(i, 1); draw(); save(); } }, '✕')
+        ])));
+        box.appendChild(h('button', { class: 'btn-dashed', onclick: () => { e.links.push({ id: BT.uid('lnk'), a: ends[0][0], b: (ends.find((x) => x[0] === 'root') || ends[1])[0], type: 'vpn', label: '' }); draw(); save(); } }, '＋ Adicionar ligação'));
+      }
+      // ícones próprios
+      box.appendChild(h('div', { class: 'src-row-lbl', style: { marginTop: '12px' } }, 'Meus ícones (guardados no book)'));
+      const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml', multiple: true, style: { display: 'none' }, onchange: async (ev) => {
+        for (const f of ev.target.files) { if (f.size > 2 * 1024 * 1024) { BT.ui.toast(f.name + ': maior que 2 MB.'); continue; } await addIcon(await BT.core.utils.readAsDataURL(f), f.name); }
+        ev.target.value = '';
+      } });
+      const link = h('input', { class: 'inp inp-sm', placeholder: 'https://…/icone.png', style: { flex: 1, minWidth: '180px' }, onkeydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fromLink(link.value); } } });
+      box.appendChild(h('div', { class: 'topo-row' }, [
+        file, h('button', { class: 'btn btn-ghost btn-xs', onclick: () => file.click() }, '📁 Enviar imagem'), link,
+        h('button', { class: 'btn btn-ghost btn-xs', onclick: () => fromLink(link.value) }, '🔗 Importar do link')
+      ]));
+      if (e.icons.length) box.appendChild(h('div', { class: 'topo-icons' }, e.icons.map((ic) => h('div', { class: 'topo-ic', title: ic.name }, [
+        thumb(ic.src), h('span', {}, ic.name),
+        h('button', { class: 'mini-btn', title: 'Apagar ícone (itens que o usam ficam com "?")', onclick: () => { e.icons = e.icons.filter((x) => x !== ic); draw(); save(); } }, '✕')
+      ]))));
+      box.appendChild(h('div', { class: 'muted', style: { fontSize: '11.5px', marginTop: '4px' } }, 'PNG, JPG, GIF, WEBP ou SVG. A imagem é copiada para dentro do book e desenhada sempre em 40×40, sem distorcer. Itens e ligações continuam quando a topologia é sincronizada de novo.'));
+    }
+    draw();
+    return box;
+  }
+
   /** Estilo em uso: o escolhido no editor; sem escolha, o padrão da equipe. Dois estilos: detalhado (árvore) e compacto.
    *  "detailed" e "tree" gravados por versões anteriores são o detalhado de hoje. */
   const styleOf = (d) => ((d.styleByUser && d.style) || (BT.data && BT.data.defaults && BT.data.defaults.blocks().topologyStyle) || d.style) === 'compact' ? 'compact' : 'tree';
-  const svg = (d, width = W) => (styleOf(d) === 'compact' ? compact(d, width) : tree(d, width));
+  const svg = (d, width = W) => compose(d, width);
 
   const count = (d) => ((d.model && d.model.networks) || []).filter((n) => !(d.hidden || []).includes(n.id)).length;
 
   BT.blocks.register('topology', {
-    label: 'Topologia de rede', icon: '🗺️', desc: 'Desenho automático das redes da cloud (preenchido pela sincronização de Redes)', order: 47,
+    label: 'Topologia de rede', icon: '🗺️', desc: 'Desenho das redes da cloud (pela sincronização), com equipamentos, ícones próprios e ligações manuais', order: 47,
     create: () => ({ title: 'Topologia de rede', provider: '', style: 'tree', hidden: [], model: { networks: [], hubs: [], links: [] } }),
-    isEmpty: (b) => !count(b.data),
+    isEmpty: (b) => !count(b.data) && !extraOf(b.data).items.length,
     svg,
     editor(block, ctx) {
       const d = block.data;
@@ -336,6 +601,7 @@
         styleRow,
         BT.ui.opt.group('Mostrar no desenho', [subLbl, BT.ui.opt.check(d.showGateways !== false, '🚪 Mostrar gateways', (on) => { d.showGateways = on; save(); })]),
         nets.length ? h('div', { class: 'src-row-lbl' }, 'Redes no desenho') : null, nets.length ? list : null,
+        BT.ui.opt.section('Itens e ligações manuais', [extraEditor(d, save)]),
         preview
       ]);
     },

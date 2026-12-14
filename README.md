@@ -430,7 +430,7 @@ copiado (⧉ próximo mês) mantém o que estava no original e os books antigos 
 
 Quem salvar os próprios padrões em **Usuário › Importação padrão** usa os dele (com **↺ Voltar ao padrão da equipe**).
 
-#### Topologia de rede (desenho automático)
+#### Topologia de rede (desenho automático + itens manuais)
 Ao sincronizar **🌐 Redes**, cada cloud (e cada conta) ganha no seu **Networking** um bloco **🗺️ Topologia de rede**
 desenhado a partir da API, no lugar da imagem vazia de topologia:
 
@@ -445,6 +445,21 @@ Dois estilos: **Detalhado** (padrão: árvore de cima para baixo — a cloud ou 
 como vDS, vSwitch, DRG e Transit Gateway desenhados como equipamentos, e as redes embaixo, com linhas em ângulo reto),
 e **Compacto** (cartões com etiquetas). No editor dá para trocar o
 estilo, esconder redes e ligar/desligar subnets e gateways; a escolha feita no editor continua na próxima sincronização.
+
+**Itens e ligações manuais.** No editor do bloco, em *Itens e ligações manuais*:
+- **Equipamentos prontos:** firewall, roteador, switch, servidor, datacenter, filial/escritório, usuários, Wi-Fi/AP,
+  storage/NAS, internet, SaaS/outra cloud e estação. Cada item tem nome, um detalhe (ex.: IP, local) e fica **acima**
+  (padrão, como o on-premises) ou **abaixo** da topologia.
+- **Ícones próprios:** *📁 Enviar imagem* (PNG, JPG, GIF, WEBP ou SVG, até 2 MB) ou *🔗 Importar do link*. A imagem é
+  copiada para dentro do book (o link pode sair do ar depois) e desenhada sempre em **40×40**, sem distorcer, como
+  qualquer outro equipamento. Com o servidor, quem baixa o link é o servidor, e ele só aceita endereços públicos
+  (localhost, redes privadas e o endereço de metadados da cloud são recusados) e SVG sem scripts. Sem servidor, o
+  navegador tenta baixar e só consegue se o site permitir (CORS); se não, baixe o arquivo e use *Enviar imagem*.
+- **Ligações:** de um item para outro item, para a cloud (raiz), um hub (DRG, Transit Gateway…) ou uma rede, do tipo
+  **VPN** (tracejada), **MPLS**, **link dedicado**, **internet** (pontilhada) ou **LAN**, com rótulo (ex.: *VPN IPsec
+  200 Mb*). A legenda mostra só os tipos usados. Ligação para uma rede escondida não aparece.
+- Dá para montar a topologia **só com itens manuais**, sem sincronizar nada. Itens, ligações e ícones **continuam**
+  quando as redes são sincronizadas de novo.
 
 #### Painéis de Storage e Backup
 A sincronização também monta painéis no visual dos books de referência, acima das planilhas. Os painéis de
