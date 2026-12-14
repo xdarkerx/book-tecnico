@@ -1,6 +1,8 @@
 /* ═══ Gráficos em SVG (sem bibliotecas) ═══
- * BT.charts.svg({ kind, labels, series:[{name, values}], width, height, showValues, legend, unit })
- *   kind: 'column' | 'bar' | 'line' | 'pie' | 'donut'
+ * BT.charts.svg({ kind, labels, series:[{name, values}], width, height, showValues, legend, unit, max })
+ *   kind: 'column' | 'bar' | 'line' | 'pie' | 'donut' | 'area' | 'stacked' | 'stacked100'
+ *       | 'combo' (última série em linha, eixo da direita) | 'gauge' (max = topo do medidor)
+ *       | 'treemap' | 'radar'
  * O SVG é autocontido (estilos inline), então funciona no preview, no PDF, no HTML e,
  * convertido em PNG, no Word.
  */
@@ -168,6 +170,217 @@
     return g;
   }
 
+  /* ── Novos tipos (v7.7): área, empilhado, 100%, combinado, medidor, treemap e radar ── */
+  const LBL = (x, y, t, o = {}) => `<text x="${x}" y="${y}" font-size="${o.size || 9}" text-anchor="${o.anchor || 'middle'}" fill="${o.fill || '#5a6280'}" font-family="${o.mono ? MONO : FONT}"${o.weight ? ` font-weight="${o.weight}"` : ''}>${esc(t)}</text>`;
+  function gridY(left, right, W, top, ch, max, side = 'left', unit = '') {
+    let g = '';
+    for (let i = 0; i <= 4; i++) {
+      const y = top + ch - (ch * i) / 4;
+      if (side === 'left') g += `<line x1="${left}" x2="${W - right}" y1="${y}" y2="${y}" stroke="#eceef6"/>`;
+      g += side === 'left'
+        ? LBL(left - 6, y + 3, fmt((max * i) / 4) + unit, { anchor: 'end', fill: '#9098b8', mono: true })
+        : LBL(W - right + 6, y + 3, fmt((max * i) / 4) + unit, { anchor: 'start', fill: '#9098b8', mono: true });
+    }
+    return g;
+  }
+  function catLabels(labels, left, gw, y) {
+    const every = Math.ceil(labels.length / 12);
+    return labels.map((l, i) => (i % every ? '' : LBL(left + gw * i + gw / 2, y, trunc(l, labels.length > 8 ? 9 : 14)))).join('');
+  }
+
+  /** Área: como a linha, com o espaço sob cada série preenchido (sem empilhar). */
+  function area(o) {
+    const { labels, series, width: W, height: H } = o;
+    const top = series.length > 1 && o.legend ? 30 : 16, left = 40, right = 30, bottom = 30;
+    const ch = H - top - bottom, cw = W - left - right;
+    const max = niceMax(Math.max(0, ...series.flatMap((s) => s.values.map(num))));
+    const step = labels.length > 1 ? cw / (labels.length - 1) : 0;
+    let g = gridY(left, right, W, top, ch, max);
+    const every = Math.ceil(labels.length / 12);
+    labels.forEach((l, i) => { if (i % every === 0) g += LBL(left + step * i, top + ch + 16, trunc(l, 10)); });
+    series.forEach((s, si) => {
+      const pts = labels.map((_, i) => [left + step * i, top + ch - (num(s.values[i]) / max) * ch]);
+      const c = color(si, s);
+      g += `<path d="M${left},${top + ch} L${pts.map((p) => p.join(',')).join(' L')} L${pts[pts.length - 1][0]},${top + ch} Z" fill="${c}" opacity="${series.length > 1 ? 0.22 : 0.28}"/>`;
+      g += `<polyline points="${pts.map((p) => p.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>`;
+      if (o.showValues && series.length === 1 && labels.length <= 14) pts.forEach((p, i) => { const v = num(s.values[i]); if (v) g += LBL(p[0], p[1] - 6, fmt(v), { size: 8.5, fill: '#3d4466', mono: true }); });
+    });
+    if (series.length > 1 && o.legend) g += legendHtml(series, left, 6);
+    return g;
+  }
+
+  /** Colunas empilhadas: uma coluna por rótulo, cada série é um pedaço; o total vai no topo. */
+  function stacked(o) {
+    const { labels, series, width: W, height: H } = o;
+    const top = o.legend ? 30 : 16, left = 44, right = 12, bottom = 30;
+    const ch = H - top - bottom, cw = W - left - right;
+    const totals = labels.map((_, i) => series.reduce((a, s) => a + Math.max(0, num(s.values[i])), 0));
+    const max = niceMax(Math.max(0, ...totals));
+    const gw = cw / Math.max(1, labels.length), bw = Math.max(6, Math.min(56, gw * 0.62));
+    let g = gridY(left, right, W, top, ch, max);
+    labels.forEach((_, i) => {
+      let y = top + ch; const x = left + gw * i + (gw - bw) / 2;
+      series.forEach((s, si) => {
+        const v = Math.max(0, num(s.values[i])), h = (v / max) * ch;
+        if (!h) return;
+        y -= h;
+        g += `<rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="${color(si, s)}" stroke="#fff" stroke-width=".8"/>`;
+        if (o.showValues && h >= 13 && series.length > 1) g += LBL(x + bw / 2, y + h / 2 + 3, fmt(v), { size: 8.5, fill: '#fff', mono: true, weight: 700 });
+      });
+      if (o.showValues && totals[i]) g += LBL(x + bw / 2, y - 4, fmt(totals[i]) + o.unit, { fill: '#3d4466', mono: true });
+    });
+    g += catLabels(labels, left, gw, top + ch + 14);
+    if (o.legend) g += legendHtml(series, left, 6);
+    return g;
+  }
+
+  /** Barras 100%: cada rótulo é uma barra horizontal cheia, dividida pela participação de cada série. */
+  function stacked100(o) {
+    const { labels, series, width: W } = o;
+    const top = o.legend ? 26 : 6, rowH = 24, labelW = Math.min(200, W * 0.3), tw = W - labelW - 8;
+    let g = o.legend ? legendHtml(series, 0, 4) : '';
+    labels.forEach((l, i) => {
+      const y = top + i * rowH, tot = series.reduce((a, s) => a + Math.max(0, num(s.values[i])), 0);
+      g += LBL(0, y + 15, trunc(l, 30), { anchor: 'start', size: 10, fill: '#3d4466' });
+      if (!tot) { g += `<rect x="${labelW}" y="${y + 4}" width="${tw}" height="15" rx="3" fill="#eeeef8"/>`; return; }
+      let x = labelW;
+      series.forEach((s, si) => {
+        const v = Math.max(0, num(s.values[i])), w = (v / tot) * tw;
+        if (!w) return;
+        g += `<rect x="${x}" y="${y + 4}" width="${w}" height="15" fill="${color(si, s)}" stroke="#fff" stroke-width=".8"/>`;
+        if (o.showValues && w >= 30) g += LBL(x + w / 2, y + 15, Math.round((v / tot) * 100) + '%', { size: 8.5, fill: '#fff', mono: true, weight: 700 });
+        x += w;
+      });
+    });
+    o.height = top + labels.length * rowH + 4;
+    return g;
+  }
+
+  /** Combinado: as primeiras séries em colunas (eixo da esquerda) e a última em linha (eixo da direita). */
+  function combo(o) {
+    const { labels, series, width: W, height: H } = o;
+    if (series.length < 2) return column(o);
+    const bars = series.slice(0, -1), ln = series[series.length - 1], li = series.length - 1;
+    const top = o.legend ? 30 : 16, left = 44, right = 44, bottom = 30;
+    const ch = H - top - bottom, cw = W - left - right;
+    const maxL = niceMax(Math.max(0, ...bars.flatMap((s) => s.values.map(num))));
+    const maxR = niceMax(Math.max(0, ...ln.values.map(num)));
+    const gw = cw / Math.max(1, labels.length), bw = Math.max(4, Math.min(40, (gw * 0.7) / bars.length));
+    let g = gridY(left, right, W, top, ch, maxL) + gridY(left, right, W, top, ch, maxR, 'right');
+    labels.forEach((_, i) => {
+      const gx = left + gw * i + (gw - bw * bars.length) / 2;
+      bars.forEach((s, si) => {
+        const v = num(s.values[i]), h = (Math.max(0, v) / maxL) * ch;
+        g += `<rect x="${gx + si * bw}" y="${top + ch - h}" width="${bw - 2}" height="${h}" rx="2" fill="${color(si, s)}"/>`;
+        if (o.showValues && v && labels.length <= 12) g += LBL(gx + si * bw + (bw - 2) / 2, top + ch - h - 3, fmt(v), { fill: '#3d4466', mono: true, size: 8.5 });
+      });
+    });
+    const c = color(li, ln);
+    const pts = labels.map((_, i) => [left + gw * i + gw / 2, top + ch - (Math.max(0, num(ln.values[i])) / maxR) * ch]);
+    g += `<polyline points="${pts.map((p) => p.join(',')).join(' ')}" fill="none" stroke="${c}" stroke-width="2.4" stroke-linejoin="round"/>`;
+    pts.forEach((p, i) => {
+      g += `<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="#fff" stroke="${c}" stroke-width="1.8"/>`;
+      if (o.showValues && labels.length <= 12 && num(ln.values[i])) g += `<text x="${p[0]}" y="${p[1] - 7}" font-size="8.5" font-weight="700" text-anchor="middle" fill="${c}" font-family="${MONO}" paint-order="stroke" stroke="#fff" stroke-width="3">${fmt(num(ln.values[i]))}</text>`;
+    });
+    g += catLabels(labels, left, gw, top + ch + 14);
+    if (o.legend) g += legendHtml(series, left, 6);
+    g += LBL(W - right + 6, top - 6, '↗ ' + trunc(ln.name || 'linha', 12), { anchor: 'end', size: 8.5, fill: c, weight: 700 });
+    return g;
+  }
+
+  /** Medidor: um semicírculo por rótulo (até 4), valor da 1ª série sobre o máximo (padrão 100). */
+  function gauge(o) {
+    const s = o.series[0] || { values: [] };
+    const n = Math.min(4, o.labels.length), W = o.width;
+    const cell = W / n, R = Math.max(30, Math.min(cell / 2 - 16, o.height - 60, 120)), th = Math.max(10, R * 0.26);
+    const H = Math.round(R + th / 2 + 70); o.height = H;
+    const vals = o.labels.slice(0, n).map((_, i) => num(s.values[i]));
+    const max = num(o.max) > 0 ? num(o.max) : /%/.test(o.unit) ? 100 : niceMax(Math.max(...vals));
+    const arc = (cx, cy, r, f0, f1) => {
+      const a0 = Math.PI * (1 + f0), a1 = Math.PI * (1 + f1);
+      const p = (a) => `${cx + r * Math.cos(a)},${cy + r * Math.sin(a)}`;
+      return `M${p(a0)} A${r},${r} 0 ${f1 - f0 > 1 ? 1 : 0} 1 ${p(a1)}`;
+    };
+    let g = '';
+    vals.forEach((v, i) => {
+      const cx = cell * i + cell / 2, cy = R + 14, r = R - th / 2, f = Math.max(0, Math.min(1, v / max));
+      const c = n === 1 ? color(0, s) : color(i);
+      g += `<path d="${arc(cx, cy, r, 0, 1)}" fill="none" stroke="#eceef6" stroke-width="${th}" stroke-linecap="round"/>`;
+      if (f > 0) g += `<path d="${arc(cx, cy, r, 0, Math.max(f, 0.002))}" fill="none" stroke="${c}" stroke-width="${th}" stroke-linecap="round"/>`;
+      g += LBL(cx, cy - 4, fmt(v) + o.unit, { size: Math.max(14, R * 0.3), weight: 800, fill: '#171C37' });
+      const b = cy + th / 2;
+      g += LBL(cx - r, b + 12, fmt(0), { size: 8.5, fill: '#9098b8', mono: true }) + LBL(cx + r, b + 12, fmt(max), { size: 8.5, fill: '#9098b8', mono: true });
+      g += LBL(cx, b + 30, trunc(o.labels[i], Math.max(12, Math.floor(cell / 6.5))), { size: 10.5, fill: '#3d4466', weight: 600 });
+      if (o.showValues) g += LBL(cx, b + 44, Math.round(f * 100) + '% do máximo', { size: 8.5, fill: '#9098b8', mono: true });
+    });
+    return g;
+  }
+
+  /** Treemap (squarified): retângulos proporcionais aos valores da 1ª série. */
+  function treemap(o) {
+    const s = o.series[0] || { values: [] };
+    const W = o.width, H = o.height;
+    const items = o.labels.map((l, i) => ({ l, v: num(s.values[i]), i })).filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+    const total = items.reduce((a, x) => a + x.v, 0);
+    if (!total) return LBL(W / 2, H / 2, 'Sem valores positivos', { fill: '#9098b8', size: 11 });
+    const scale = (W * H) / total;
+    const out = [];
+    let rect = { x: 0, y: 0, w: W, h: H };
+    const worst = (row, side) => { const sum = row.reduce((a, x) => a + x.a, 0); return Math.max(...row.map((x) => Math.max((side * side * x.a) / (sum * sum), (sum * sum) / (side * side * x.a)))); };
+    const lay = (row) => {
+      const sum = row.reduce((a, x) => a + x.a, 0);
+      if (rect.w >= rect.h) { const w = sum / rect.h; let y = rect.y; row.forEach((x) => { const h = x.a / w; out.push(Object.assign(x, { x: rect.x, y, w, h })); y += h; }); rect = { x: rect.x + w, y: rect.y, w: rect.w - w, h: rect.h }; }
+      else { const h = sum / rect.w; let x0 = rect.x; row.forEach((x) => { const w = x.a / h; out.push(Object.assign(x, { x: x0, y: rect.y, w, h })); x0 += w; }); rect = { x: rect.x, y: rect.y + h, w: rect.w, h: rect.h - h }; }
+    };
+    let row = [];
+    items.map((x) => Object.assign(x, { a: x.v * scale })).forEach((x) => {
+      const side = Math.min(rect.w, rect.h);
+      if (!row.length || worst(row.concat(x), side) <= worst(row, side)) row.push(x);
+      else { lay(row); row = [x]; }
+    });
+    if (row.length) lay(row);
+    let g = '';
+    out.forEach((r, k) => {
+      g += `<rect x="${r.x + 1}" y="${r.y + 1}" width="${Math.max(0, r.w - 2)}" height="${Math.max(0, r.h - 2)}" rx="3" fill="${color(k)}"/>`;
+      if (r.w > 46 && r.h > 22) {
+        const chars = Math.floor((r.w - 10) / 6);
+        g += LBL(r.x + 7, r.y + 15, trunc(r.l, chars), { anchor: 'start', size: 10, weight: 600, fill: '#fff' });
+        if (o.showValues && r.h > 36) g += LBL(r.x + 7, r.y + 29, `${fmt(r.v)}${o.unit} · ${Math.round((r.v / total) * 100)}%`, { anchor: 'start', size: 8.5, fill: '#fff', mono: true });
+      }
+    });
+    return g;
+  }
+
+  /** Radar: um eixo por rótulo (mín. 3), um polígono por série. */
+  function radar(o) {
+    const { labels, series, width: W, height: H } = o;
+    if (labels.length < 3) return column(o);
+    const top = series.length > 1 && o.legend ? 24 : 0;
+    const R = Math.min((H - top) / 2 - 26, W / 2 - 110), cx = W / 2, cy = top + (H - top) / 2;
+    const max = niceMax(Math.max(0, ...series.flatMap((s) => s.values.map(num))));
+    const n = labels.length, ang = (i) => -Math.PI / 2 + (i * 2 * Math.PI) / n;
+    const pt = (i, f) => [cx + R * f * Math.cos(ang(i)), cy + R * f * Math.sin(ang(i))];
+    let g = '';
+    for (let k = 1; k <= 4; k++) {
+      g += `<polygon points="${labels.map((_, i) => pt(i, k / 4).join(',')).join(' ')}" fill="none" stroke="#e3e6f1"/>`;
+      g += LBL(cx + 3, cy - (R * k) / 4 + 3, fmt((max * k) / 4), { anchor: 'start', size: 8, fill: '#a3a9c4', mono: true });
+    }
+    labels.forEach((l, i) => {
+      const [x, y] = pt(i, 1), [tx, ty] = pt(i, 1.1), c = Math.cos(ang(i));
+      g += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#e3e6f1"/>`;
+      g += LBL(tx, ty + 3, trunc(l, 18), { anchor: Math.abs(c) < 0.2 ? 'middle' : c > 0 ? 'start' : 'end', size: 9.5, fill: '#3d4466' });
+    });
+    series.forEach((s, si) => {
+      const c = color(si, s), pts = labels.map((_, i) => pt(i, Math.max(0, num(s.values[i])) / max));
+      g += `<polygon points="${pts.map((p) => p.join(',')).join(' ')}" fill="${c}" fill-opacity=".18" stroke="${c}" stroke-width="2" stroke-linejoin="round"/>`;
+      pts.forEach((p) => { g += `<circle cx="${p[0]}" cy="${p[1]}" r="2.6" fill="#fff" stroke="${c}" stroke-width="1.6"/>`; });
+      if (o.showValues && series.length === 1) pts.forEach((p, i) => { const v = num(s.values[i]); if (v) g += LBL(p[0], p[1] - 6, fmt(v), { size: 8.5, fill: '#3d4466', mono: true }); });
+    });
+    if (series.length > 1 && o.legend) g += legendHtml(series, 10, 6);
+    return g;
+  }
+
+  const KIND_FN = { area, stacked, stacked100, combo, gauge, treemap, radar };
   function svg(spec) {
     const o = Object.assign({ kind: 'column', labels: [], series: [], width: 640, height: 260, showValues: true, legend: true, unit: '' }, spec);
     o.series = (o.series || []).filter((s) => s && Array.isArray(s.values));
@@ -177,10 +390,13 @@
     else if (o.kind === 'line') body = line(o);
     else if (o.kind === 'pie') body = pie(o, false);
     else if (o.kind === 'donut') body = pie(o, true);
+    else if (KIND_FN[o.kind]) body = KIND_FN[o.kind](o);
     else body = column(o);
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${o.width}" height="${o.height}" viewBox="0 0 ${o.width} ${o.height}" style="max-width:100%;height:auto;display:block">${body}</svg>`;
   }
 
   const dataUri = (s) => 'data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(s)));
-  BT.charts = { svg, dataUri, num, PALETTE, KINDS: [['column', '📊 Colunas'], ['bar', '📶 Barras'], ['line', '📈 Linha'], ['pie', '🥧 Pizza'], ['donut', '🍩 Rosca']] };
+  BT.charts = { svg, dataUri, num, PALETTE, KINDS: [['column', '📊 Colunas'], ['bar', '📶 Barras'], ['line', '📈 Linha'], ['pie', '🥧 Pizza'], ['donut', '🍩 Rosca'],
+    ['area', '🏔️ Área'], ['stacked', '🧱 Colunas empilhadas'], ['stacked100', '💯 Barras 100%'], ['combo', '📊📈 Colunas + linha'],
+    ['gauge', '⏱️ Medidor'], ['treemap', '🔲 Treemap'], ['radar', '🕸️ Radar']] };
 })(window.BT);

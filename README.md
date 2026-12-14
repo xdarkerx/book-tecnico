@@ -777,7 +777,11 @@ Os números do outro mês ficam guardados no bloco; use **🔄 Atualizar dados**
 ### Blocos (arrastar e soltar)
 A paleta à direita tem **Título, Texto, Planilha, Imagem, Gráfico, Comparativo mensal, Indicadores, Relatório de capacidade, Destaque,
 Divisor e Quebra de página**.
-- **Gráfico:** colunas, barras, linha, pizza ou rosca. Os dados podem ser **manuais** (grade editável ou colados do
+- **Gráfico:** colunas, barras, linha, pizza, rosca, **área**, **colunas empilhadas** (com o total no topo),
+  **barras 100%** (participação de cada série), **colunas + linha** (a última série vira linha, com eixo próprio à
+  direita: ex. chamados × SLA %), **medidor** (um semicírculo por rótulo, até 4; o máximo é configurável, e vazio
+  vale 100 para % ou o maior valor arredondado), **treemap** (retângulos proporcionais) e **radar** (um eixo por
+  rótulo, mínimo 3; ótimo para notas por pilar). Todos saem iguais na prévia, no HTML, no PDF e no Word. Os dados podem ser **manuais** (grade editável ou colados do
   Excel) ou **ligados a uma planilha do book**, agrupando por uma coluna e contando ou somando. Ligado, o gráfico
   se atualiza quando a planilha muda. Atalho: no menu `⋯` da planilha, use *Criar gráfico desta planilha*.
   As importações também podem gerar os gráficos de distribuição (SO, região e grupo) automaticamente.

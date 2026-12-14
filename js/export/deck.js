@@ -105,7 +105,7 @@
       const r = BT.blocks.chartData(b.data, ctx.state); const s = (r.series || [])[0];
       if (!s) return {};
       const rows = r.labels.map((l, i) => ({ name: String(l), value: num(s.values[i]) })).filter((x) => x.value);
-      if (b.data.kind !== 'line') rows.sort((a, c) => c.value - a.value);
+      if (!['line', 'area', 'combo', 'radar'].includes(b.data.kind)) rows.sort((a, c) => c.value - a.value);
       const unit = b.data.unit ? ' ' + b.data.unit : '';
       return rows.length ? { bars: [{ title: b.data.title || s.name || section.title, rows: rows.map((x) => Object.assign(x, { label: fmt(x.value) + unit })) }] } : {};
     },

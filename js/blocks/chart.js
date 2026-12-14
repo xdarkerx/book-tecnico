@@ -1,15 +1,27 @@
-/* ═══ Bloco: Gráfico (colunas, barras, linha, pizza, rosca) ═══
+/* ═══ Bloco: Gráfico (colunas, barras, linha, pizza, rosca, área, empilhado, combinado, medidor, treemap, radar) ═══
  * data = {
- *   title, kind: 'column'|'bar'|'line'|'pie'|'donut', source: 'manual'|'table',
+ *   title, kind: um de BT.charts.KINDS (column, bar, line, pie, donut, area, stacked, stacked100, combo, gauge, treemap, radar), source: 'manual'|'table',
  *   labels:[...], series:[{name, values:[...]}],                       ← dados manuais
  *   table:{ blockId, labelCol, valueCol(-1 = contar linhas), top },     ← ligado a uma planilha
- *   showValues, legend, height, unit, origin?
+ *   showValues, legend, height, unit, max (só medidor), origin?
  * }
  * Ligado a uma planilha, o gráfico se atualiza sozinho quando a planilha muda.
  */
 (function (BT) {
   const h = BT.h;
   const C = () => BT.charts;
+  /** Tipos em que a ordem dos rótulos importa (tempo, eixos do radar): não ordena por valor. */
+  const KEEP_ORDER = new Set(['line', 'area', 'combo', 'radar']);
+  /** Dicas de uso mostradas abaixo dos tipos. */
+  const HINT = {
+    area: 'Igual à linha, com a área preenchida. Bom para evolução no tempo.',
+    stacked: 'Uma coluna por rótulo; cada série vira um pedaço e o total aparece no topo.',
+    stacked100: 'Cada rótulo vira uma barra cheia dividida pela participação de cada série.',
+    combo: 'As primeiras séries viram colunas (eixo da esquerda) e a ÚLTIMA série vira linha (eixo da direita). Use 2 séries ou mais.',
+    gauge: 'Um medidor por rótulo (até 4), com o valor da 1ª série. Defina o máximo abaixo (vazio: 100 se a unidade for %, senão o maior valor arredondado).',
+    treemap: 'Retângulos proporcionais aos valores da 1ª série. Bom para mostrar quem ocupa mais espaço.',
+    radar: 'Um eixo por rótulo (mínimo 3); cada série vira um polígono. Bom para comparar notas.'
+  };
 
   /** Lista todas as planilhas do book (para o seletor de origem). */
   function tablesOf(state) {
@@ -39,7 +51,7 @@
       agg[k] = (agg[k] || 0) + (vi < 0 ? 1 : C().num(r[vi]));
     });
     let entries = Object.entries(agg);
-    if (d.kind !== 'line') entries.sort((a, b) => b[1] - a[1]);
+    if (!KEEP_ORDER.has(d.kind)) entries.sort((a, b) => b[1] - a[1]);
     const top = Number(d.table.top) || 0;
     if (top && entries.length > top) {
       const rest = entries.slice(top).reduce((s, e) => s + e[1], 0);
@@ -51,11 +63,11 @@
 
   function chartSvg(d, state, width = 640) {
     const r = resolve(d, state);
-    return C().svg({ kind: d.kind, labels: r.labels, series: r.series, width, height: Number(d.height) || 260, showValues: d.showValues !== false, legend: d.legend !== false, unit: d.unit || '' });
+    return C().svg({ kind: d.kind, labels: r.labels, series: r.series, width, height: Number(d.height) || 260, showValues: d.showValues !== false, legend: d.legend !== false, unit: d.unit || '', max: d.max });
   }
 
   BT.blocks.register('chart', {
-    label: 'Gráfico', icon: '📊', desc: 'Colunas, barras, linha, pizza ou rosca — manual ou de uma planilha', order: 45,
+    label: 'Gráfico', icon: '📊', desc: 'Colunas, barras, linha, pizza, área, empilhado, medidor, treemap, radar… — manual ou de uma planilha', order: 45,
     create: () => ({ title: '', kind: 'column', source: 'manual', labels: ['Jan', 'Fev', 'Mar'], series: [{ name: 'Série 1', values: ['', '', ''] }], table: { blockId: '', labelCol: 0, valueCol: -1, top: 8 }, showValues: true, legend: true, height: 260, unit: '' }),
     isEmpty: (b) => { const r = resolve(b.data); return !r.labels.length || !r.series.some((s) => s.values.some((v) => C().num(v))); },
     resolve, chartSvg,
@@ -68,7 +80,10 @@
       const redraw = () => { preview.innerHTML = chartSvg(d, BT.store.state, 640); };
       const save = () => { ctx.save(); redraw(); };
 
-      const kinds = BT.ui.opt.choice(C().KINDS, d.kind, (k) => { d.kind = k; save(); }, { label: 'Tipo de gráfico' });
+      const hint = h('div', { class: 'muted', style: { fontSize: '11.5px', margin: '-4px 0 8px' } });
+      const maxFd = BT.ui.opt.field('Máximo do medidor', h('input', { class: 'inp inp-sm', type: 'number', min: 0, placeholder: '100', value: d.max ?? '', oninput: (e) => { d.max = e.target.value === '' ? undefined : Number(e.target.value); save(); } }));
+      const syncKind = () => { hint.textContent = HINT[d.kind] || ''; hint.style.display = HINT[d.kind] ? '' : 'none'; maxFd.style.display = d.kind === 'gauge' ? '' : 'none'; };
+      const kinds = BT.ui.opt.choice(C().KINDS, d.kind, (k) => { d.kind = k; syncKind(); save(); }, { label: 'Tipo de gráfico' });
 
       const srcSel = BT.ui.opt.group('Origem dos dados', BT.ui.opt.radios([['manual', '✍️ Dados manuais'], ['table', '📋 De uma planilha do book']], d.source === 'table' ? 'table' : 'manual', (v) => { d.source = v; drawPanel(); save(); }));
 
@@ -116,13 +131,15 @@
         O.check(d.showValues !== false, '🔢 Mostrar valores', (on) => { d.showValues = on; save(); }),
         O.check(d.legend !== false, '🏷️ Legenda', (on) => { d.legend = on; save(); }),
         O.field('Altura', h('input', { class: 'inp inp-sm', type: 'number', min: 140, max: 520, step: 20, value: d.height || 260, oninput: (e) => { d.height = Number(e.target.value) || 260; save(); } })),
-        O.field('Unidade', h('input', { class: 'inp inp-sm', placeholder: '%, GB…', value: d.unit || '', oninput: (e) => { d.unit = e.target.value; save(); } }))
+        O.field('Unidade', h('input', { class: 'inp inp-sm', placeholder: '%, GB…', value: d.unit || '', oninput: (e) => { d.unit = e.target.value; save(); } })),
+        maxFd
       ])]);
+      syncKind();
 
       drawPanel(); redraw();
       // planilha de origem mudou → atualiza a prévia
       const off = BT.on('store:content', BT.core.utils.debounce(() => { if (!document.body.contains(preview)) return off(); if (d.source === 'table') redraw(); }, 300));
-      return h('div', {}, [BT.blocks.titleInput(block, ctx), h('div', { class: 'src-row-lbl' }, 'Tipo de gráfico'), kinds, srcSel, panel, opts, preview]);
+      return h('div', {}, [BT.blocks.titleInput(block, ctx), h('div', { class: 'src-row-lbl' }, 'Tipo de gráfico'), kinds, hint, srcSel, panel, opts, preview]);
     },
 
     render: (b, ctx) => BT.blocks.titleHtml(b, ctx) + `<div class="bchart">${chartSvg(b.data, ctx.state, 640)}</div>`,

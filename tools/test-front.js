@@ -311,6 +311,32 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
     assert.ok(m && Number(m[1]) - m[2].length * 5.2 * Math.cos((35 * Math.PI) / 180) >= 0, 'rótulo cortado em ' + W + 'px: ' + (m && m[1]));
   }
   ok('gráfico de colunas: rótulo inclinado mais longo cabe à esquerda (640px e 360px)');
+  // novos tipos de gráfico (v7.7): todos geram SVG válido, sem NaN, com o que se espera de cada um
+  {
+    const L = ['Jan', 'Fev', 'Mar', 'Abr'], S2 = [{ name: 'A', values: [3, 5, '2,5', 7] }, { name: 'B', values: [1, 2, 4, 0] }];
+    const kinds = BT.charts.KINDS.map((k) => k[0]);
+    ['area', 'stacked', 'stacked100', 'combo', 'gauge', 'treemap', 'radar'].forEach((k) => assert.ok(kinds.includes(k), 'falta ' + k));
+    kinds.forEach((k) => {
+      const sv = BT.charts.svg({ kind: k, labels: L, series: S2, width: 640, height: 260 });
+      assert.ok(/^<svg [^>]*viewBox="0 0 640 \d+(\.\d+)?"/.test(sv) && !/NaN|undefined|Infinity/.test(sv), k + ': ' + sv.slice(0, 160));
+    });
+    const st = BT.charts.svg({ kind: 'stacked', labels: L, series: S2 }); assert.ok(st.includes('>4<') && st.includes('>6,5<'), 'total no topo da coluna empilhada');
+    const p100 = BT.charts.svg({ kind: 'stacked100', labels: ['X'], series: [{ name: 'a', values: [3] }, { name: 'b', values: [1] }] }); assert.ok(p100.includes('>75%<') && p100.includes('>25%<'));
+    const cb = BT.charts.svg({ kind: 'combo', labels: L, series: S2 }); assert.ok(cb.includes('<polyline') && (cb.match(/<rect /g) || []).length >= 4 && cb.includes('text-anchor="start"'), 'combo: colunas + linha com eixo da direita');
+    const ga = BT.charts.svg({ kind: 'gauge', labels: ['Uptime'], series: [{ name: 'x', values: [50] }], max: 200 }); assert.ok(ga.includes('>200<') && ga.includes('25% do máximo'));
+    const tm = BT.charts.svg({ kind: 'treemap', labels: ['a', 'b', 'c', 'zero'], series: [{ name: 'v', values: [6, 3, 1, 0] }], width: 600, height: 200 });
+    const areaOf = (sv) => [...sv.matchAll(/<rect x="[\d.]+" y="[\d.]+" width="([\d.]+)" height="([\d.]+)"/g)].map((m) => (Number(m[1]) + 2) * (Number(m[2]) + 2));
+    const ar = areaOf(tm); assert.strictEqual(ar.length, 3); assert.ok(Math.abs(ar.reduce((a, b) => a + b, 0) - 600 * 200) < 1 && Math.abs(ar[0] / ar[1] - 2) < 0.01, 'treemap proporcional: ' + ar);
+    assert.ok((BT.charts.svg({ kind: 'radar', labels: L, series: S2 }).match(/<polygon /g) || []).length === 6, 'radar: 4 anéis + 2 séries');
+    assert.ok(BT.charts.svg({ kind: 'radar', labels: ['a', 'b'], series: S2 }).includes('<rect '), 'radar com menos de 3 eixos cai para colunas');
+    ok('gráficos novos: área, empilhado, 100%, combinado (eixo duplo), medidor (máximo), treemap proporcional e radar');
+    const cdef = defs.chart;
+    const tbl = { id: 't1', type: 'table', data: { columns: [{ name: 'Mês' }], rows: [['Fev'], ['Jan'], ['Jan']] } };
+    const state = { groups: [{ sections: [{ blocks: [tbl] }] }] };
+    const rs = (kind) => cdef.resolve({ kind, source: 'table', table: { blockId: 't1', labelCol: 0, valueCol: -1 } }, state).labels.join();
+    assert.strictEqual(rs('area'), 'Fev,Jan'); assert.strictEqual(rs('radar'), 'Fev,Jan'); assert.strictEqual(rs('treemap'), 'Jan,Fev');
+    ok('gráfico ligado a planilha: área/combinado/radar mantêm a ordem; os demais ordenam por valor');
+  }
   // planilha: compacta é o padrão; só desliga se a pessoa desligar
   const tdef = defs.table;
   assert.ok(tdef.normalize({ columns: ['a'], rows: [['1']], compact: false }).compact === true && tdef.create().compact === true);
