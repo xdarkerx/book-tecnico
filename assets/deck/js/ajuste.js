@@ -28,9 +28,15 @@
   function caber(el) { for (let f = 1 - PASSO; sobra(el) && f >= MIN; f -= PASSO) encolhe(el, f); }
 
   // tamanho original de cada texto (antes de qualquer ajuste)
+  // (antes, tira os tamanhos postos pelo ajuste anterior, para um texto novo ou restaurado
+  //  não herdar a letra já reduzida do elemento em volta)
   function medir() {
+    document.querySelectorAll('.slide [data-fs0], .slide [data-fs]').forEach((e) => {
+      e.style.removeProperty('font-size'); delete e.dataset.f; delete e.dataset.fs;
+      if (e.getAttribute('style') === '') e.removeAttribute('style');
+    });
     document.querySelectorAll('.slide *').forEach((e) => {
-      if (!e.dataset.fs0 && temTexto(e) && !e.style.fontSize) e.dataset.fs0 = parseFloat(getComputedStyle(e).fontSize);
+      if (!e.dataset.fs0 && temTexto(e)) e.dataset.fs0 = parseFloat(getComputedStyle(e).fontSize);
     });
   }
 
@@ -39,7 +45,6 @@
     window.DECK_ESCALA_TEXTO = escala;
     medir();
     document.querySelectorAll('.slide [data-fs0]').forEach((e) => {
-      delete e.dataset.f;
       const fs = e.dataset.fs0 * escala;
       e.dataset.fs = fs.toFixed(2);
       e.style.fontSize = escala === 1 ? '' : fs.toFixed(1) + 'px';

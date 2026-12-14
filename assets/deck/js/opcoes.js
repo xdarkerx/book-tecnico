@@ -49,6 +49,7 @@
 .deck-edit-bar .txt b { color: #fff; }
 .editando .deck-edit-bar { display: flex; }
 .editando .slide [contenteditable] { outline: 1px dashed rgba(94,63,225,.35); outline-offset: 2px; cursor: text; }
+.editando .slide [contenteditable]:empty { display: inline-block; min-width: 60px; min-height: 1em; }
 .editando .slide [contenteditable]:hover { outline-color: rgba(94,63,225,.75); }
 .editando .slide [contenteditable]:focus { outline: 2px solid #5e3fe1; background: rgba(94,63,225,.06); }
 @media print { .deck-edit-bar { display: none !important; } .slide [contenteditable] { outline: none !important; background: none !important; } }`;
@@ -83,8 +84,9 @@
     });
   });
   editaveis.forEach((e, i) => { e.removeAttribute('data-ed-i'); if (!e.dataset.ed) e.dataset.ed = String(i); });
-  const original = {};
-  editaveis.forEach((e) => { original[e.dataset.ed] = e.innerHTML; });
+  // textos como vieram do Book Técnico (num HTML salvo com edições, vêm gravados no próprio arquivo)
+  const original = embutido('originais') || {};
+  editaveis.forEach((e) => { if (original[e.dataset.ed] == null) original[e.dataset.ed] = e.innerHTML; });
   // HTML de um editável sem os tamanhos calculados pelo ajuste (são refeitos ao abrir)
   function limpo(e) {
     const c = e.cloneNode(true);
@@ -150,6 +152,9 @@
   function salvarHtml() {
     const c = document.documentElement.cloneNode(true);
     c.dataset.opcoes = JSON.stringify(opc);
+    const alterados = {};
+    editaveis.forEach((e) => { const id = e.dataset.ed; if (limpo(e) !== original[id]) alterados[id] = original[id]; });
+    if (Object.keys(alterados).length) c.dataset.originais = JSON.stringify(Object.assign({}, embutido('originais') || {}, alterados));
     const oc = window.DECK_OCULTOS ? window.DECK_OCULTOS() : [];
     if (oc.length) c.dataset.ocultos = JSON.stringify(oc); else delete c.dataset.ocultos;
     c.style.removeProperty('--slide-scale');
