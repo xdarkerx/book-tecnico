@@ -311,7 +311,7 @@
       });
     };
     const removeTpl = async (t) => {
-      const where = BT.api.mode === 'server' ? ' Ele vai para a lixeira (⚙️ Configurações › Lixeira), de onde um administrador pode restaurar.' : ' Não dá para desfazer.';
+      const where = BT.api.mode === 'server' ? ' Ele vai para a lixeira (⚙️ Configurações › Dados › Lixeira), de onde um administrador pode restaurar.' : ' Não dá para desfazer.';
       if (!(await BT.ui.modal.confirm(`Excluir o template "${t.name}"? Books já criados com ele não mudam.${where}`, { danger: true, okText: 'Excluir', title: 'Excluir template' }))) return;
       try {
         await BT.api.deleteTemplate(t.id);

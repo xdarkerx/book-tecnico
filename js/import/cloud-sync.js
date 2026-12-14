@@ -320,8 +320,8 @@
     };
     drawTabs(); drawForm();
     const m = BT.ui.modal.open({
-      title: `🔑 Conexões — ${data.nome}`, size: 'md',
-      body: [tabs, h('div', { class: 'cx-import' }, [
+      title: BT.editor.client.title({ slug: clienteSlug, nome: data.nome }), size: 'md',
+      body: [BT.editor.client.bar({ slug: clienteSlug, nome: data.nome }, 'conn'), tabs, h('div', { class: 'cx-import' }, [
         h('button', { class: 'btn btn-sec btn-xs', onclick: () => fileIn.click() }, '📥 Importar chaves (arquivos)'),
         h('span', { class: 'cx-help', style: { margin: 0 } }, '~/.oci/config, .pem, CSV de access key da AWS, ~/.aws/credentials, JSON da conta de serviço GCP, JSON do service principal Azure'), fileIn]),
         form, result,

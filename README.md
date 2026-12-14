@@ -155,7 +155,7 @@ conexões de cloud ficam indisponíveis.
 **Excluir:** na lista de clientes, passe o mouse no card e use 🗑 (ou **🗑 Excluir cliente** na página do cliente)
 para remover o cliente com **todos os anos, books e conexões**. Na página do cliente, **🗑 Excluir 2026** remove
 todos os books daquele ano. Há sempre uma confirmação, e o que é excluído vai para a **lixeira**: um administrador
-restaura em ⚙️ › Lixeira por até 30 dias (veja "Lixeira" abaixo). Sem servidor (`book-tecnico.html`), a exclusão é definitiva.
+restaura em ⚙️ › Dados › Lixeira por até 30 dias (veja "Lixeira" abaixo). Sem servidor (`book-tecnico.html`), a exclusão é definitiva.
 
 O link pode ser compartilhado ou salvo nos favoritos. Recarregar a página volta exatamente ao mesmo lugar: a URL,
 o cookie `bt_book`/`bt_route` e o arquivo no servidor guardam tudo. O botão Voltar do navegador também funciona.
@@ -192,8 +192,8 @@ e os que o técnico montou não são trocados. *Digitar o valor à mão* desfaz 
 daquele ambiente; as dos outros ficam. Sem arquivo de baseline no ZIP, as planilhas importadas são contadas.
 
 ### Dados de cloud direto das APIs (sem ZIP)
-1. Na página do cliente, abra **🔑 Conexões de cloud** e configure OCI, AWS, Azure e/ou GCP. Depois use **⚡ Testar conexão**.
-2. No editor, use **☁️ Dados de cloud › 🔄 Sincronizar com a cloud**, escolha as clouds e o que buscar
+1. No editor, clique em **👤 Cliente › 🔑 Conexões** (ou, na página do cliente, **🧰 Mais › 🔑 Conexões**) e configure OCI, AWS, Azure e/ou GCP. Depois use **⚡ Testar conexão**.
+2. No editor, use **📥 Importar › 🔄 Sincronizar**, escolha as clouds e o que buscar
    (servidores, storage, redes, backup, baseline, Geral, Security Score). Na tela de revisão, confira o destino e escolha
    as linhas antes de aplicar.
 
@@ -490,7 +490,7 @@ com o `crypto` do Node e foram testadas com respostas simuladas, incluindo o vet
 testadas contra contas reais.
 
 ### Preencher tudo de uma vez com um ZIP 📦
-Use **⬆ Importar arquivo… › 📦 ZIP baseline** em "Novo book" ou em **🧰 Mais › Importar arquivo de books** do cliente (cria um book novo) ou **☁️ Dados de cloud › Importar ZIP**
+Use **⬆ Importar arquivo… › 📦 ZIP baseline** em "Novo book" ou em **🧰 Mais › Importar arquivo de books** do cliente (cria um book novo) ou **📥 Importar › ZIP**
 (aplica no book aberto). Em **Baixar modelo de ZIP** você recebe a estrutura pronta com `LEIA-ME.txt`.
 
 | No ZIP | Vai para |
@@ -545,21 +545,29 @@ desmarcado. "Outros CSVs do export" faz os demais virem marcados.
 > planilha como CSV, porque o CSV tem leitor próprio e funciona offline.
 
 ### ⚙️ Configurações (dois menus)
-Pelo botão **⚙️** no topo do editor, **⚙️ Configurações** na tela de clientes ou **Arquivo › ⚙️ Configurações**.
+Pelo botão **⚙️** no topo do editor ou **⚙️ Configurações** na tela de clientes.
 
 **Usuário** (todos):
 - **Preferências:** tema claro, escuro ou igual ao sistema. Com login, a escolha fica no seu usuário (vale em qualquer computador).
 - **Opções de book:** template padrão, menus/seções de cada template, menus extras e comparativo mensal (valem para os novos books de todos).
 
 **Administrador** (só aparece para admins; com o login desligado, todos são admin):
-- **Banco de dados:** SQLite ou MongoDB (status, contagens, conexão do Mongo com teste, troca com migração) e **excluir um banco**
-  — qualquer um, inclusive o em uso, digitando o nome para confirmar; um backup dele é salvo antes na pasta local.
-- **Login e acesso:** usuários, login normal e Microsoft (SAML) e **grupos do Entra ID** (abaixo).
-- **Edição simultânea:** bloqueio do book (abaixo).
-- **Backup**, **Lixeira** e **Logs e auditoria** (abaixo).
+- **Padrões da equipe**, **CSS do book** (global e por cliente) e **E-mail e automação**.
+- **Acesso:** usuários, login normal e Microsoft (SAML), **grupos do Entra ID** e **edição simultânea** (bloqueio do book) — abaixo.
+- **Dados**, em abas:
+  - **Banco de dados:** SQLite ou MongoDB (status, contagens, conexão do Mongo com teste, troca com migração) e **excluir um banco**
+    — qualquer um, inclusive o em uso, digitando o nome para confirmar; um backup dele é salvo antes na pasta local.
+  - **Backup** e **Lixeira** (abaixo).
+- **Logs e auditoria** (abaixo).
+
+### 👤 Janela do cliente
+O botão **👤 Cliente** no topo do editor abre, em abas, tudo o que é do cliente e vale para todos os books dele:
+**🔑 Conexões**, **🤖 Book automático** e **🎨 CSS do cliente** (só administradores). Os dados da capa continuam em
+**Capa & Cliente**, na barra lateral, porque período, subtítulo e ambientes são de cada book.
+O menu **📥 Importar** junta tudo o que traz dados para o book: sincronizar, arquivo CSV/XLSX, ZIP e o modelo de ZIP.
 
 ### 🤖 Book automático (gerar, salvar na rede e enviar por e-mail)
-Na página do cliente, use **🤖 Book automático**. Todo mês, no **dia e hora** escolhidos, o Book Técnico gera o book do
+Em **👤 Cliente › 🤖 Book automático** (no editor) ou **🧰 Mais › 🤖 Book automático** (na página do cliente). Todo mês, no **dia e hora** escolhidos, o Book Técnico gera o book do
 **mês anterior**, que já está fechado:
 1. Cria o book do mês a partir do **último book** do cliente, com os mesmos menus, seções e textos fixos (equipe,
    ferramentas, objetivo…). Se o book do mês já existir, usa ele.
@@ -597,7 +605,7 @@ O `.json` salvo pelo book original (GERAR-BOOK, botão salvar sessão) pode ser 
   mês e ano do arquivo. Os dois aceitam os mesmos arquivos: o projeto salvo em **Arquivo › Salvar projeto** entra em
   **Importar arquivo › Book Técnico** (com a revisão do que entra), e o arquivo de **⇅ Transferir › Exportar books** abre
   em **Abrir projeto**.
-- **📥 Importar › Importar ZIP ou sessão** (ou Importar arquivo): aplica no book aberto. Cliente, mês e ano do book não
+- **📥 Importar › ZIP ou sessão** (ou Importar arquivo): aplica no book aberto. Cliente, mês e ano do book não
   mudam.
 
 O que entra: capa (responsável, time, ambientes, governança preenchida), textos de cada seção, Equipe, Ferramentas,
@@ -625,7 +633,7 @@ Para clientes cuja rede só é alcançada por um jump server: o app desktop roda
 Cada **cliente, ano e book tem um GUID**. Excluir não apaga: vai para a lixeira com **quem excluiu e quando**.
 - Templates personalizados excluídos também vão para a lixeira (sem GUID; restaurar com o mesmo nome de um template
   que já existe também oferece cópia ou substituir).
-- Em **⚙️ › Lixeira**, o admin busca (nome, GUID, quem excluiu), **restaura** ou **exclui definitivamente**.
+- Em **⚙️ › Dados › Lixeira**, o admin busca (nome, GUID, quem excluiu), **restaura** ou **exclui definitivamente**.
 - Recriar algo com o mesmo nome gera um GUID novo: a lixeira mostra os dois lado a lado (**"duplicado: existe um ativo"**).
 - Restaurar com conflito pergunta: **restaurar como cópia** ("InfraCloud (restaurado)", GUID novo) ou **substituir o atual** (o atual vai para a lixeira).
 - Itens não restaurados são apagados sozinhos após **30 dias** (ajustável). Sem servidor (arquivo aberto direto), excluir continua definitivo.
@@ -641,7 +649,7 @@ Em **⚙️ › Logs e auditoria**, em abas, com período, filtro de texto e exp
 Ficam em `data/logs/` (um arquivo por dia): 90 dias, auditoria 1 ano. Senhas, tokens e `sid` são mascarados.
 
 ### 🗄️ Backup
-Em **⚙️ › Backup**: books, templates, conexões de cloud, usuários, lixeira e menus padrão num arquivo compactado,
+Em **⚙️ › Dados › Backup**: books, templates, conexões de cloud, usuários, lixeira e menus padrão num arquivo compactado,
 **criptografado com senha** (AES-256-GCM; sem senha, `.json.gz`).
 - **Destinos** (vários ao mesmo tempo, cada um com **🔌 Testar destino**): pasta local, **caminho de rede**
   (`\\servidor\pasta` no Windows; no container, monte o compartilhamento como volume), **FTP/FTPS** e
@@ -651,7 +659,7 @@ Em **⚙️ › Backup**: books, templates, conexões de cloud, usuários, lixei
   Login, SAML e destinos de backup (em `data/settings.json`) não são alterados pela restauração.
 
 ### 🔐 Login, usuários e login Microsoft (SAML)
-Desligado por padrão (o app abre sem senha, como antes). Para ligar, em **⚙️ Configurações › Login e acesso**:
+Desligado por padrão (o app abre sem senha, como antes). Para ligar, em **⚙️ Configurações › Acesso**:
 1. Cadastre um usuário **administrador** (ou, com o login já ligado e nenhum usuário, a tela de **configuração inicial** pede para criá-lo).
 2. Cadastre os outros usuários (papel **Usuário** ou **Administrador**) e marque **Exigir login**. Salve: a tela de login aparece.
 
@@ -676,7 +684,7 @@ grupos, ajusta papéis e desativa quem saiu. Usuários com senha local nunca sã
 (erro de configuração), nada é desativado. **🔌 Testar** mostra o nome de cada grupo.
 
 ### 🔒 Edição simultânea (bloqueio do book)
-Em **⚙️ Configurações › Edição simultânea** (exige o login ligado):
+Em **⚙️ Configurações › Acesso › Edição simultânea** (exige o login ligado):
 - Quem abre um book que outra pessoa está editando vê **somente leitura**, com quem está editando, desde quando e a
   **última atividade** (ex.: "há 3 h"). A lista de books também mostra "🔒 Fulano editando".
 - **Pedir para editar:** quem está com o book recebe um aviso para **liberar** ou **continuar editando**.

@@ -1,5 +1,5 @@
 /* ═══ Bloqueio de edição no navegador (servidor: server/auth/locks.js) ═══
- * Ligado em ⚙️ Configurações › Edição simultânea (exige login).
+ * Ligado em ⚙️ Configurações › Acesso › Edição simultânea (exige login).
  *  - Dono do book: manda "sinal de vida" a cada 20 s (com "ativo" se mexeu em algo). Se alguém pedir o book,
  *    aparece um aviso para liberar ou continuar; sem resposta no prazo, a outra pessoa pode assumir.
  *  - Outra pessoa: vê o book em somente leitura, com quem está editando e a última atividade,

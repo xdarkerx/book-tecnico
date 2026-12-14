@@ -64,8 +64,6 @@
       h('div', { class: 'subt' }, '👁 Prévia da capa'),
       preview,
       h('div', { style: { display: 'flex', gap: '8px', marginTop: '18px', flexWrap: 'wrap' } }, [
-        h('button', { class: 'btn btn-sec btn-sm', onclick: () => BT.importer.cloud.sync() }, '🔄 Sincronizar com a cloud'),
-        h('button', { class: 'btn btn-sec btn-sm', onclick: () => BT.importer.wizard.open() }, '📄 Importar arquivo'),
         h('button', { class: 'btn btn-sec btn-sm', title: 'Escreve um texto curto nas seções com dados. O que você escreveu não é trocado.', onclick: () => {
           const c = BT.importer.autoText.apply(st);
           if (c) BT.store.commit(null, 'auto-text');

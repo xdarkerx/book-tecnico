@@ -1,4 +1,4 @@
-<!-- ═══ html/header.html — Barra superior: título do book, status de salvamento, sessão, dados de cloud, arquivo e exportar (com pré-visualização) ═══ -->
+<!-- ═══ html/header.html — Barra superior: título do book, status de salvamento, sessão, cliente, importar, arquivo e exportar (com pré-visualização) ═══ -->
 <header class="topbar">
   <button class="btn-icon only-mobile" id="btn-menu" title="Menu">☰</button>
   <div class="tb-title">
@@ -7,28 +7,28 @@
   </div>
   <button class="sess-chip hide-sm" id="btn-session" title="Voltar para Clientes › Ano › Books">🗂 <span id="sess-label">—</span></button>
   <div class="tb-actions">
+    <button class="btn btn-ghost btn-sm" id="btn-client" hidden title="Cliente: conexões, book automático e CSS" aria-label="Cliente">👤 <span class="hide-sm">Cliente</span></button>
     <div class="dropdown" id="dd-import">
-      <button class="btn btn-ghost btn-sm" data-dd-toggle title="Dados de cloud" aria-label="Dados de cloud">☁️ <span class="hide-sm">Dados de cloud</span> ▾</button>
+      <button class="btn btn-ghost btn-sm" data-dd-toggle title="Importar dados para o book" aria-label="Importar">📥 <span class="hide-sm">Importar</span> ▾</button>
       <div class="dropdown-menu">
         <button data-action="sync">🔄 Sincronizar (clouds · on-premises · ferramentas)…</button>
-        <button data-action="connections">🔑 Conexões do cliente…</button>
         <hr>
-        <button data-action="file">📄 Importar arquivo CSV/XLSX…</button>
-        <button data-action="zip">📦 Importar ZIP ou sessão do book original (.json)…</button>
+        <button data-action="file">📄 Arquivo CSV/XLSX…</button>
+        <button data-action="zip">📦 ZIP ou sessão do book original (.json)…</button>
+        <button data-action="zip-template">⬇ Baixar modelo de ZIP</button>
+        <hr>
+        <button data-action="connections">🔑 Conexões do cliente…</button>
       </div>
     </div>
     <div class="dropdown" id="dd-file">
       <button class="btn btn-ghost btn-sm" data-dd-toggle title="Arquivo" aria-label="Arquivo">📁 <span class="hide-sm">Arquivo</span> ▾</button>
       <div class="dropdown-menu">
-        <button data-action="clients">🗂 Clientes › Ano › Books</button>
+        <button data-action="clients" class="only-mobile">🗂 Clientes › Ano › Books</button>
         <button data-action="new">🆕 Novo book…</button>
         <button data-action="template">⭐ Salvar como template…</button>
-        <button data-action="zip-template">⬇ Baixar modelo de ZIP</button>
         <hr>
         <button data-action="open">📂 Abrir projeto (.json)…</button>
         <button data-action="save">💾 Salvar projeto (.json)</button>
-        <hr>
-        <button data-action="settings">⚙️ Configurações</button>
       </div>
     </div>
     <div id="tb-user"></div>

@@ -1,6 +1,7 @@
 <!-- ═══ html/settings.html — ⚙️ Configurações em dois menus:
      Usuário (todos): Preferências (tema), Opções de book (menus padrão, comparativo) e Importação padrão
-     Administrador: Padrões da equipe, CSS do book, Banco de dados, Login e acesso, Edição simultânea, Backup, Lixeira, Logs e auditoria
+     Administrador: Padrões da equipe, CSS do book, E-mail e automação, Acesso (login + edição simultânea),
+     Dados (abas: Banco de dados, Backup, Lixeira), Logs e auditoria
      Lógica: js/editor/settings.js (+ access-settings.js, admin-backup.js, admin-trash.js, admin-logs.js) ═══ -->
 <section class="settings" id="settings" hidden>
   <div class="st-wrap set-wrap">
@@ -59,6 +60,7 @@
         </div>
 
         <!-- ── ADMINISTRADOR ───────────────────────────── -->
+        <div id="set-subtabs"><!-- abas de "💾 Dados" (Banco de dados · Backup · Lixeira) — settings.js --></div>
         <div class="set-panel" data-panel="db" hidden>
           <div class="card set-card">
             <div class="subt" style="margin-top:0">💾 Onde salvar os books</div>
@@ -115,8 +117,7 @@
         </div>
         <div class="set-panel" data-panel="css" hidden><div id="set-book-css"><!-- render: admin-book-css.js --></div></div>
         <div class="set-panel" data-panel="mail" hidden><div id="set-mail"><!-- render: automation-ui.js --></div></div>
-        <div class="set-panel" data-panel="access" hidden><div id="set-access-login"><!-- render: access-settings.js --></div></div>
-        <div class="set-panel" data-panel="lock" hidden><div id="set-access-lock"><!-- render: access-settings.js --></div></div>
+        <div class="set-panel" data-panel="access" hidden><div id="set-access-login"><!-- render: access-settings.js --></div><div id="set-access-lock"></div></div>
         <div class="set-panel" data-panel="backup" hidden><div id="set-backup"><!-- render: admin-backup.js --></div></div>
         <div class="set-panel" data-panel="trash" hidden><div id="set-trash"><!-- render: admin-trash.js --></div></div>
         <div class="set-panel" data-panel="logs" hidden><div id="set-logs"><!-- render: admin-logs.js --></div></div>

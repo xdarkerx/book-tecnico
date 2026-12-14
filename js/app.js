@@ -34,6 +34,7 @@
 
   function crumbLabel() {
     const id = BT.store.sessionId, st = BT.store.state;
+    $('btn-client').hidden = !id || BT.api.mode !== 'server';
     if (!id || !st) { $('sess-label').textContent = 'Clientes'; return; }
     const k = BT.api.keyOf(id);
     $('sess-label').textContent = `${st.meta.cliente || k.cliente} › ${k.ano} › ${BT.session.monthShort(k.mes)} · ${st.meta.area || k.area}`;
@@ -42,10 +43,14 @@
   function wireTopbar() {
     const cloudAction = (a) => {
       if (a === 'sync') BT.importer.cloud.sync();
-      else if (a === 'connections') { if (!BT.store.sessionId) return; BT.importer.cloud.connections(BT.api.keyOf(BT.store.sessionId).cliente, BT.store.state.meta.cliente); }
+      else if (a === 'connections') openClient('conn');
       else if (a === 'file') BT.importer.wizard.open();
       else if (a === 'zip') BT.importer.zip.pick();
+      else if (a === 'zip-template') BT.importer.zip.downloadTemplate();
     };
+    // 👤 Cliente: janela única do cliente do book aberto (conexões, book automático e CSS)
+    const openClient = (tab) => { if (!BT.store.sessionId) return; BT.editor.client.open({ slug: BT.api.keyOf(BT.store.sessionId).cliente, nome: BT.store.state.meta.cliente }, tab); };
+    $('btn-client').addEventListener('click', () => openClient());
     document.querySelectorAll('#dd-import [data-action]').forEach((b) => b.addEventListener('click', () => cloudAction(b.dataset.action)));
     document.querySelectorAll('#dd-export [data-export]').forEach((b) => b.addEventListener('click', () => {
       const f = b.dataset.export;
@@ -62,10 +67,8 @@
       if (a === 'clients') BT.editor.nav.show({ cliente: k.cliente, ano: k.ano });
       else if (a === 'new') BT.editor.nav.show({ cliente: k.cliente, ano: k.ano }).then(() => BT.editor.nav.newBook({ cliente: BT.store.state.meta.cliente || k.cliente, ano: k.ano }));
       else if (a === 'template') P.saveTemplate();
-      else if (a === 'zip-template') BT.importer.zip.downloadTemplate();
       else if (a === 'open') P.open();
       else if (a === 'save') P.save();
-      else if (a === 'settings') BT.editor.settings.open();
     }));
     $('file-open').addEventListener('change', (e) => { if (e.target.files[0]) BT.exporters.project.load(e.target.files[0]); e.target.value = ''; });
     $('sb-year').textContent = new Date().getFullYear();
