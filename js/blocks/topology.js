@@ -13,6 +13,8 @@
  *                                      usuário arrasta ou acrescenta algo neles (sem isso, o desenho é o automático)
  *   nodeIcons: { idDoNó: 'tipo' | 'icon:<id>' }  ← ícone trocado (botão direito → Trocar ícone) de rede, hub ou cloud
  *   hide: { items, nets, auto, links, labels, areas, legend }  ← camadas escondidas (👁 Camadas); valem no book também
+ *   hiddenNodes: [ids]  ← nós ocultados um a um (botão direito → Ocultar): hub, cloud, item… (redes usam "hidden")
+ *   showPeering         ← desenhar o peering entre redes como linha (padrão: não; a rede já mostra a etiqueta ↔)
  * kind: 'diagram' = bloco "Topologia livre" (sem redes da cloud: equipamentos, VMs, backup… desenhados à mão).
  * O desenho é SVG: aparece igual no editor, no HTML, no PDF e (como imagem) no Word.
  */
@@ -567,6 +569,7 @@
   ];
   const hideOf = (d) => (d.hide && typeof d.hide === 'object' ? d.hide : {});
   const anyHidden = (d) => LAYERS.some(([k]) => hideOf(d)[k]);
+  const hiddenNodesOf = (d) => new Set(Array.isArray(d.hiddenNodes) ? d.hiddenNodes : []);
   const nodeIconsOf = (d) => (d.nodeIcons && typeof d.nodeIcons === 'object' ? d.nodeIcons : {});
   /** Nó da sincronização (rede, hub, cloud) com ícone trocado: cartão com o ícone novo e o nome, do tamanho do nó. */
   function swappedNode(v, name, icons, x, y, w, hh) {
@@ -593,7 +596,8 @@
     const V = viewRead(d, style);
     const nodes = Object.keys(pos);
     const hide = hideOf(d), itemIds = new Set(ex.items.map((i) => i.id));
-    const layerOn = (id) => (itemIds.has(id) ? !hide.items : !hide.nets);
+    const off = hiddenNodesOf(d);
+    const layerOn = (id) => !off.has(id) && (itemIds.has(id) ? !hide.items : !hide.nets);
     const shown = nodes.filter((id) => pos[id].h > 0 && layerOn(id)); // o compacto não desenha a "cloud" (só serve de ponta de ligação)
     const areas = hide.areas ? [] : areasOf(V);
     const swap = nodeIconsOf(d);
@@ -612,7 +616,8 @@
     });
     // ligação só aparece com as duas pontas na tela (a "cloud" do compacto não é desenhada, mas é ponta válida)
     const endOk = (id) => P[id] && layerOn(id);
-    const auto = hide.auto ? [] : frag.edges.filter(([a, b]) => endOk(a) && endOk(b)).map(([a, b, t]) => ({ a, b, type: t === 'peering' ? 'peering' : 'auto' }));
+    // peering entre redes: a rede já mostra a etiqueta "↔ outra-rede"; como linha só se pedir (👁 Camadas)
+    const auto = hide.auto ? [] : frag.edges.filter(([a, b, t]) => endOk(a) && endOk(b) && (t !== 'peering' || d.showPeering)).map(([a, b, t]) => ({ a, b, type: t === 'peering' ? 'peering' : 'auto' }));
     const manual = hide.links ? [] : ex.links.filter((l) => endOk(l.a) && endOk(l.b));
     const Lb = linksSvg(auto, P, true, false, null, style === 'tree'), Lm = linksSvg(manual, P, true, opt.editor, opt.selLink, false, !!hide.labels);
     const areaBody = areas.map((a) => areaSvg(a, opt.editor, sel.has('area:' + a.id))).join('');
@@ -743,7 +748,7 @@
    *  "detailed" e "tree" gravados por versões anteriores são o detalhado de hoje. */
   const styleOf = (d) => { if (d.kind === 'diagram') return 'free'; const s = (d.styleByUser && d.style) || (BT.data && BT.data.defaults && BT.data.defaults.blocks().topologyStyle) || d.style; return s === 'compact' || s === 'free' ? s : 'tree'; };
   /** Livre, ou Detalhado/Compacto já editados: posições livres. Senão, o desenho automático do estilo. */
-  const custom = (d, st) => st === 'free' || edited(d, st) || anyHidden(d) || Object.keys(nodeIconsOf(d)).length > 0;
+  const custom = (d, st) => st === 'free' || edited(d, st) || anyHidden(d) || Object.keys(nodeIconsOf(d)).length > 0 || hiddenNodesOf(d).size > 0 || !!d.showPeering;
   const svg = (d, width = W, opt = {}) => { const st = styleOf(d); return custom(d, st) ? free(d, width, Object.assign({}, opt, { style: st })) : compose(d, width, opt); };
 
   const count = (d) => (d.kind === 'diagram' ? 0 : ((d.model && d.model.networks) || []).filter((n) => !(d.hidden || []).includes(n.id)).length);
@@ -773,7 +778,7 @@
         preview.innerHTML = svg(d, 760, { editor: true, selected: [...sel], selLink, viewBox: dragVB, zoom });
       };
       // desfazer / refazer: fotografia do que o desenho guarda (posições, itens, ligações, áreas, redes ocultas)
-      const snapState = () => JSON.stringify({ layout: d.layout || {}, views: d.views || {}, extra: d.extra || null, areas: d.areas || [], hidden: d.hidden || [], style: d.style, styleByUser: !!d.styleByUser, hide: d.hide || null, nodeIcons: d.nodeIcons || null });
+      const snapState = () => JSON.stringify({ layout: d.layout || {}, views: d.views || {}, extra: d.extra || null, areas: d.areas || [], hidden: d.hidden || [], style: d.style, styleByUser: !!d.styleByUser, hide: d.hide || null, nodeIcons: d.nodeIcons || null, hiddenNodes: d.hiddenNodes || null, showPeering: !!d.showPeering });
       let undoS = [], redoS = [], lastSnap = snapState(), lastPush = 0, lastGroup = false;
       function track(group) {
         const now = snapState(); if (now === lastSnap) return;
@@ -786,7 +791,7 @@
       function restore(js) {
         const o = JSON.parse(js);
         d.layout = o.layout; d.views = o.views; if (o.extra) d.extra = o.extra; else delete d.extra; d.areas = o.areas; d.hidden = o.hidden;
-        ['hide', 'nodeIcons'].forEach((k) => { if (o[k]) d[k] = o[k]; else delete d[k]; });
+        ['hide', 'nodeIcons', 'hiddenNodes', 'showPeering'].forEach((k) => { if (o[k]) d[k] = o[k]; else delete d[k]; });
         if (!diagram && (o.style !== d.style || o.styleByUser !== !!d.styleByUser)) { d.style = o.style; d.styleByUser = o.styleByUser; if (styleRadio) styleRadio.sync(); }
         lastSnap = snapState(); lastGroup = false; sel.clear(); selLink = null; closePop();
         extraBox && extraBox.refresh(); drawList(); ctx.save(); redraw(); drawTools();
@@ -877,12 +882,22 @@
         ids.forEach((k) => {
           if (k.startsWith('area:')) V().areas = (V().areas || []).filter((a) => a.id !== k.slice(5));
           else if (isNet(k)) { d.hidden = [...new Set([...(d.hidden || []), k])]; hid++; }
+          else if (!isItem(k)) { hideNodes([k]); hid++; } // hub ou cloud: só some do desenho
           else if (isItem(k)) { ex.items = ex.items.filter((i) => i.id !== k); ex.links = ex.links.filter((l) => l.a !== k && l.b !== k); [d.layout, ...Object.values(d.views || {}).map((v) => v && v.layout)].forEach((L) => { if (L) delete L[k]; }); }
         });
         sel.clear(); linking = false; closePop(); extraBox && extraBox.refresh(); drawList(); save();
-        if (hid) BT.ui.toast(`${hid > 1 ? hid + ' redes escondidas' : 'Rede escondida'} do desenho — volte a mostrar em “Redes no desenho” (ou Ctrl+Z).`);
+        if (hid) BT.ui.toast(`${hid > 1 ? hid + ' itens ocultados' : 'Ocultado'} do desenho — volte a mostrar pelo botão direito no vazio › “Mostrar ocultos”, em “Redes no desenho” ou com Ctrl+Z.`);
       }
       function setZoom(z) { zoom = Math.min(3, Math.max(0.5, Math.round(z * 100) / 100)); redraw(); drawTools(); }
+      // ── ocultar sem apagar: redes vão para d.hidden (a lista "Redes no desenho"); hub, cloud e itens para d.hiddenNodes ──
+      function hideNodes(ids) {
+        const nets = ids.filter(isNet), rest = ids.filter((k) => !isNet(k) && !k.startsWith('area:'));
+        if (nets.length) d.hidden = [...new Set([...(d.hidden || []), ...nets])];
+        if (rest.length) d.hiddenNodes = [...new Set([...(d.hiddenNodes || []), ...rest])];
+      }
+      const hiddenCount = () => hiddenNodesOf(d).size + (d.hidden || []).length;
+      function showHidden() { delete d.hiddenNodes; d.hidden = []; sel.clear(); drawList(); extraBox && extraBox.refresh(); save(); }
+      function hideSel(ids) { hideNodes(ids); ids.forEach((k) => sel.delete(k)); linking = false; closePop(); drawList(); extraBox && extraBox.refresh(); save(); BT.ui.toast(`${ids.length > 1 ? ids.length + ' itens ocultados' : 'Ocultado'} do desenho (não foi apagado). Para voltar: botão direito no vazio › Mostrar ocultos.`); }
       // ── adicionar em cascata: cada item novo desce 30 px na diagonal até achar um lugar livre ──
       function freeSpot(x, y) {
         const boxes = Object.values(positions(d));
@@ -929,8 +944,10 @@
         BT.ui.contextMenu(r.left, r.bottom + 4, [
           { head: 'Mostrar no desenho (vale no book)' },
           ...LAYERS.filter(([k]) => !diagram || !['nets', 'auto'].includes(k)).map(([k, l]) => ({ label: (hide[k] ? '◻️ ' : '✅ ') + l, onClick: () => toggle(k) })),
+          diagram ? null : { label: (d.showPeering ? '✅ ' : '◻️ ') + '↔ Peering entre redes como linha', title: 'Sem isso, o peering aparece só como etiqueta na rede (↔ nome)', onClick: () => { if (d.showPeering) delete d.showPeering; else d.showPeering = true; save(); } },
           'hr',
-          { label: '👁 Mostrar tudo', disabled: !anyHidden(d), onClick: () => { delete d.hide; save(); } }
+          { label: '👁 Mostrar todas as camadas', disabled: !anyHidden(d), onClick: () => { delete d.hide; save(); } },
+          hiddenCount() ? { label: `🙈 Mostrar os ocultados um a um (${hiddenCount()})`, onClick: () => showHidden() } : null
         ]);
       }
       function namePop(ev, id) {
@@ -974,7 +991,9 @@
               nodes.length ? { label: '🎨 Trocar o ícone de todos…', onClick: () => swapIcon(nodes) } : null,
               { label: '▭ Criar área em volta', onClick: () => addArea() },
               nodes.some(isItem) ? { label: '⧉ Duplicar itens', onClick: () => duplicate(nodes) } : null,
-              'hr', { label: '🗑️ Remover / esconder', onClick: () => removeSel() }]);
+              'hr',
+              nodes.length ? { label: '🙈 Ocultar do desenho', onClick: () => hideSel(nodes) } : null,
+              { label: '🗑️ Remover (itens e áreas; redes, hubs e cloud só ocultam)', onClick: () => removeSel() }]);
           }
           if (area) {
             const aid = key.slice(5);
@@ -993,7 +1012,8 @@
             item ? { label: '⧉ Duplicar', onClick: () => duplicate([key]) } : null,
             { label: '▭ Criar área em volta', onClick: () => addArea() },
             'hr',
-            item ? { label: '🗑️ Remover', onClick: () => removeSel() } : net ? { label: '🙈 Esconder esta rede', onClick: () => removeSel() } : null
+            { label: net ? '🙈 Ocultar esta rede' : key === 'root' ? '🙈 Ocultar a cloud (as linhas dela somem)' : '🙈 Ocultar do desenho', onClick: () => hideSel([key]) },
+            item ? { label: '🗑️ Remover (apaga o item e as ligações)', onClick: () => removeSel() } : null
           ]);
         }
         // no vazio: adicionar no ponto do clique
@@ -1006,6 +1026,7 @@
           'hr',
           { label: '☑ Selecionar tudo', onClick: () => { Object.keys(positions(d)).forEach((k) => sel.add(k)); redraw(); drawTools(); } },
           { label: '👁 Camadas…', onClick: () => layersMenu(tools.querySelector('.topo-layers') || preview) },
+          hiddenCount() ? { label: `👁 Mostrar ocultos (${hiddenCount()})`, onClick: () => showHidden() } : null,
           { label: '↺ Reorganizar', onClick: () => { if (isFree()) { d.layout = {}; freeze(d); } else V().layout = {}; sel.clear(); save(); } }
         ]);
       }
@@ -1220,5 +1241,5 @@
   }));
   BT.blocks.topologySvg = svg;
   // para a janela de ícones (topology-picker.js), testes e depuração no console: BT.blocks.topo.EQ, .LAYERS…
-  BT.blocks.topo = { EQ, LINK, LAYERS, iconSvg, asItem, valueOf, hideOf, nodeIconsOf, svg, positions };
+  BT.blocks.topo = { EQ, LINK, LAYERS, hiddenNodesOf, iconSvg, asItem, valueOf, hideOf, nodeIconsOf, svg, positions };
 })(window.BT);

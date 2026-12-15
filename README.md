@@ -523,13 +523,19 @@ desenho automático como ponto de partida:
     reorganizar;
   - *num item, rede, hub ou na cloud:* **🎨 Trocar ícone…** (abre a mesma janela; numa rede da sincronização o ícone
     trocado fica guardado e volta com *↩ Voltar ao ícone original*), nome e detalhe, ligar a…, duplicar, criar área
-    em volta e remover (ou esconder, se for rede);
+    em volta, **🙈 Ocultar do desenho** (em qualquer nó: rede, hub/DRG, a própria cloud ou um item; não apaga nada) e,
+    nos itens, **🗑️ Remover**. Para voltar: botão direito no vazio › *Mostrar ocultos* (ou Ctrl+Z);
   - *com vários selecionados:* trocar o ícone de todos, criar área em volta, duplicar e remover;
   - *numa área:* título e cor, selecionar o que está dentro, adicionar equipamento dentro e excluir;
   - *numa ligação:* tipo e rótulo, inverter o sentido, trocar o tipo rápido e excluir.
 - **👁 Camadas:** esconde ou mostra tipos inteiros de itens: *equipamentos*, *redes/hubs/cloud*, *ligações
   automáticas*, *ligações manuais*, *rótulos das ligações*, *áreas* e *legendas*. Vale no editor e no book (PDF, Word,
   HTML e apresentação). O botão mostra quantas camadas estão escondidas; *Mostrar tudo* volta todas.
+- **Peering entre redes:** aparece como etiqueta na rede (*↔ VCNPROD*). Como linha tracejada só se ligar
+  *↔ Peering entre redes como linha* em 👁 Camadas (antes, ao editar o Detalhado, essas linhas apareciam sozinhas).
+- **O nó da cloud** (ex.: *Oracle Cloud*, com as regiões embaixo) é a raiz do desenho: a conta/tenancy, de onde saem os
+  hubs e as redes. Não é a internet (a saída para a internet é a etiqueta *Internet* na rede). Se não quiser mostrá-lo,
+  botão direito › *Ocultar a cloud*.
 - **↺ Reorganizar** volta tudo para a posição automática (dá para desfazer).
 - Posições e áreas ficam gravadas no book e continuam na próxima sincronização. Uma rede nova que chegar depois entra
   na posição automática; arraste-a ou use *Reorganizar*. O PDF, o HTML e o Word saem exatamente como ficou na tela.
