@@ -204,9 +204,10 @@
   const svgSrc = (svg) => (svg && /^<svg/.test(svg) ? BT.charts.dataUri(svg) : '');
   const drawn = (svg) => svg && !/Sem redes para desenhar|Desenho vazio/.test(svg);
   const VISUAL = {
+    // o gráfico é desenhado depois, já no formato do espaço que ganhar no slide (chartFit)
     chart(b, section, ctx) {
-      const C = BT.blocks.get('chart'); const s = C && C.chartSvg ? C.chartSvg(b.data, ctx.state, 720) : '';
-      return svgSrc(s) ? [{ kind: 'figure', group: 'charts', title: b.data.title || section.title, src: svgSrc(s) }] : [];
+      const r = BT.blocks.chartData ? BT.blocks.chartData(b.data, ctx.state) : null;
+      return r && r.labels.length && r.series.length ? [{ kind: 'chart', group: 'charts', title: b.data.title || section.title, data: b.data, res: r }] : [];
     },
     topology(b, section) {
       const s = BT.blocks.topologySvg ? BT.blocks.topologySvg(b.data, 1400) : '';
@@ -296,13 +297,55 @@
     return slide('s' + idx, `${title}${group.account ? ' · ' + group.account : ''} · ${M.nome}`, section.title, M.mesRef, body, section.icon || group.icon);
   }
 
-  /** Slides dos desenhos: gráfico/topologia ocupam o slide inteiro; imagens em grade de até 4. */
-  const figureCard = (src, alt, caption) => `<article class="info-card image-card deck-fig"><div class="img-frame"><img src="${src}" alt="${esc(clip(alt || '', 80))}"></div>${caption ? `<div class="img-caption">${esc(clip(caption, 140))}</div>` : ''}</article>`;
+  // ── gráficos no slide: desenhados no formato do espaço (não a faixa fina do book) e agrupados por seção ──
+  // Área útil do slide ≈ 1400 × 590 px. Proporção (largura/altura) de cada espaço conforme quantos dividem o slide:
+  // espaço de cada gráfico no slide (px, por quantos dividem o slide)
+  const CHART_CELL = { 1: [1400, 590], 2: [690, 560], 3: [450, 560], 4: [690, 270] };
+  const H_BARS = { bar: 16, stacked100: 30 };
+  /** Gráfico no formato do espaço do slide; desenhado com metade da largura dele para o texto ficar ~2x maior. */
+  function chartFit(v, cell) {
+    const d = v.data, r = v.res, W = Math.max(280, Math.round(cell[0] / 2)), H = Math.max(160, Math.round(W * cell[1] / cell[0]));
+    const spec = { kind: d.kind, labels: r.labels, series: r.series, width: W, height: H, showValues: d.showValues !== false, legend: d.legend !== false, unit: d.unit || '', max: d.max };
+    if (H_BARS[d.kind] != null) {
+      const top = d.kind === 'bar' && r.series.length > 1 && spec.legend ? 30 : H_BARS[d.kind];
+      spec.rowH = Math.min(60, Math.max(22, (H - top) / Math.max(1, r.labels.length)));
+    }
+    return svgSrc(BT.charts.svg(spec));
+  }
+  /** Quantos gráficos por slide: até 4; com mais, divide em slides com quantidades parecidas (5 → 3 + 2). */
+  function chartPages(list) {
+    const pages = Math.ceil(list.length / 4), per = Math.ceil(list.length / pages), out = [];
+    for (let i = 0; i < list.length; i += per) out.push(list.slice(i, i + per));
+    return out;
+  }
+  /** Gráficos seguidos da mesma seção viram um grupo (dividem o slide); o resto continua como está. */
+  function groupCharts(vis) {
+    const out = [];
+    vis.forEach((v) => { const last = out[out.length - 1]; if (v.kind === 'chart' && last && last.kind === 'charts') last.items.push(v); else out.push(v.kind === 'chart' ? { kind: 'charts', group: 'charts', items: [v] } : v); });
+    return out;
+  }
+
+  /** Slides dos desenhos: topologia ocupa o slide inteiro; gráficos da seção dividem o slide (até 4); imagens em grade de até 4. */
+  // head: o nome vai em cima (gráficos lado a lado); senão, legenda embaixo (imagens)
+  const figureCard = (src, alt, caption, head) => {
+    const cap = caption ? `<div class="${head ? 'deck-fig-title' : 'img-caption'}">${esc(clip(caption, 140))}</div>` : '';
+    return `<article class="info-card image-card deck-fig">${head ? cap : ''}<div class="img-frame"><img src="${src}" alt="${esc(clip(alt || '', 80))}"></div>${head ? '' : cap}</article>`;
+  };
   function visualSlides(group, section, v, M, n) {
     const gname = group.provider && BT.data.providers[group.provider] ? BT.data.providers[group.provider].label : group.title;
     const eyebrow = `${gname}${group.account ? ' · ' + group.account : ''} · ${M.nome}`;
     const sub = v.title !== section.title ? `${section.title} · ${M.mesRef}` : M.mesRef;
     const ic = section.icon || group.icon;
+    if (v.kind === 'charts') {
+      const pages = chartPages(v.items);
+      return pages.map((page, pi) => {
+        const one = page.length === 1;
+        const title = one ? page[0].title : section.title;
+        const more = pages.length > 1 ? ` (${pi + 1}/${pages.length})` : '';
+        const cards = page.map((c) => figureCard(chartFit(c, CHART_CELL[page.length]), c.title, one ? '' : c.title, true)).join('');
+        return slide('v' + n(), eyebrow, title + more, one && title !== section.title ? `${section.title} · ${M.mesRef}` : M.mesRef, `<div class="slide-body body-stack"><div class="grow deck-figs deck-charts n${page.length}">${cards}</div></div>`, ic);
+      });
+    }
     if (v.kind === 'figure') return [slide('v' + n(), eyebrow, v.title, sub, `<div class="slide-body body-stack"><div class="grow deck-figs n1">${figureCard(v.src, v.title)}</div></div>`, ic)];
     const out = [];
     for (let i = 0; i < v.images.length; i += 4) {
@@ -398,7 +441,7 @@
         flush(); body.push(sectionSlide(x.group, x.section, x.m, M, n()));
       }
       flush();
-      x.vis.forEach((v) => visualSlides(x.group, x.section, v, M, n).forEach((sl) => body.push(sl)));
+      groupCharts(x.vis).forEach((v) => visualSlides(x.group, x.section, v, M, n).forEach((sl) => body.push(sl)));
     });
     flush();
     const withSummary = all.filter((x) => x.sum);
@@ -451,6 +494,9 @@
 .deck-fig{display:flex;flex-direction:column;min-height:0;height:100%}
 .deck-fig .img-frame{flex:1;min-height:0}
 .deck-fig img{max-width:100%;max-height:100%;object-fit:contain}
+.deck-charts .img-frame{padding:6px}
+.deck-charts img{width:100%;height:100%}
+.deck-fig-title{font-weight:700;font-size:15px;margin:0 0 8px;color:var(--ink,#1f2547)}
 </style></head><body class="book-skin">
 <main class="deck" id="deck"${client ? ` data-logo-cliente="${esc(client)}"` : ''}>
 ${S.html}
@@ -494,5 +540,5 @@ ${A.js.map((j) => `<script>${safeScript(j)}</script>`).join('\n')}
     } finally { frame.remove(); }
   };
 
-  BT.exporters.deck = { build, slides, summarize, visualsOf, visualList, DEFAULTS };
+  BT.exporters.deck = { build, slides, summarize, visualsOf, visualList, DEFAULTS, chartFit, chartPages, groupCharts, CHART_CELL };
 })(window.BT);

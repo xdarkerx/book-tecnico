@@ -195,8 +195,17 @@
     cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
     return cv.toDataURL('image/png');
   }
+  // object-fit: contain / scale-down → a área ocupada de fato pela imagem (sem esticar no PPTX)
+  function caixa(el, r) {
+    const fit = getComputedStyle(el).objectFit, nw = el.naturalWidth, nh = el.naturalHeight;
+    if (!/contain|scale-down/.test(fit) || !nw || !nh || !r.w || !r.h) return r;
+    let k = Math.min(r.w / nw, r.h / nh); if (fit === 'scale-down') k = Math.min(1, k);
+    const w = nw * k, h = nh * k;
+    return { x: r.x + (r.w - w) / 2, y: r.y + (r.h - h) / 2, w, h };
+  }
   async function imagem(el, r) {
     log('  img ' + (el.getAttribute('src') || ''));
+    r = caixa(el, r);
     const nome = nomeArquivo(el.getAttribute('src'));
     const emb = (window.PPTX_ASSETS || {})[nome];
     try {

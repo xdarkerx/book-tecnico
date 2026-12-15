@@ -1,5 +1,7 @@
 /* ═══ Gráficos em SVG (sem bibliotecas) ═══
- * BT.charts.svg({ kind, labels, series:[{name, values}], width, height, showValues, legend, unit, max })
+ * BT.charts.svg({ kind, labels, series:[{name, values}], width, height, showValues, legend, unit, max, rowH })
+ *   rowH (opcional): altura de cada linha nas barras horizontais (padrão 22). A apresentação usa para o gráfico
+ *   ocupar o espaço do slide em vez de virar uma faixa fina.
  *   kind: 'column' | 'bar' | 'line' | 'pie' | 'donut' | 'area' | 'stacked' | 'stacked100'
  *       | 'combo' (última série em linha, eixo da direita) | 'gauge' (max = topo do medidor)
  *       | 'treemap' | 'radar'
@@ -87,7 +89,7 @@
       const y = top + ch - (ch * i) / 4;
       g += `<line x1="${left}" x2="${W - right}" y1="${y}" y2="${y}" stroke="#eceef6"/><text x="${left - 6}" y="${y + 3}" font-size="9" text-anchor="end" fill="#9098b8" font-family="${MONO}">${fmt((max * i) / 4)}</text>`;
     }
-    const every = Math.ceil(labels.length / 12);
+    const every = Math.ceil(labels.length / maxTicks(cw));
     labels.forEach((l, i) => { if (i % every === 0) g += `<text x="${left + step * i}" y="${top + ch + 16}" font-size="9" text-anchor="middle" fill="#5a6280" font-family="${FONT}">${esc(trunc(l, 10))}</text>`; });
     series.forEach((s, si) => {
       const pts = s.values.map((v, i) => [left + step * i, top + ch - (num(v) / max) * ch]);
@@ -106,15 +108,15 @@
   /** Barras horizontais com trilho (estilo "distribuição" do book). */
   /** Barras horizontais com várias séries (ex.: mês anterior × mês atual): uma barra fina por série em cada rótulo. */
   function barMulti(o) {
-    const W = o.width, n = o.series.length, barH = 7, gap = 3, rowH = Math.max(22, n * (barH + gap) + 8);
+    const W = o.width, n = o.series.length, barH = 7, gap = 3, rowH = Math.max(22, n * (barH + gap) + 8, o.rowH || 0);
     const labelW = Math.min(220, W * 0.36), tw = W - labelW - 60, top = o.legend ? 26 : 6;
     const max = Math.max(1, ...o.series.flatMap((s) => s.values.map(num)));
     let g = o.legend ? legendHtml(o.series, 0, 4) : '';
     o.labels.forEach((l, i) => {
       const y = top + i * rowH;
-      g += `<text x="0" y="${y + rowH / 2 + 3}" font-size="10" fill="#3d4466" font-family="${FONT}">${esc(trunc(l, 34))}</text>`;
+      g += `<text x="0" y="${y + rowH / 2 + 3}" font-size="10" fill="#3d4466" font-family="${FONT}">${esc(trunc(l, fitChars(labelW, 34)))}</text>`;
       o.series.forEach((s, si) => {
-        const v = num(s.values[i]), by = y + 4 + si * (barH + gap);
+        const v = num(s.values[i]), by = y + (rowH - n * (barH + gap) - 8) / 2 + 4 + si * (barH + gap);
         g += `<rect x="${labelW}" y="${by}" width="${tw}" height="${barH}" rx="3.5" fill="#eeeef8"/>`;
         g += `<rect x="${labelW}" y="${by}" width="${v > 0 ? Math.max(3, (v / max) * tw) : 0}" height="${barH}" rx="3.5" fill="${color(si, s)}"/>`;
         if (o.showValues) g += `<text x="${W}" y="${by + 7}" font-size="9.5" text-anchor="end" fill="#8890b0" font-family="${MONO}">${fmt(v)}${esc(o.unit)}</text>`;
@@ -124,19 +126,26 @@
     return g;
   }
 
+  /** Quantos rótulos no eixo X cabem sem encostar (~44px cada); até 12, como sempre foi no book. */
+  const maxTicks = (w) => Math.max(2, Math.min(12, Math.floor(w / 44)));
+  /** Quantos caracteres (fonte 10) cabem na coluna de rótulos; no book (largura cheia) vale o limite de sempre. */
+  const fitChars = (w, cap) => Math.max(8, Math.min(cap, Math.floor((w - 8) / 5.8)));
+
   function bar(o) {
     if (o.series.length > 1) return barMulti(o);
     const s = o.series[0] || { values: [] };
     const total = s.values.reduce((a, v) => a + num(v), 0) || 1;
     const max = Math.max(...s.values.map(num), 1);
-    const W = o.width, rowH = 22, labelW = Math.min(220, W * 0.36);
+    const W = o.width, rowH = Math.max(22, o.rowH || 0), labelW = Math.min(220, W * 0.36);
+    // linhas mais altas (apresentação): a barra engrossa até 16 e o texto fica no meio da linha
+    const bh = Math.min(16, 7 + (rowH - 22) * 0.3), pad = (rowH - 22) / 2;
     let g = '';
     o.labels.forEach((l, i) => {
-      const v = num(s.values[i]); const y = 8 + i * rowH;
-      const tw = W - labelW - 90;
-      g += `<text x="0" y="${y + 10}" font-size="10" fill="#3d4466" font-family="${FONT}">${esc(trunc(l, 34))}</text>`;
-      g += `<rect x="${labelW}" y="${y + 3}" width="${tw}" height="7" rx="3.5" fill="#eeeef8"/>`;
-      g += `<rect x="${labelW}" y="${y + 3}" width="${Math.max(3, (v / max) * tw)}" height="7" rx="3.5" fill="${color(o.series.length > 1 ? 0 : i, o.series.length > 1 ? s : null)}"/>`;
+      const v = num(s.values[i]); const y = 8 + i * rowH + pad;
+      const tw = W - labelW - 90, by = y + 6.5 - bh / 2;
+      g += `<text x="0" y="${y + 10}" font-size="10" fill="#3d4466" font-family="${FONT}">${esc(trunc(l, fitChars(labelW, 34)))}</text>`;
+      g += `<rect x="${labelW}" y="${by}" width="${tw}" height="${bh}" rx="${bh / 2}" fill="#eeeef8"/>`;
+      g += `<rect x="${labelW}" y="${by}" width="${Math.max(3, (v / max) * tw)}" height="${bh}" rx="${bh / 2}" fill="${color(o.series.length > 1 ? 0 : i, o.series.length > 1 ? s : null)}"/>`;
       g += `<text x="${W}" y="${y + 10}" font-size="9.5" text-anchor="end" fill="#8890b0" font-family="${MONO}">${fmt(v)}${esc(o.unit)} (${Math.round((v / total) * 100)}%)</text>`;
     });
     o.height = 16 + o.labels.length * rowH;
@@ -147,7 +156,11 @@
     const s = o.series[0] || { values: [] };
     const vals = s.values.map(num);
     const total = vals.reduce((a, b) => a + b, 0) || 1;
-    const H = o.height, R = Math.min(H / 2 - 10, 110), cx = R + 14, cy = H / 2;
+    // estreito (gráfico dividindo o slide): a legenda vai para baixo da pizza em vez de ficar espremida ao lado
+    const H = o.height, W = o.width, n = Math.min(o.labels.length, 8);
+    const stack = W - (Math.min(H / 2 - 10, 110) * 2 + 44) < 170;
+    const R = stack ? Math.max(30, Math.min((W - 28) / 2, (H - n * 18 - 30) / 2, 110)) : Math.min(H / 2 - 10, 110);
+    const cx = stack ? W / 2 : R + 14, cy = stack ? Math.max(R + 10, (H - (R * 2 + 16 + n * 18)) / 2 + R) : H / 2;
     let a0 = -Math.PI / 2, g = '';
     vals.forEach((v, i) => {
       if (!v) return;
@@ -161,11 +174,12 @@
       a0 = a1;
     });
     if (donut) g += `<circle cx="${cx}" cy="${cy}" r="${R * 0.58}" fill="#fff"/><text x="${cx}" y="${cy + 2}" font-size="20" font-weight="800" text-anchor="middle" fill="#171C37" font-family="${FONT}">${fmt(total)}</text><text x="${cx}" y="${cy + 16}" font-size="8" text-anchor="middle" fill="#9098b8" font-family="${MONO}" letter-spacing="1">TOTAL</text>`;
-    const lx = cx + R + 30;
-    const rows = Math.min(o.labels.length, Math.floor((H - 10) / 18));
+    const lx = stack ? 8 : cx + R + 30;
+    const rows = stack ? n : Math.min(o.labels.length, Math.floor((H - 10) / 18));
+    const chars = fitChars(W - lx - 16 - 70, 30);
     o.labels.slice(0, rows).forEach((l, i) => {
-      const y = cy - (rows * 18) / 2 + i * 18 + 4;
-      g += `<rect x="${lx}" y="${y}" width="10" height="10" rx="2" fill="${color(i)}"/><text x="${lx + 16}" y="${y + 9}" font-size="10" fill="#3d4466" font-family="${FONT}">${esc(trunc(l, 30))}</text><text x="${o.width}" y="${y + 9}" font-size="9.5" text-anchor="end" fill="#8890b0" font-family="${MONO}">${fmt(vals[i])}${esc(o.unit)} · ${Math.round((vals[i] / total) * 100)}%</text>`;
+      const y = stack ? cy + R + 16 + i * 18 : cy - (rows * 18) / 2 + i * 18 + 4;
+      g += `<rect x="${lx}" y="${y}" width="10" height="10" rx="2" fill="${color(i)}"/><text x="${lx + 16}" y="${y + 9}" font-size="10" fill="#3d4466" font-family="${FONT}">${esc(trunc(l, chars))}</text><text x="${o.width}" y="${y + 9}" font-size="9.5" text-anchor="end" fill="#8890b0" font-family="${MONO}">${fmt(vals[i])}${esc(o.unit)} · ${Math.round((vals[i] / total) * 100)}%</text>`;
     });
     return g;
   }
@@ -184,7 +198,7 @@
     return g;
   }
   function catLabels(labels, left, gw, y) {
-    const every = Math.ceil(labels.length / 12);
+    const every = Math.ceil(labels.length / maxTicks(gw * labels.length));
     return labels.map((l, i) => (i % every ? '' : LBL(left + gw * i + gw / 2, y, trunc(l, labels.length > 8 ? 9 : 14)))).join('');
   }
 
@@ -196,7 +210,7 @@
     const max = niceMax(Math.max(0, ...series.flatMap((s) => s.values.map(num))));
     const step = labels.length > 1 ? cw / (labels.length - 1) : 0;
     let g = gridY(left, right, W, top, ch, max);
-    const every = Math.ceil(labels.length / 12);
+    const every = Math.ceil(labels.length / maxTicks(cw));
     labels.forEach((l, i) => { if (i % every === 0) g += LBL(left + step * i, top + ch + 16, trunc(l, 10)); });
     series.forEach((s, si) => {
       const pts = labels.map((_, i) => [left + step * i, top + ch - (num(s.values[i]) / max) * ch]);
@@ -237,11 +251,11 @@
   /** Barras 100%: cada rótulo é uma barra horizontal cheia, dividida pela participação de cada série. */
   function stacked100(o) {
     const { labels, series, width: W } = o;
-    const top = o.legend ? 26 : 6, rowH = 24, labelW = Math.min(200, W * 0.3), tw = W - labelW - 8;
+    const top = o.legend ? 26 : 6, rowH = Math.max(24, o.rowH || 0), labelW = Math.min(200, W * 0.3), tw = W - labelW - 8;
     let g = o.legend ? legendHtml(series, 0, 4) : '';
     labels.forEach((l, i) => {
-      const y = top + i * rowH, tot = series.reduce((a, s) => a + Math.max(0, num(s.values[i])), 0);
-      g += LBL(0, y + 15, trunc(l, 30), { anchor: 'start', size: 10, fill: '#3d4466' });
+      const y = top + i * rowH + (rowH - 24) / 2, tot = series.reduce((a, s) => a + Math.max(0, num(s.values[i])), 0);
+      g += LBL(0, y + 15, trunc(l, fitChars(labelW, 30)), { anchor: 'start', size: 10, fill: '#3d4466' });
       if (!tot) { g += `<rect x="${labelW}" y="${y + 4}" width="${tw}" height="15" rx="3" fill="#eeeef8"/>`; return; }
       let x = labelW;
       series.forEach((s, si) => {

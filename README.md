@@ -945,10 +945,13 @@ use **👁 Pré-visualizar** para ver exatamente o que vai sair; o botão *Expor
 - **Word (.docx):** layout em tabelas com cores sólidas e imagens embutidas (o HTML vai dentro do .docx e o Word converte ao abrir).
 - **HTML:** arquivo único com o book.
 - **Apresentação (HTML ou PowerPoint):** cada seção vira um slide de resumo (indicadores, barras, destaques e texto).
-  Logo depois do resumo entram, como estão no book, **um slide por gráfico**, **um slide por topologia** (de rede e
+  Logo depois do resumo entram os **gráficos ocupando o slide**: os gráficos da mesma seção (ex.: *Servidores* →
+  sistema operacional e região) **dividem o slide**, até 4 por slide (5 viram 3 + 2). Cada gráfico é redesenhado no
+  formato do espaço que tem (barras mais grossas, letra maior, legenda da pizza embaixo quando estreito) em vez
+  da faixa fina do book. Depois, **um slide por topologia** (de rede e
   livre, com camadas e ícones trocados) e as **imagens** em grade de até 4 por slide (mais que isso continua no slide
   seguinte, com *(1/2)*, *(2/2)*). Blocos dentro de uma *Grade* também entram. No PowerPoint os desenhos vão como
-  imagem PNG em alta resolução.
+  imagem PNG em alta resolução, sem esticar (mantêm a proporção).
   **O que entra:** com *Apresentação* escolhida, o diálogo mostra **Conteúdo da apresentação**: ligue ou desligue
   *Resumo de cada seção*, *Resumo executivo*, *Agenda*, *Gráficos*, *Topologias* e *Imagens*. Em **Escolher um a
   um** aparecem todos os gráficos, topologias e blocos de imagem das seções marcadas, com o lugar de cada um, para
