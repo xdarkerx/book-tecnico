@@ -479,17 +479,38 @@ desenho automático como ponto de partida:
   ligações, itens, redes escondidas e *Reorganizar*. Digitação seguida num campo vira um passo só.
 - **Zoom:** *− 100% +* ou Ctrl + roda do mouse (50% a 300%). Com zoom, o desenho rola dentro da área de edição.
 - **Teclado:** setas movem (com Shift, 5× mais), **Delete** remove (equipamentos, ligações e áreas; uma rede só é
-  escondida e volta em *Redes no desenho*), **Esc** tira a seleção.
-- **＋ Equipamento…** põe um equipamento novo (ou um ícone seu) no desenho; **↺ Reorganizar** volta tudo para a
-  posição automática (dá para desfazer).
+  escondida e volta em *🌐 Redes no desenho*), **Esc** tira a seleção.
+- **🌐 Redes no desenho:** lista com busca (aparece com mais de 6 redes), contagem (*12 de 15 no desenho*), *Todas* /
+  *Nenhuma* e, em cada rede, CIDR, região e quantos gateways ela tem. Um clique mostra ou esconde a rede.
+- **＋ Equipamento** abre a **janela de ícones**, separada por categoria: *Rede e switches*, *Segurança*, *Fortinet*
+  (FortiGate, FortiClient, FortiAP, FortiSwitch, FortiAnalyzer, FortiManager), *Servidores e VMs*, *Windows e
+  Microsoft* (servidor/estação Windows, AD, Entra ID, M365, Exchange, Teams, SharePoint, SQL Server), *Oracle Cloud*,
+  *AWS*, *Azure*, *Google Cloud* (os principais serviços de cada uma), *Backup e storage*, *Usuários e escritório* e
+  **Meus ícones**, com busca (ex.: *ec2*, *vpn*, *veeam*). Os ícones de fabricante são fichas genéricas (cor + sigla);
+  para o logotipo oficial, envie a imagem em *Meus ícones* (📁 Enviar imagem ou 🔗 Importar do link).
+- **Em cascata:** cada item novo nasce no ponto pedido e, se ali já houver algo, desce 30 px na diagonal até achar um
+  lugar livre. Nada novo cai em cima do que você já arrumou.
+- **Botão direito:**
+  - *no vazio:* adicionar equipamento ali (com os últimos usados à mão), criar área, selecionar tudo, camadas e
+    reorganizar;
+  - *num item, rede, hub ou na cloud:* **🎨 Trocar ícone…** (abre a mesma janela; numa rede da sincronização o ícone
+    trocado fica guardado e volta com *↩ Voltar ao ícone original*), nome e detalhe, ligar a…, duplicar, criar área
+    em volta e remover (ou esconder, se for rede);
+  - *com vários selecionados:* trocar o ícone de todos, criar área em volta, duplicar e remover;
+  - *numa área:* título e cor, selecionar o que está dentro, adicionar equipamento dentro e excluir;
+  - *numa ligação:* tipo e rótulo, inverter o sentido, trocar o tipo rápido e excluir.
+- **👁 Camadas:** esconde ou mostra tipos inteiros de itens: *equipamentos*, *redes/hubs/cloud*, *ligações
+  automáticas*, *ligações manuais*, *rótulos das ligações*, *áreas* e *legendas*. Vale no editor e no book (PDF, Word,
+  HTML e apresentação). O botão mostra quantas camadas estão escondidas; *Mostrar tudo* volta todas.
+- **↺ Reorganizar** volta tudo para a posição automática (dá para desfazer).
 - Posições e áreas ficam gravadas no book e continuam na próxima sincronização. Uma rede nova que chegar depois entra
   na posição automática; arraste-a ou use *Reorganizar*. O PDF, o HTML e o Word saem exatamente como ficou na tela.
 
 **Itens e ligações manuais.** No editor do bloco, em *Itens e ligações manuais*:
-- **Equipamentos prontos:** firewall, roteador, switch, servidor, datacenter, filial/escritório, usuários, Wi-Fi/AP,
-  storage/NAS, internet, SaaS/outra cloud e estação. Cada item tem nome, um detalhe (ex.: IP, local) e fica **acima**
-  (padrão, como o on-premises) ou **abaixo** da topologia.
-- **Ícones próprios:** *📁 Enviar imagem* (PNG, JPG, GIF, WEBP ou SVG, até 2 MB) ou *🔗 Importar do link*. A imagem é
+- **Equipamentos:** todos os da janela de ícones. Cada item tem o botão do ícone (clique para trocar), nome, um
+  detalhe (ex.: IP, local) e fica **acima** (padrão, como o on-premises) ou **abaixo** da topologia.
+- **Ícones próprios:** em *🖼️ Meus ícones* (no topo da lista ou na janela de ícones): *📁 Enviar imagem* (PNG, JPG,
+  GIF, WEBP ou SVG, até 2 MB) ou *🔗 Importar do link*. A imagem é
   copiada para dentro do book (o link pode sair do ar depois) e desenhada sempre em **40×40**, sem distorcer, como
   qualquer outro equipamento. Com o servidor, quem baixa o link é o servidor, e ele só aceita endereços públicos
   (localhost, redes privadas e o endereço de metadados da cloud são recusados) e SVG sem scripts. Sem servidor, o
@@ -869,7 +890,15 @@ Os números do outro mês ficam guardados no bloco; use **🔄 Atualizar dados**
 
 ### Blocos (arrastar e soltar)
 A paleta à direita tem **Título, Texto, Planilha, Imagem, Gráfico, Comparativo mensal, Indicadores, Relatório de capacidade, Destaque,
-Divisor e Quebra de página**.
+Grade (colunas), Divisor e Quebra de página**.
+- **▦ Grade (colunas):** coloca blocos lado a lado. Escolha **1, 2 ou 3 por linha**; arraste a barra entre as colunas
+  para mudar a largura (mínimo 15%; duplo clique iguala; com o foco na barra, ← → ajustam de 5 em 5). Em cada coluna,
+  *＋ Adicionar bloco aqui* escolhe o tipo, ou arraste um bloco da paleta ou da própria seção (pela alça `⠿⠿`) para
+  dentro dela. Cada bloco de dentro tem *no book*, ↑ ↓, ← → (muda de coluna), duplicar e excluir (com desfazer). Ao
+  diminuir as colunas, os blocos das que saíram vão para a última. No PDF/HTML as colunas saem com as mesmas larguras
+  (em tela de celular, uma embaixo da outra); no Word, como uma tabela. Gráficos ligados a uma planilha de dentro da
+  grade, indicadores somados e o comparativo continuam funcionando, e a cópia para o mês seguinte trata os blocos de
+  dentro como os da seção. Grade dentro de grade e quebra de página não entram numa coluna.
 - **Gráfico:** colunas, barras, linha, pizza, rosca, **área**, **colunas empilhadas** (com o total no topo),
   **barras 100%** (participação de cada série), **colunas + linha** (a última série vira linha, com eixo próprio à
   direita: ex. chamados × SLA %), **medidor** (um semicírculo por rótulo, até 4; o máximo é configurável, e vazio
@@ -909,6 +938,11 @@ use **👁 Pré-visualizar** para ver exatamente o que vai sair; o botão *Expor
   e no rodapé, então o conteúdo não fica mais sob a faixa. As fontes são Poppins + Consolas, e Trispace nos divisores.
 - **Word (.docx):** layout em tabelas com cores sólidas e imagens embutidas (o HTML vai dentro do .docx e o Word converte ao abrir).
 - **HTML:** arquivo único com o book.
+- **Apresentação (HTML ou PowerPoint):** cada seção vira um slide de resumo (indicadores, barras, destaques e texto).
+  Logo depois do resumo entram, como estão no book, **um slide por gráfico**, **um slide por topologia** (de rede e
+  livre, com camadas e ícones trocados) e as **imagens** em grade de até 4 por slide (mais que isso continua no slide
+  seguinte, com *(1/2)*, *(2/2)*). Blocos dentro de uma *Grade* também entram. No PowerPoint os desenhos vão como
+  imagem PNG em alta resolução.
 
 ## Estrutura
 

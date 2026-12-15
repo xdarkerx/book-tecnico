@@ -28,7 +28,7 @@
   function tablesOf(state) {
     const out = [];
     state = state || BT.store.state || {}; // no editor, ctx.state pode não vir: usa o book aberto
-    (state.groups || []).forEach((g) => g.sections.forEach((s) => s.blocks.forEach((b, bi) => {
+    (state.groups || []).forEach((g) => g.sections.forEach((s) => BT.blocks.deep(s.blocks).forEach((b, bi) => {
       if (b.type !== 'table' || b.include === false) return;
       const where = g.title === s.title ? s.title : `${g.title} › ${s.title}`;
       out.push({ key: `${g.title}/${s.title}/${b.data.title || bi}`, where, title: b.data.title || '', label: `${where}${b.data.title ? ' › ' + b.data.title : ''}`,
@@ -82,7 +82,7 @@
    *  custom = campos adicionais do bloco (calculados neste book) */
   function metricsOf(state, custom) {
     const out = {};
-    (state.groups || []).forEach((g) => g.sections.forEach((s) => s.blocks.forEach((b, bi) => {
+    (state.groups || []).forEach((g) => g.sections.forEach((s) => BT.blocks.deep(s.blocks).forEach((b, bi) => {
       if (b.include === false) return;
       const where = g.title === s.title ? s.title : `${g.title} › ${s.title}`;
       if (b.type === 'table') {
@@ -134,7 +134,7 @@
    *  Sem book naquele mês, o comparativo fica desligado; com book, ligado — a não ser que o usuário tenha mudado na mão. */
   async function autoRefresh(state) {
     let changed = false;
-    for (const g of (state && state.groups) || []) for (const s of g.sections || []) for (const b of s.blocks || []) {
+    for (const g of (state && state.groups) || []) for (const s of g.sections || []) for (const b of BT.blocks.deep(s.blocks)) {
       if (b.type !== 'compare') continue;
       const d = b.data;
       const before = JSON.stringify([d.prev && d.prev.metrics, d.prev && d.prev.key, d.enabled]);

@@ -16,6 +16,8 @@
  *   'store:saved'     → persistido
  */
 (function (BT) {
+  /** Blocos da lista + os de dentro das grades (para trocar ids ao duplicar). */
+  const deep = (bs) => (BT.blocks && BT.blocks.deep ? BT.blocks.deep(bs) : bs);
   let state = null;
   let sessionId = null;
   let saveTimer = null;
@@ -162,8 +164,8 @@
       const f = S.findSection(id); if (!f) return;
       const copy = BT.core.utils.clone(f.section);
       copy.id = BT.uid('sec'); copy.title += ' (cópia)';
-      const ids = {}; copy.blocks.forEach((b) => { const id = BT.uid('blk'); ids[b.id] = id; b.id = id; });
-      BT.core.utils.remapBlockRefs(copy.blocks, ids);
+      const ids = {}; deep(copy.blocks).forEach((b) => { const id = BT.uid('blk'); ids[b.id] = id; b.id = id; });
+      BT.core.utils.remapBlockRefs(deep(copy.blocks), ids);
       S.commit(() => f.group.sections.splice(f.index + 1, 0, copy), 'dup-section');
       return copy;
     },
@@ -199,7 +201,7 @@
     },
     duplicateBlock(id) {
       const f = S.findBlock(id); if (!f) return;
-      const copy = BT.core.utils.clone(f.block); copy.id = BT.uid('blk');
+      const copy = BT.core.utils.clone(f.block); deep([copy]).forEach((b) => (b.id = BT.uid('blk')));
       S.commit(() => f.section.blocks.splice(f.index + 1, 0, copy), 'dup-block');
       return copy;
     },

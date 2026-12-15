@@ -327,7 +327,7 @@
   const stateOf = (ctx) => (ctx && ctx.state && ctx.state.groups ? ctx.state : (BT.store && BT.store.state && BT.store.state.groups ? BT.store.state : null));
   function tablesOf(state) {
     const out = [];
-    if (state) state.groups.forEach((g) => g.sections.forEach((s) => s.blocks.forEach((b) => { if (b.type === 'table' && b.data) out.push({ block: b, section: s, group: g }); })));
+    if (state) state.groups.forEach((g) => g.sections.forEach((s) => BT.blocks.deep(s.blocks).forEach((b) => { if (b.type === 'table' && b.data) out.push({ block: b, section: s, group: g }); })));
     return out;
   }
   const findTable = (id, state) => tablesOf(state).find((t) => t.block.id === id) || null;

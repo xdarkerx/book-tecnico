@@ -23,7 +23,7 @@
 
   function tablesOf(state) {
     const out = [];
-    ((state && state.groups) || []).forEach((g) => g.sections.forEach((s) => s.blocks.forEach((b) => { if (b.type === 'table' && b.data) out.push({ block: b, section: s, group: g, rows: (b.data.rows || []).filter((r) => r.some((v) => txt(v))) }); })));
+    ((state && state.groups) || []).forEach((g) => g.sections.forEach((s) => BT.blocks.deep(s.blocks).forEach((b) => { if (b.type === 'table' && b.data) out.push({ block: b, section: s, group: g, rows: (b.data.rows || []).filter((r) => r.some((v) => txt(v))) }); })));
     return out;
   }
   const findTable = (state, id) => tablesOf(state).find((t) => t.block.id === id) || null;
@@ -62,7 +62,7 @@
   /** Recalcula todos os indicadores ligados a planilhas. */
   function refresh(state) {
     let c = 0;
-    ((state && state.groups) || []).forEach((g) => g.sections.forEach((s) => s.blocks.forEach((b) => {
+    ((state && state.groups) || []).forEach((g) => g.sections.forEach((s) => BT.blocks.deep(s.blocks).forEach((b) => {
       if (b.type !== 'kpi') return;
       (b.data.items || []).forEach((it) => { if (!it.sum) return; const v = sumValue(it.sum, state); if (v != null && v !== it.value) { it.value = v; c++; } });
     })));

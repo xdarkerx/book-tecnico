@@ -22,7 +22,7 @@ load('chart.js'); // gráficos do comparativo e dos riscos
 BT.data = BT.data || {}; load('levels.js', 'data'); // severidades: lista única
 load('score-scale.js'); // escala do Security Score (0–100% ou de X até Y)
 load('score.js');
-load('topology.js');
+load('topology-icons.js'); load('topology.js');
 BT.editor = {}; BT.data = BT.data || {};
 vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 'transfer.js'), 'utf8'), { window: Object.assign({ BT }, { crypto: globalThis.crypto }), crypto: globalThis.crypto, btoa, atob, TextEncoder, TextDecoder, Uint8Array });
 
@@ -814,6 +814,13 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
       const all = J(BT.session.copyState(src, 'all')).groups[0].sections[0].blocks.map((b) => b.data);
       assert.deepStrictEqual([all[0].vms.length, all[8].html, all[6].items[0].value], [1, '<p>Há 5 VMs.</p>', '80']);
       ok('novo book "só a estrutura": painéis, score, topologia, gráficos e textos automáticos saem sem os dados do mês anterior');
+      const gsrc = { meta: {}, groups: [{ id: 'g', title: 'G', sections: [{ id: 's', title: 'S', blocks: [{ id: 'grid1', type: 'grid', include: true, data: { cols: 2, widths: [50, 50], cells: [
+        [{ id: 'tb', type: 'table', include: true, data: { columns: [{ name: 'A' }], rows: [['x']] } }], [{ id: 'ch', type: 'chart', include: true, data: { source: 'table', table: { blockId: 'tb' } } }]] } }] }] }] };
+      const gc = J(BT.session.copyState(gsrc, 'structure')).groups[0].sections[0].blocks[0];
+      const [tb, ch] = [gc.data.cells[0][0], gc.data.cells[1][0]];
+      assert.ok(gc.id !== 'grid1' && tb.id !== 'tb' && ch.data.table.blockId === tb.id, 'ids novos e o gráfico aponta para a planilha nova');
+      assert.deepStrictEqual(tb.data.rows, [['']]);
+      ok('novo book: blocos dentro da grade ganham ids novos, perdem os dados do mês e o gráfico continua ligado à planilha');
     }
     BT.data.providers = prevP;
   }
@@ -910,6 +917,65 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     const small = D.summarize({ title: 'Tenant' }, [{ type: 'table', data: { columns: [{ name: 'Nome' }, { name: 'Região' }], rows: [['Acme', 'sa-saopaulo-1']] } }], { target: 'web', state: { groups: [] } });
     assert.deepStrictEqual(J([small.kpis.length, small.details[0].rows.map((r) => [r.label, r.value])]), [0, [['Nome', 'Acme'], ['Região', 'sa-saopaulo-1']]]);
     ok('apresentação: planilha vira contagem, total e barras por status; tabela pequena vira ficha; observação vira destaque');
+  }
+  // ── Topologia: biblioteca de ícones, camadas escondidas e ícone trocado de rede ──
+  {
+    const TP = BT.blocks.topo;
+    const cats = BT.topoIcons.CATS;
+    const missing = cats.flatMap((c) => c.kinds).filter((k) => !TP.EQ[k]);
+    assert.strictEqual(missing.join(','), '', 'tipo listado sem desenho');
+    for (const id of ['forti', 'ms', 'oci', 'aws', 'azure', 'gcp']) assert.ok(cats.find((c) => c.id === id).kinds.length >= 5, id);
+    for (const k of Object.keys(TP.EQ)) assert.ok(/^<(rect|path|g|circle|ellipse|line|polygon|text|image)/.test(TP.iconSvg(k, [], 40)), k);
+    ok('topologia: ícones por categoria (rede, Fortinet, Microsoft, OCI, AWS, Azure, GCP, backup…), todos desenháveis');
+    const d = { kind: 'diagram', style: 'free', styleByUser: true, extra: { items: [{ id: 'a', kind: 'fortigate', name: 'FW' }, { id: 'b', kind: 'aws_ec2', name: 'EC2' }], links: [{ id: 'l', a: 'a', b: 'b', type: 'vpn', label: 'Túnel 1' }], icons: [] }, areas: [{ id: 'z', title: 'DMZ', x: 0, y: 0, w: 400, h: 200 }], layout: {} };
+    const full = TP.svg(d, 760);
+    assert.ok(full.includes('Túnel 1') && full.includes('DMZ') && full.includes('FGT') && full.includes('EC2'));
+    d.hide = { labels: true, areas: true }; const s1 = TP.svg(d, 760);
+    assert.ok(!s1.includes('Túnel 1') && !s1.includes('DMZ') && s1.includes('stroke-dasharray="6 4"'), 'sem rótulo e área, a ligação continua');
+    d.hide = { items: true }; assert.ok(/Desenho vazio|<svg/.test(TP.svg(d, 760)) && !TP.svg(d, 760).includes('FGT'));
+    d.hide = { links: true }; assert.ok(!TP.svg(d, 760).includes('stroke-dasharray="6 4"'));
+    ok('topologia: camadas escondidas (rótulos, áreas, itens, ligações) somem do desenho do book');
+    const net = { title: 't', style: 'tree', provider: 'oci', hidden: [], model: { networks: [{ id: 'n1', name: 'vcn-prod', cidr: '10.0.0.0/16', subnets: [], gateways: [] }], hubs: [], links: [] } };
+    assert.ok(!TP.svg(net, 760).includes('FGT'));
+    net.nodeIcons = { n1: 'fortigate' }; const s2 = TP.svg(net, 760);
+    assert.ok(s2.includes('FGT') && s2.includes('vcn-prod'), 'rede com ícone trocado mostra o ícone novo e o nome');
+    ok('topologia: trocar o ícone de uma rede da sincronização (nodeIcons) aparece no desenho');
+  }
+  // ── Bloco Grade: colunas, larguras, filhos no book e na apresentação ──
+  {
+    const J = (x) => JSON.parse(JSON.stringify(x));
+    BT.uid = BT.uid || ((p) => p + Math.random().toString(36).slice(2, 8));
+    load('grid.js'); B.register('tnote', { create: () => ({ html: '' }), render: (b) => b.data.html, isEmpty: (b) => !b.data.html });
+    const G = defs.grid;
+    const d = G.normalize({ cols: 2, widths: [80, 80, 10], cells: [[{ id: 'a', type: 'tnote', include: true, data: { html: '<p>A</p>' } }], [{ id: 'g2', type: 'grid', data: {} }], [{ id: 'c', type: 'tnote', include: true, data: { html: '<p>C</p>' } }]] });
+    assert.deepStrictEqual(J([d.cells.length, d.cells[1].map((b) => b.id), d.widths]), [2, ['c'], [50, 50]]); // grade dentro de grade sai; coluna 3 vai para a 2
+    ok('grade: menos colunas move os blocos para a última coluna; larguras somam 100%; grade não entra em grade');
+    assert.deepStrictEqual(G.resize([50, 50], 0, 20), [70, 30]); assert.deepStrictEqual(G.resize([50, 50], 0, 60), [85, 15]);
+    ok('grade: arrastar o divisor muda as duas colunas vizinhas (com largura mínima)');
+    const blk = { id: 'G', type: 'grid', include: true, data: d };
+    const html = G.render(blk, { target: 'web' });
+    assert.ok(/class="bgrid c2"/.test(html) && html.includes('<p>A</p>') && html.includes('<p>C</p>') && /minmax\(0,50fr\) minmax\(0,50fr\)/.test(html), html);
+    assert.ok(/<td width="50%"/.test(G.word(blk, { target: 'word' })));
+    d.cells[0][0].include = false;
+    assert.ok(!G.render(blk, { target: 'web' }).includes('<p>A</p>'), 'bloco desmarcado não vai para o book');
+    assert.strictEqual(B.isEmpty(blk), false); d.cells[1][0].data.html = ''; assert.strictEqual(B.isEmpty(blk), true);
+    ok('grade: book em colunas (HTML e Word), blocos desmarcados ficam de fora e grade sem conteúdo não aparece');
+    assert.deepStrictEqual(J(B.deep([{ id: 'x', type: 'text' }, blk]).map((b) => b.id)), ['x', 'G', 'a', 'c']);
+    ok('BT.blocks.deep acha blocos dentro das grades (gráfico → planilha, KPI, comparativo)');
+  }
+  // ── Apresentação: gráficos, topologia e imagens viram slides (também dentro da grade) ──
+  {
+    BT.safeSrc = (s) => (/^(data:image|https?:)/.test(s) ? s : '');
+    const D = BT.exporters.deck;
+    const sec = { title: 'Rede' };
+    const blocks = [
+      { type: 'chart', include: true, data: { title: 'Custos', source: 'manual', kind: 'bar', labels: ['a', 'b'], series: [{ name: 'R$', values: [3, 5] }] } },
+      { type: 'grid', include: true, data: { cols: 2, widths: [50, 50], cells: [[{ type: 'image', include: true, data: { title: 'Prints', images: [{ src: 'data:image/png;base64,AAA', caption: 'Console' }, { src: 'javascript:x' }] } }], []] } }];
+    defs.image = defs.image || { isEmpty: () => false }; if (!B.get('image')) B.register('image', { create: () => ({}), render: () => '', isEmpty: (b) => !(b.data.images || []).length });
+    const v = D.visualsOf(sec, blocks, { state: { groups: [] }, target: 'web' });
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(v.map((x) => [x.kind, x.title]))), [['figure', 'Custos'], ['images', 'Prints']]);
+    assert.ok(/^data:image\/svg\+xml/.test(v[0].src)); assert.strictEqual(v[1].images.length, 1);
+    ok('apresentação: gráfico vira figura, imagens da grade entram (sem endereço inseguro)');
   }
   // ── Histórico: comparar versões e desfazer no editor inteiro ──
   {

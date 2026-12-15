@@ -11,6 +11,8 @@
  *   layout, areas                   ← posições e áreas do estilo Livre
  *   views: { tree: { layout, areas }, compact: { layout, areas } }  ← o mesmo para o Detalhado e o Compacto, quando o
  *                                      usuário arrasta ou acrescenta algo neles (sem isso, o desenho é o automático)
+ *   nodeIcons: { idDoNó: 'tipo' | 'icon:<id>' }  ← ícone trocado (botão direito → Trocar ícone) de rede, hub ou cloud
+ *   hide: { items, nets, auto, links, labels, areas, legend }  ← camadas escondidas (👁 Camadas); valem no book também
  * kind: 'diagram' = bloco "Topologia livre" (sem redes da cloud: equipamentos, VMs, backup… desenhados à mão).
  * O desenho é SVG: aparece igual no editor, no HTML, no PDF e (como imagem) no Word.
  */
@@ -382,6 +384,8 @@
     bucket: ['🪣 Bucket / storage em cloud', '#c74634', (x, y, s, c) => `<path d="M${x + s * 0.12},${y + s * 0.22} L${x + s * 0.24},${y + s * 0.9} L${x + s * 0.76},${y + s * 0.9} L${x + s * 0.88},${y + s * 0.22} Z" fill="${c}"/><ellipse cx="${x + s / 2}" cy="${y + s * 0.22}" rx="${s * 0.38}" ry="${s * 0.1}" fill="${shade(c, 40)}"/>`],
     database: ['🛢️ Banco de dados', '#322490', (x, y, s, c) => ICON.db(x + 3, y + 2, s - 6, c).replace(/stroke-width="1.7"/g, 'stroke-width="2.6"')]
   };
+  // biblioteca por categoria (js/blocks/topology-icons.js): Fortinet, Microsoft, OCI, AWS, Azure, GCP, backup…
+  if (BT.topoIcons) Object.keys(BT.topoIcons.LIB).forEach((k) => { if (!EQ[k]) EQ[k] = BT.topoIcons.LIB[k]; });
   const LINK = {
     auto: ['Ligação', '#9aa3c7', '', 1.8], // árvore da topologia (cloud → hub → rede) no modo livre
     peering: ['↔ Peering', '#00a383', '5 3', 1.8],
@@ -400,15 +404,20 @@
     return { items: Array.isArray(e.items) ? e.items : [], links: Array.isArray(e.links) ? e.links : [], icons: Array.isArray(e.icons) ? e.icons : [] };
   };
   /** Desenha o ícone de um item no quadrado (x, y, IS). Ícone próprio: <image> encaixado sem distorcer. */
-  function itemIcon(it, icons, x, y) {
+  function itemIcon(it, icons, x, y, S = IS) {
     if (it.kind === 'custom') {
       const ic = icons.find((i) => i.id === it.icon); const src = ic && String(ic.src || '');
-      if (src && ICON_SRC.test(src)) return `<image x="${x}" y="${y}" width="${IS}" height="${IS}" href="${esc(src)}" xlink:href="${esc(src)}" preserveAspectRatio="xMidYMid meet"/>`;
-      return `<rect x="${x}" y="${y}" width="${IS}" height="${IS}" rx="6" fill="#eceef6"/><text x="${x + IS / 2}" y="${y + IS / 2 + 4}" font-size="11" text-anchor="middle" fill="#9098b8">?</text>`;
+      if (src && ICON_SRC.test(src)) return `<image x="${x}" y="${y}" width="${S}" height="${S}" href="${esc(src)}" xlink:href="${esc(src)}" preserveAspectRatio="xMidYMid meet"/>`;
+      return `<rect x="${x}" y="${y}" width="${S}" height="${S}" rx="6" fill="#eceef6"/><text x="${x + S / 2}" y="${y + S / 2 + 4}" font-size="11" text-anchor="middle" fill="#9098b8">?</text>`;
     }
     const e = EQ[it.kind] || EQ.server;
-    return e[2](x, y, IS, e[1]);
+    return e[2](x, y, S, e[1]);
   }
+  /** 'tipo' ou 'icon:<id>' → o item equivalente (para desenhar). */
+  const asItem = (v) => (String(v).startsWith('icon:') ? { kind: 'custom', icon: String(v).slice(5) } : { kind: v });
+  const valueOf = (it) => (it.kind === 'custom' ? 'icon:' + it.icon : it.kind);
+  /** Desenho de um tipo ou ícone próprio em (0,0) — para o seletor de ícones. */
+  const iconSvg = (v, icons, S = IS) => itemIcon(asItem(v), icons || [], 0, 0, S);
   const PER = 6; // itens por linha
   const rowW = (n) => Math.min(n, PER) * (IW + 18) - 18 + 2 * PAD;
   const itemName = (it) => it.name || (EQ[it.kind] ? EQ[it.kind][0].replace(/^\S+\s/, '') : 'Item');
@@ -437,7 +446,7 @@
   }
   /** Ligações. Uma acima da outra: de baixo de uma para cima da outra. Lado a lado (modo livre): pela lateral.
    *  Na mesma altura (faixa de itens): arco por baixo. Os rótulos não ficam um em cima do outro. */
-  function linksSvg(links, pos, free, hit, selLink, elbow) {
+  function linksSvg(links, pos, free, hit, selLink, elbow, noLabels) {
     const ok = links.filter((l) => pos[l.a] && pos[l.b] && l.a !== l.b);
     if (!ok.length) return { body: '', used: [] };
     const slots = {}; const slot = (id, side) => { const k = id + side; slots[k] = (slots[k] || 0) + 1; return slots[k] - 1; };
@@ -477,7 +486,7 @@
       lines += `<path d="${d}" fill="none" stroke="${on ? '#d9d1ff' : '#fff'}" stroke-width="${sw + (on ? 8 : 4)}" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><path d="${d}" fill="none" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
       // no editor: faixa invisível mais larga para clicar na ligação (abre a edição de tipo e rótulo)
       if (hit && l.id) hits += `<path d="${d}" fill="none" stroke="transparent" stroke-width="14" data-link="${esc(l.id)}" style="cursor:pointer"/>`;
-      const t = l.type === 'auto' ? '' : String(l.label || (LINK[l.type] || LINK.lan)[0].replace(/^\S+\s/, ''));
+      const t = l.type === 'auto' || noLabels ? '' : String(l.label || (LINK[l.type] || LINK.lan)[0].replace(/^\S+\s/, ''));
       if (t) {
         const w = 12 + cut(t, 26).length * 5.4;
         // rótulo em cima de outro: tenta um pouco acima/abaixo
@@ -551,6 +560,28 @@
     return [`<rect x="${lx}" y="${ly}" width="${a.w}" height="${a.h}" fill="transparent"/>`, ring, handles];
   }
 
+  // ── camadas (👁 Camadas) e ícones trocados de redes/hubs/cloud ──
+  const LAYERS = [
+    ['items', '🧱 Equipamentos e itens'], ['nets', '🌐 Redes, hubs e cloud'], ['auto', '〰️ Ligações automáticas'],
+    ['links', '🔗 Ligações manuais'], ['labels', '🏷️ Rótulos das ligações'], ['areas', '▭ Áreas'], ['legend', '📖 Legendas']
+  ];
+  const hideOf = (d) => (d.hide && typeof d.hide === 'object' ? d.hide : {});
+  const anyHidden = (d) => LAYERS.some(([k]) => hideOf(d)[k]);
+  const nodeIconsOf = (d) => (d.nodeIcons && typeof d.nodeIcons === 'object' ? d.nodeIcons : {});
+  /** Nó da sincronização (rede, hub, cloud) com ícone trocado: cartão com o ícone novo e o nome, do tamanho do nó. */
+  function swappedNode(v, name, icons, x, y, w, hh) {
+    const it = asItem(v);
+    if (hh >= 70) { // alto: ícone em cima e nome embaixo (como os itens)
+      const S = Math.min(IS, hh - 30);
+      return `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="10" fill="#fff" stroke="#d8dbe8"/>` + itemIcon(it, icons, x + (w - S) / 2, y + 8, S)
+        + `<text x="${x + w / 2}" y="${y + 8 + S + 16}" font-size="11" font-weight="700" text-anchor="middle" fill="#1f2547">${esc(cut(name, Math.max(8, Math.floor(w / 6.6))))}</text>`;
+    }
+    const S = Math.max(16, Math.min(IS, hh - 8));
+    return `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="8" fill="#fff" stroke="#d8dbe8"/>` + itemIcon(it, icons, x + 6, y + (hh - S) / 2, S)
+      + `<text x="${x + S + 12}" y="${y + hh / 2 + 4}" font-size="11" font-weight="700" fill="#1f2547">${esc(cut(name, Math.max(6, Math.floor((w - S - 18) / 6.4))))}</text>`;
+  }
+  const modelName = (d, id) => { if (id === 'root') return PROV_NAME[d.provider] || 'Cloud'; const m = d.model || {}; const x = (m.networks || []).concat(m.hubs || []).find((n) => n.id === id); return x ? x.name : id; };
+
   /** Desenho com posições livres (estilo Livre, ou Detalhado/Compacto depois de editados): cada equipamento, rede,
    *  hub e a cloud no lugar escolhido; as ligações acompanham.
    *  opt: style, viewBox (congela a área no arraste), selected (ids; áreas como "area:<id>"), selLink, editor (marca os nós),
@@ -561,8 +592,11 @@
     const { ex, pos, frag } = L0;
     const V = viewRead(d, style);
     const nodes = Object.keys(pos);
-    const shown = nodes.filter((id) => pos[id].h > 0); // o compacto não desenha a "cloud" (só serve de ponta de ligação)
-    const areas = areasOf(V);
+    const hide = hideOf(d), itemIds = new Set(ex.items.map((i) => i.id));
+    const layerOn = (id) => (itemIds.has(id) ? !hide.items : !hide.nets);
+    const shown = nodes.filter((id) => pos[id].h > 0 && layerOn(id)); // o compacto não desenha a "cloud" (só serve de ponta de ligação)
+    const areas = hide.areas ? [] : areasOf(V);
+    const swap = nodeIconsOf(d);
     if (!shown.length && !areas.length) return emptySvg(width, d);
     const lay = V.layout || {};
     const sel = new Set([].concat(opt.selected || []));
@@ -573,21 +607,25 @@
       const a = pos[id], dx = P[id].x - a.x + (a.dx || 0), dy = P[id].y - a.y + (a.dy || 0);
       const lx = a.x - (a.dx || 0), ly = a.y - (a.dy || 0);
       const [hitR, ring, handles] = nodeDecor(id, lx, ly, a, sel, opt.editor);
-      body += `<g${opt.editor ? ` data-node="${esc(id)}" style="cursor:move"` : ''} transform="translate(${Math.round(dx * 10) / 10},${Math.round(dy * 10) / 10})">${hitR}${frag[id] || ''}${ring}${handles}</g>`;
+      const art = swap[id] && !itemIds.has(id) ? swappedNode(swap[id], modelName(d, id), ex.icons, lx, ly, a.w, a.h) : frag[id] || '';
+      body += `<g${opt.editor ? ` data-node="${esc(id)}" style="cursor:move"` : ''} transform="translate(${Math.round(dx * 10) / 10},${Math.round(dy * 10) / 10})">${hitR}${art}${ring}${handles}</g>`;
     });
-    const auto = frag.edges.map(([a, b, t]) => ({ a, b, type: t === 'peering' ? 'peering' : 'auto' }));
-    const Lb = linksSvg(auto, P, true, false, null, style === 'tree'), Lm = linksSvg(ex.links, P, true, opt.editor, opt.selLink);
+    // ligação só aparece com as duas pontas na tela (a "cloud" do compacto não é desenhada, mas é ponta válida)
+    const endOk = (id) => P[id] && layerOn(id);
+    const auto = hide.auto ? [] : frag.edges.filter(([a, b]) => endOk(a) && endOk(b)).map(([a, b, t]) => ({ a, b, type: t === 'peering' ? 'peering' : 'auto' }));
+    const manual = hide.links ? [] : ex.links.filter((l) => endOk(l.a) && endOk(l.b));
+    const Lb = linksSvg(auto, P, true, false, null, style === 'tree'), Lm = linksSvg(manual, P, true, opt.editor, opt.selLink, false, !!hide.labels);
     const areaBody = areas.map((a) => areaSvg(a, opt.editor, sel.has('area:' + a.id))).join('');
     // a cloud tem o nome mais largo que o ícone: entra na área do desenho
     const boxes = shown.map((id) => (id === 'root' ? { x: P[id].x - 70, y: P[id].y, w: P[id].w + 140, h: P[id].h } : P[id])).concat(areas.map((a) => ({ x: a.x, y: a.y - 12, w: a.w, h: a.h + 12 })));
     // detalhado/compacto editados: a legenda do estilo (switch/rede, etiquetas) vai embaixo
-    const bl = style !== 'free' && L0.base ? L0.base : null;
+    const bl = style !== 'free' && L0.base && !hide.legend && !hide.nets ? L0.base : null;
     const x0 = Math.min(...boxes.map((b) => b.x)) - PAD, y0 = Math.min(...boxes.map((b) => b.y)) - PAD;
-    const x1 = Math.max(...boxes.map((b) => b.x + b.w)) + PAD, y1 = Math.max(...boxes.map((b) => b.y + b.h)) + PAD + (Lm.used.length ? 34 : 0) + (bl ? 26 : 0);
+    const x1 = Math.max(...boxes.map((b) => b.x + b.w)) + PAD, y1 = Math.max(...boxes.map((b) => b.y + b.h)) + PAD + (Lm.used.length && !hide.legend ? 34 : 0) + (bl ? 26 : 0);
     let vb = opt.viewBox || [x0, y0, Math.max(640, x1 - x0), y1 - y0];
     vb = vb.map((v) => Math.round(v));
-    const leg = Lm.used.length ? linkLegend(Lm.used, vb[1] + vb[3] - 14).replace(/x(\d?)="(\d+(\.\d+)?)"/g, (m0, k, v) => `x${k}="${Number(v) + vb[0]}"`) : '';
-    const baseLeg = bl ? `<g transform="translate(${vb[0]},${vb[1] + vb[3] - (Lm.used.length ? 34 : 0) - 22 - bl.legY})">${bl.legend}</g>` : '';
+    const leg = Lm.used.length && !hide.legend ? linkLegend(Lm.used, vb[1] + vb[3] - 14).replace(/x(\d?)="(\d+(\.\d+)?)"/g, (m0, k, v) => `x${k}="${Number(v) + vb[0]}"`) : '';
+    const baseLeg = bl ? `<g transform="translate(${vb[0]},${vb[1] + vb[3] - (leg ? 34 : 0) - 22 - bl.legY})">${bl.legend}</g>` : '';
     const wpx = Math.round(width * (opt.zoom || 1));
     return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${wpx}" height="${Math.round(vb[3] * wpx / vb[2])}" viewBox="${vb.join(' ')}" font-family="${FONT}">${areaBody}${Lb.body}${body}${Lm.body}${baseLeg}${leg}</svg>`;
   }
@@ -652,62 +690,37 @@
     return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${wpx}" height="${Math.round(H * wpx / C.Wt)}" viewBox="0 0 ${C.Wt} ${H}" font-family="${FONT}">${C.top}${C.baseBody}${L.body}${C.legend}${leg}${over}</svg>`;
   }
 
-  /** Editor dos itens e ligações manuais e dos ícones próprios. */
+  /** Editor dos itens e ligações manuais (lista abaixo do desenho). Ícones: pela janela de ícones (topology-picker.js). */
   function extraEditor(d, save) {
     const box = h('div', { class: 'topo-extra' });
     const ensure = () => { d.extra = Object.assign({ items: [], links: [], icons: [] }, d.extra || {}); return d.extra; };
     const inp = (v, ph, on, w) => h('input', { class: 'inp inp-sm', value: v || '', placeholder: ph, style: w ? { width: w } : {}, oninput: (e) => { on(e.target.value); save(); } });
     const sel = (opts, cur, on, label) => h('select', { class: 'inp inp-sm', 'aria-label': label, onchange: (e) => { on(e.target.value); draw(); save(); } }, opts.map(([v, t]) => h('option', { value: v, selected: v === cur }, t)));
-    const thumb = (src) => h('img', { src: ICON_SRC.test(src) ? src : '', alt: '', style: { width: '28px', height: '28px', objectFit: 'contain', background: '#fff', borderRadius: '5px', border: '1px solid var(--bd)', flexShrink: 0 } });
-    async function addIcon(src, name) {
-      if (!/^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,]/i.test(src)) return BT.ui.toast('Use uma imagem PNG, JPG, GIF, WEBP ou SVG.');
-      // ícone pequeno: até 160 px de largura (o desenho usa 40×40; o resto é margem para o PDF ficar nítido)
-      if (!/^data:image\/(svg|gif)/i.test(src)) src = await BT.core.utils.compressImage(src, 160);
-      if (src.length > 400000) return BT.ui.toast('Ícone grande demais (máx. ~300 KB). Use uma imagem menor.');
-      const e = ensure(); const ic = { id: BT.uid('ico'), name: String(name || 'Ícone').replace(/\.[^.]+$/, '').slice(0, 40), src };
-      e.icons.push(ic); draw(); save(); return ic;
-    }
-    async function fromLink(url) {
-      url = String(url || '').trim(); if (!url) return;
-      try {
-        let src;
-        if (BT.api && BT.api.fetchImage) src = (await BT.api.fetchImage(url)).src;
-        else { // sem servidor: o navegador tenta baixar (só funciona se o site permitir — CORS)
-          const r = await fetch(url); if (!r.ok) throw new Error('O site respondeu ' + r.status);
-          const blob = await r.blob(); src = await BT.core.utils.readAsDataURL(blob);
-        }
-        const name = decodeURIComponent(url.split(/[?#]/)[0].split('/').pop() || 'Ícone');
-        if (await addIcon(src, name)) BT.ui.toast('Ícone importado e guardado no book.');
-      } catch (err) { BT.ui.toast('Não consegui baixar a imagem: ' + (err.message || err) + (BT.api && BT.api.fetchImage ? '' : ' — baixe o arquivo e use "Enviar imagem".')); }
-    }
+    const P = () => BT.blocks.topoPicker;
     function draw() {
       const e = ensure(); box.innerHTML = '';
-      const kindOpts = [...Object.entries(EQ).map(([k, v]) => [k, v[0]]), ...e.icons.map((i) => ['icon:' + i.id, '🖼️ ' + i.name])];
       // itens
-      box.appendChild(h('div', { class: 'src-row-lbl' }, 'Equipamentos e itens'));
-      if (!e.items.length) box.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', margin: '0 0 6px' } }, 'Adicione firewalls, roteadores, datacenter, filiais, usuários, SaaS… ou um ícone seu. Todos saem do mesmo tamanho.'));
+      box.appendChild(h('div', { class: 'topo-sub' }, [h('b', {}, `Equipamentos e itens (${e.items.length})`), h('span', { class: 'grow' }),
+        h('button', { class: 'btn btn-ghost btn-xs', title: 'Biblioteca de ícones: enviar imagem ou importar de um link', onclick: () => P().open({ d, title: 'Meus ícones', tab: 'mine', onChange: () => { draw(); save(); } }) }, `🖼️ Meus ícones (${e.icons.length})`)]));
+      if (!e.items.length) box.appendChild(h('div', { class: 'muted', style: { fontSize: '12px', margin: '0 0 6px' } }, 'Adicione firewalls, roteadores, VMs, serviços de cloud, filiais, usuários… pelo “＋ Equipamento” acima do desenho ou com o botão direito nele.'));
       e.items.forEach((it, i) => {
-        const cur = it.kind === 'custom' ? 'icon:' + it.icon : it.kind;
-        const ic = it.kind === 'custom' && e.icons.find((x) => x.id === it.icon);
         box.appendChild(h('div', { class: 'topo-row' }, [
-          ic ? thumb(ic.src) : h('span', { class: 'topo-emo' }, (EQ[it.kind] || EQ.server)[0].split(' ')[0]),
-          sel(kindOpts, cur, (v) => { if (v.startsWith('icon:')) { it.kind = 'custom'; it.icon = v.slice(5); } else { it.kind = v; delete it.icon; } }, 'Tipo do item'),
+          h('button', { class: 'topo-icbtn', title: 'Trocar o ícone (' + itemName(it) + ')', 'aria-label': 'Trocar o ícone', onclick: () => P().open({ d, title: 'Ícone de ' + itemName(it), current: valueOf(it), onPick: (v) => { const n = asItem(v); it.kind = n.kind; if (n.icon) it.icon = n.icon; else delete it.icon; draw(); save(); }, onChange: () => save() }) }, P().preview(d, valueOf(it), 28)),
           inp(it.name, 'Nome (ex.: FortiGate 100F)', (v) => { it.name = v; }),
           inp(it.sub, 'Detalhe (ex.: Matriz · 10.0.0.1)', (v) => { it.sub = v; }),
           d.kind === 'diagram' ? null : sel([['top', '⬆️ Acima'], ['bottom', '⬇️ Abaixo']], it.place === 'bottom' ? 'bottom' : 'top', (v) => { it.place = v; }, 'Posição'), // no desenho livre a posição é a do arraste
           h('button', { class: 'mini-btn', title: 'Remover item (e as ligações dele)', onclick: () => { e.items.splice(i, 1); e.links = e.links.filter((l) => l.a !== it.id && l.b !== it.id); draw(); save(); } }, '✕')
         ]));
       });
-      box.appendChild(h('button', { class: 'btn-dashed', onclick: () => { e.items.push({ id: BT.uid('itm'), kind: 'firewall', name: '', sub: '', place: 'top' }); draw(); save(); } }, '＋ Adicionar equipamento'));
       // ligações
       const m = d.model || {}; const hidden = new Set(d.hidden || []);
       const ends = [
-        ...e.items.map((it) => [it.id, '🔹 ' + (it.name || (EQ[it.kind] ? EQ[it.kind][0].replace(/^\S+\s/, '') : 'Item'))]),
+        ...e.items.map((it) => [it.id, '🔹 ' + itemName(it)]),
         ...((m.networks || []).length ? [['root', '☁️ ' + (PROV_NAME[d.provider] || 'Cloud') + ' (raiz)']] : []),
         ...(m.hubs || []).map((x) => [x.id, '🔀 ' + x.type + ' · ' + x.name]),
         ...(m.networks || []).filter((n) => !hidden.has(n.id)).map((n) => [n.id, '🌐 ' + n.name])
       ];
-      box.appendChild(h('div', { class: 'src-row-lbl', style: { marginTop: '12px' } }, 'Ligações'));
+      box.appendChild(h('div', { class: 'topo-sub', style: { marginTop: '12px' } }, [h('b', {}, `Ligações (${e.links.length})`)]));
       if (ends.length < 2) box.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, 'Adicione ao menos um equipamento (ou sincronize as redes) para ligar.'));
       else {
         e.links.forEach((l, i) => box.appendChild(h('div', { class: 'topo-row' }, [
@@ -719,22 +732,7 @@
         ])));
         box.appendChild(h('button', { class: 'btn-dashed', onclick: () => { e.links.push({ id: BT.uid('lnk'), a: ends[0][0], b: (ends.find((x) => x[0] === 'root') || ends[1])[0], type: 'vpn', label: '' }); draw(); save(); } }, '＋ Adicionar ligação'));
       }
-      // ícones próprios
-      box.appendChild(h('div', { class: 'src-row-lbl', style: { marginTop: '12px' } }, 'Meus ícones (guardados no book)'));
-      const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml', multiple: true, style: { display: 'none' }, onchange: async (ev) => {
-        for (const f of ev.target.files) { if (f.size > 2 * 1024 * 1024) { BT.ui.toast(f.name + ': maior que 2 MB.'); continue; } await addIcon(await BT.core.utils.readAsDataURL(f), f.name); }
-        ev.target.value = '';
-      } });
-      const link = h('input', { class: 'inp inp-sm', placeholder: 'https://…/icone.png', style: { flex: 1, minWidth: '180px' }, onkeydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); fromLink(link.value); } } });
-      box.appendChild(h('div', { class: 'topo-row' }, [
-        file, h('button', { class: 'btn btn-ghost btn-xs', onclick: () => file.click() }, '📁 Enviar imagem'), link,
-        h('button', { class: 'btn btn-ghost btn-xs', onclick: () => fromLink(link.value) }, '🔗 Importar do link')
-      ]));
-      if (e.icons.length) box.appendChild(h('div', { class: 'topo-icons' }, e.icons.map((ic) => h('div', { class: 'topo-ic', title: ic.name }, [
-        thumb(ic.src), h('span', {}, ic.name),
-        h('button', { class: 'mini-btn', title: 'Apagar ícone (itens que o usam ficam com "?")', onclick: () => { e.icons = e.icons.filter((x) => x !== ic); draw(); save(); } }, '✕')
-      ]))));
-      box.appendChild(h('div', { class: 'muted', style: { fontSize: '11.5px', marginTop: '4px' } }, 'PNG, JPG, GIF, WEBP ou SVG. A imagem é copiada para dentro do book e desenhada sempre em 40×40, sem distorcer. Itens e ligações continuam quando a topologia é sincronizada de novo.'));
+      box.appendChild(h('div', { class: 'muted', style: { fontSize: '11.5px', marginTop: '4px' } }, 'Dica: puxe as bolinhas de um item selecionado para ligar direto no desenho. Itens e ligações continuam quando a topologia é sincronizada de novo.'));
     }
     draw();
     box.refresh = draw;
@@ -745,7 +743,8 @@
    *  "detailed" e "tree" gravados por versões anteriores são o detalhado de hoje. */
   const styleOf = (d) => { if (d.kind === 'diagram') return 'free'; const s = (d.styleByUser && d.style) || (BT.data && BT.data.defaults && BT.data.defaults.blocks().topologyStyle) || d.style; return s === 'compact' || s === 'free' ? s : 'tree'; };
   /** Livre, ou Detalhado/Compacto já editados: posições livres. Senão, o desenho automático do estilo. */
-  const svg = (d, width = W, opt = {}) => { const st = styleOf(d); return st === 'free' || edited(d, st) ? free(d, width, Object.assign({}, opt, { style: st })) : compose(d, width, opt); };
+  const custom = (d, st) => st === 'free' || edited(d, st) || anyHidden(d) || Object.keys(nodeIconsOf(d)).length > 0;
+  const svg = (d, width = W, opt = {}) => { const st = styleOf(d); return custom(d, st) ? free(d, width, Object.assign({}, opt, { style: st })) : compose(d, width, opt); };
 
   const count = (d) => (d.kind === 'diagram' ? 0 : ((d.model && d.model.networks) || []).filter((n) => !(d.hidden || []).includes(n.id)).length);
 
@@ -760,10 +759,10 @@
       // posições e áreas do estilo aberto (Livre: d.layout/d.areas; Detalhado/Compacto: d.views[estilo])
       const V = () => viewOf(d, styleOf(d));
       const preview = h('div', { class: 'chart-preview topo-canvas', tabindex: '0', 'aria-label': 'Desenho da topologia' });
-      const list = h('div', { class: 'cprow', style: { maxHeight: '160px', overflowY: 'auto' } });
+      const list = h('div', { class: 'topo-nets' });
       // ── modo livre (como no draw.io): arrastar, seleção múltipla, áreas, ligar puxando, zoom e desfazer ──
       const sel = new Set(); // ids dos nós; áreas como "area:<id>"
-      let selLink = null, linking = false, dragVB = null, raf = 0, zoom = 1, lastDown = { key: null, t: 0 };
+      let selLink = null, linking = false, dragVB = null, raf = 0, zoom = 1, lastDown = { key: null, t: 0 }, recent = [];
       const isFree = () => styleOf(d) === 'free';
       const wrap = h('div', { class: 'topo-wrap' });
       wrap.appendChild(preview);
@@ -774,7 +773,7 @@
         preview.innerHTML = svg(d, 760, { editor: true, selected: [...sel], selLink, viewBox: dragVB, zoom });
       };
       // desfazer / refazer: fotografia do que o desenho guarda (posições, itens, ligações, áreas, redes ocultas)
-      const snapState = () => JSON.stringify({ layout: d.layout || {}, views: d.views || {}, extra: d.extra || null, areas: d.areas || [], hidden: d.hidden || [], style: d.style, styleByUser: !!d.styleByUser });
+      const snapState = () => JSON.stringify({ layout: d.layout || {}, views: d.views || {}, extra: d.extra || null, areas: d.areas || [], hidden: d.hidden || [], style: d.style, styleByUser: !!d.styleByUser, hide: d.hide || null, nodeIcons: d.nodeIcons || null });
       let undoS = [], redoS = [], lastSnap = snapState(), lastPush = 0, lastGroup = false;
       function track(group) {
         const now = snapState(); if (now === lastSnap) return;
@@ -787,6 +786,7 @@
       function restore(js) {
         const o = JSON.parse(js);
         d.layout = o.layout; d.views = o.views; if (o.extra) d.extra = o.extra; else delete d.extra; d.areas = o.areas; d.hidden = o.hidden;
+        ['hide', 'nodeIcons'].forEach((k) => { if (o[k]) d[k] = o[k]; else delete d[k]; });
         if (!diagram && (o.style !== d.style || o.styleByUser !== !!d.styleByUser)) { d.style = o.style; d.styleByUser = o.styleByUser; if (styleRadio) styleRadio.sync(); }
         lastSnap = snapState(); lastGroup = false; sel.clear(); selLink = null; closePop();
         extraBox && extraBox.refresh(); drawList(); ctx.save(); redraw(); drawTools();
@@ -883,21 +883,141 @@
         if (hid) BT.ui.toast(`${hid > 1 ? hid + ' redes escondidas' : 'Rede escondida'} do desenho — volte a mostrar em “Redes no desenho” (ou Ctrl+Z).`);
       }
       function setZoom(z) { zoom = Math.min(3, Math.max(0.5, Math.round(z * 100) / 100)); redraw(); drawTools(); }
+      // ── adicionar em cascata: cada item novo desce 30 px na diagonal até achar um lugar livre ──
+      function freeSpot(x, y) {
+        const boxes = Object.values(positions(d));
+        const busy = (cx, cy) => boxes.some((b) => cx < b.x + b.w + 8 && cx + IW + 8 > b.x && cy < b.y + b.h + 8 && cy + IH + 8 > b.y);
+        for (let i = 0; i < 120; i++) {
+          const cx = snap(x + (i % 10) * 30 + Math.floor(i / 10) * (IW + 30)), cy = snap(y + (i % 10) * 30);
+          if (!busy(cx, cy)) return { x: cx, y: cy };
+        }
+        return { x: snap(x), y: snap(y) };
+      }
+      const viewBox = () => (svgEl() ? (svgEl().getAttribute('viewBox') || '0 0 760 400') : '0 0 760 400').split(' ').map(Number);
+      /** Cria um item ('tipo' ou 'icon:<id>') no ponto pedido (ou no alto do desenho), sem cobrir o que já existe. */
+      function addItem(v, at) {
+        const vb = viewBox();
+        ensureLayout();
+        const p = freeSpot(at ? at.x - IW / 2 : vb[0] + vb[2] / 2 - IW / 2, at ? at.y - IH / 2 : vb[1] + 20);
+        const it = Object.assign({ id: BT.uid('itm'), name: '', sub: '' }, asItem(v));
+        ensureEx().items.push(it);
+        V().layout[it.id] = p;
+        recent = [v, ...recent.filter((x) => x !== v)].slice(0, 5);
+        sel.clear(); sel.add(it.id); selLink = null; extraBox && extraBox.refresh(); save();
+        return it;
+      }
+      const picker = () => BT.blocks.topoPicker;
+      const pickAndAdd = (at) => picker().open({ d, title: 'Adicionar equipamento', onPick: (v) => addItem(v, at), onChange: () => { extraBox && extraBox.refresh(); ctx.save(); } });
+      /** Troca o ícone: de um item (tipo) ou de rede/hub/cloud (d.nodeIcons). */
+      function swapIcon(ids) {
+        const items = extraOf(d).items;
+        const first = ids[0], it = items.find((i) => i.id === first);
+        const cur = it ? valueOf(it) : nodeIconsOf(d)[first] || '';
+        picker().open({ d, title: ids.length > 1 ? `Ícone de ${ids.length} selecionados` : 'Ícone de ' + nameOf(first), current: cur, onChange: () => { extraBox && extraBox.refresh(); ctx.save(); },
+          onPick: (v) => {
+            ids.forEach((id) => {
+              const x = items.find((i) => i.id === id);
+              if (x) { const n = asItem(v); x.kind = n.kind; if (n.icon) x.icon = n.icon; else delete x.icon; }
+              else if (!id.startsWith('area:')) d.nodeIcons = Object.assign({}, nodeIconsOf(d), { [id]: v });
+            });
+            extraBox && extraBox.refresh(); save();
+          } });
+      }
+      function layersMenu(btn) {
+        const r = btn.getBoundingClientRect(), hide = hideOf(d);
+        const toggle = (k) => { const n = Object.assign({}, hideOf(d)); if (n[k]) delete n[k]; else n[k] = true; if (Object.keys(n).length) d.hide = n; else delete d.hide; sel.clear(); selLink = null; save(); };
+        BT.ui.contextMenu(r.left, r.bottom + 4, [
+          { head: 'Mostrar no desenho (vale no book)' },
+          ...LAYERS.filter(([k]) => !diagram || !['nets', 'auto'].includes(k)).map(([k, l]) => ({ label: (hide[k] ? '◻️ ' : '✅ ') + l, onClick: () => toggle(k) })),
+          'hr',
+          { label: '👁 Mostrar tudo', disabled: !anyHidden(d), onClick: () => { delete d.hide; save(); } }
+        ]);
+      }
+      function namePop(ev, id) {
+        const it = extraOf(d).items.find((i) => i.id === id); if (!it) return;
+        const done = () => { closePop(); extraBox && extraBox.refresh(); redraw(); };
+        openPop(ev, itemName(it), [
+          h('label', { class: 'topo-pop-f' }, [h('span', {}, 'Nome'), h('input', { class: 'inp inp-sm', value: it.name || '', placeholder: 'ex.: FortiGate 100F', oninput: (e) => { it.name = e.target.value; save(true); }, onkeydown: (e) => { if (e.key === 'Enter') done(); } })]),
+          h('label', { class: 'topo-pop-f' }, [h('span', {}, 'Detalhe'), h('input', { class: 'inp inp-sm', value: it.sub || '', placeholder: 'ex.: Matriz · 10.0.0.1', oninput: (e) => { it.sub = e.target.value; save(true); }, onkeydown: (e) => { if (e.key === 'Enter') done(); } })])
+        ]);
+      }
+      function duplicate(ids) {
+        const ex = ensureEx(), P = positions(d); ensureLayout(); const made = [];
+        ids.filter(isItem).forEach((id) => {
+          const src = ex.items.find((i) => i.id === id); const c = Object.assign(JSON.parse(JSON.stringify(src)), { id: BT.uid('itm') });
+          ex.items.push(c); V().layout[c.id] = freeSpot((P[id] || { x: 0 }).x + 30, (P[id] || { y: 0 }).y + 30); made.push(c.id);
+        });
+        if (made.length) { sel.clear(); made.forEach((k) => sel.add(k)); extraBox && extraBox.refresh(); save(); }
+      }
+      /** Menu do botão direito: no vazio (adicionar), num nó (ícone, nome, ligar…), numa área ou numa ligação. */
+      function contextMenu(e) {
+        const t = e.target;
+        const lk = t.closest('[data-link]'), node = t.closest('[data-node]'), area = t.closest('[data-area]');
+        const at = toSvg(e), X = e.clientX, Y = e.clientY;
+        closePop(); linking = false;
+        if (lk) {
+          const id = lk.getAttribute('data-link'), l = extraOf(d).links.find((x) => x.id === id); if (!l) return;
+          selLink = id; sel.clear(); redraw(); drawTools();
+          return BT.ui.contextMenu(X, Y, [{ head: 'Ligação' },
+            { label: '✏️ Tipo e rótulo…', onClick: () => linkPop(e, id) },
+            { label: '⇄ Inverter o sentido', onClick: () => { [l.a, l.b] = [l.b, l.a]; extraBox && extraBox.refresh(); save(); } },
+            ...Object.entries(LINK).filter(([k]) => k !== 'auto' && k !== l.type).slice(0, 4).map(([k, v]) => ({ label: '↪ Virar ' + v[0], onClick: () => { l.type = k; extraBox && extraBox.refresh(); save(); } })),
+            'hr', { label: '🗑️ Excluir ligação', onClick: () => removeSel() }]);
+        }
+        if (node || area) {
+          const key = node ? node.getAttribute('data-node') : 'area:' + area.getAttribute('data-area');
+          if (!sel.has(key)) { sel.clear(); sel.add(key); }
+          selLink = null; redraw(); drawTools();
+          const ids = [...sel], nodes = ids.filter((k) => !k.startsWith('area:'));
+          if (ids.length > 1) {
+            return BT.ui.contextMenu(X, Y, [{ head: `${ids.length} selecionados` },
+              nodes.length ? { label: '🎨 Trocar o ícone de todos…', onClick: () => swapIcon(nodes) } : null,
+              { label: '▭ Criar área em volta', onClick: () => addArea() },
+              nodes.some(isItem) ? { label: '⧉ Duplicar itens', onClick: () => duplicate(nodes) } : null,
+              'hr', { label: '🗑️ Remover / esconder', onClick: () => removeSel() }]);
+          }
+          if (area) {
+            const aid = key.slice(5);
+            return BT.ui.contextMenu(X, Y, [{ head: nameOf(key) },
+              { label: '✏️ Título e cor…', onClick: () => areaPop(e, aid) },
+              { label: '☑ Selecionar o que está dentro', onClick: () => { const ms = moveSet([key]); sel.clear(); ms.nodes.forEach(([k]) => sel.add(k)); redraw(); drawTools(); } },
+              { label: '＋ Equipamento dentro da área…', onClick: () => pickAndAdd(at) },
+              'hr', { label: '🗑️ Excluir área (os itens ficam)', onClick: () => removeSel() }]);
+          }
+          const item = isItem(key), net = isNet(key), swapped = !item && nodeIconsOf(d)[key];
+          return BT.ui.contextMenu(X, Y, [{ head: cut(nameOf(key), 34) },
+            { label: '🎨 Trocar ícone…', onClick: () => swapIcon([key]) },
+            swapped ? { label: '↩ Voltar ao ícone original', onClick: () => { const n = Object.assign({}, nodeIconsOf(d)); delete n[key]; if (Object.keys(n).length) d.nodeIcons = n; else delete d.nodeIcons; save(); } } : null,
+            item ? { label: '✏️ Nome e detalhe…', onClick: () => namePop(e, key) } : null,
+            { label: '🔗 Ligar a…', onClick: () => { linking = true; drawTools(); redraw(); } },
+            item ? { label: '⧉ Duplicar', onClick: () => duplicate([key]) } : null,
+            { label: '▭ Criar área em volta', onClick: () => addArea() },
+            'hr',
+            item ? { label: '🗑️ Remover', onClick: () => removeSel() } : net ? { label: '🙈 Esconder esta rede', onClick: () => removeSel() } : null
+          ]);
+        }
+        // no vazio: adicionar no ponto do clique
+        sel.clear(); selLink = null; redraw(); drawTools();
+        const quick = recent.filter((v) => (String(v).startsWith('icon:') ? extraOf(d).icons.some((i) => 'icon:' + i.id === v) : EQ[v]));
+        BT.ui.contextMenu(X, Y, [{ head: 'Adicionar aqui' },
+          { label: '＋ Equipamento (todos os ícones)…', onClick: () => pickAndAdd(at) },
+          ...quick.map((v) => ({ label: '＋ ' + (String(v).startsWith('icon:') ? '🖼️ ' + (extraOf(d).icons.find((i) => 'icon:' + i.id === v) || {}).name : EQ[v][0]), onClick: () => addItem(v, at) })),
+          { label: '▭ Área aqui', onClick: () => { const a = addArea(); a.x = snap(at.x - 60); a.y = snap(at.y - 20); save(); } },
+          'hr',
+          { label: '☑ Selecionar tudo', onClick: () => { Object.keys(positions(d)).forEach((k) => sel.add(k)); redraw(); drawTools(); } },
+          { label: '👁 Camadas…', onClick: () => layersMenu(tools.querySelector('.topo-layers') || preview) },
+          { label: '↺ Reorganizar', onClick: () => { if (isFree()) { d.layout = {}; freeze(d); } else V().layout = {}; sel.clear(); save(); } }
+        ]);
+      }
       const tools = h('div', { class: 'topo-tools' });
       function drawTools() {
         tools.innerHTML = '';
         const B = (txt, title, on, attrs = {}) => h('button', Object.assign({ class: 'btn btn-ghost btn-xs', title, onclick: on }, attrs), txt);
-        const addSel = h('select', { class: 'inp inp-sm', 'aria-label': 'Adicionar equipamento', onchange: (e) => {
-          const v = e.target.value; e.target.value = ''; if (!v) return;
-          const ex = ensureEx();
-          const it = v.startsWith('icon:') ? { id: BT.uid('itm'), kind: 'custom', icon: v.slice(5), name: '', sub: '' } : { id: BT.uid('itm'), kind: v, name: '', sub: '' };
-          ex.items.push(it);
-          const vb = (svgEl().getAttribute('viewBox') || '0 0 760 400').split(' ').map(Number);
-          ensureLayout(); V().layout[it.id] = { x: snap(vb[0] + vb[2] / 2 - IW / 2), y: snap(vb[1] + 20) };
-          sel.clear(); sel.add(it.id); extraBox && extraBox.refresh(); save();
-        } }, [h('option', { value: '' }, '＋ Equipamento…'), ...Object.entries(EQ).map(([k, v]) => h('option', { value: k }, v[0])), ...extraOf(d).icons.map((i) => h('option', { value: 'icon:' + i.id }, '🖼️ ' + i.name))]);
+        const nHidden = LAYERS.filter(([k]) => hideOf(d)[k]).length;
+        const addBtn = B('＋ Equipamento', 'Escolher um ícone por categoria (rede, Fortinet, Microsoft, OCI, AWS, Azure, GCP, backup…). Também pelo botão direito no desenho', () => pickAndAdd());
+        const layBtn = B('👁 Camadas' + (nHidden ? ` (${nHidden} oculta${nHidden > 1 ? 's' : ''})` : ''), 'Esconder ou mostrar tipos de itens: ligações, equipamentos, áreas, rótulos, legendas…', (ev) => layersMenu(ev.currentTarget), { class: 'btn btn-ghost btn-xs topo-layers' + (nHidden ? ' on' : '') });
         const one = sel.size === 1 ? [...sel][0] : null;
-        tools.append(addSel,
+        tools.append(addBtn, layBtn,
           B('▭ Área', 'Cria uma área (ex.: Matriz, DMZ). Com itens selecionados, a área já nasce em volta deles', () => addArea()),
           B(linking ? '✖ Cancelar ligação' : '🔗 Ligar a…', 'Também dá para puxar a ligação pelas bolinhas do item selecionado', () => { linking = !linking; drawTools(); redraw(); }, { disabled: !(one && !one.startsWith('area:')), class: 'btn btn-ghost btn-xs' + (linking ? ' on' : '') }),
           B('🗑️ Remover', 'Remove equipamentos, ligações e áreas; esconde redes (Delete)', () => removeSel(), { disabled: !sel.size && !selLink }),
@@ -1019,6 +1139,7 @@
         };
         preview.addEventListener('pointermove', mv); preview.addEventListener('pointerup', upB); preview.addEventListener('pointercancel', upB);
       });
+      preview.addEventListener('contextmenu', (e) => { if (!svgEl()) return; e.preventDefault(); contextMenu(e); });
       preview.addEventListener('wheel', (e) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
       const onKey = (e) => {
         if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable) return; // Ctrl+Z dentro de um campo é do campo
@@ -1037,7 +1158,17 @@
       pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePop(); selLink = null; redraw(); preview.focus(); } });
       const nets = (d.model && d.model.networks) || [];
       d.hidden = d.hidden || [];
-      const drawList = () => { list.innerHTML = ''; nets.forEach((n) => list.appendChild(BT.ui.opt.check(!d.hidden.includes(n.id), `${n.name}${n.cidr ? ' (' + n.cidr + ')' : ''}`, (on) => { d.hidden = on ? d.hidden.filter((x) => x !== n.id) : [...d.hidden, n.id]; save(); }))); };
+      // redes da sincronização: lista com busca, "Todas / Nenhuma" e contagem (as escondidas ficam em d.hidden)
+      const drawList = () => {
+        if (!nets.length) { list.replaceChildren(); return; }
+        const hid = new Set(d.hidden);
+        list.replaceChildren(BT.blocks.topoPicker.checklist({
+          title: '🌐 Redes no desenho',
+          items: nets.map((n) => ({ id: n.id, label: n.name, sub: [n.cidr, n.region, (n.gateways || []).length ? (n.gateways || []).length + ' gateway(s)' : ''].filter(Boolean).join(' · '), on: !hid.has(n.id) })),
+          onToggle: (id, on) => { d.hidden = on ? d.hidden.filter((x) => x !== id) : [...new Set([...d.hidden, id])]; extraBox && extraBox.refresh(); save(); },
+          onAll: (on) => { d.hidden = on ? [] : nets.map((n) => n.id); extraBox && extraBox.refresh(); save(); }
+        }));
+      };
       drawList();
       // detalhado (padrão): árvore com ícones · compacto: cartões com etiquetas, subnets só se pedir
       const subOn = () => d.showSubnets === true && !!d.styleByUser;
@@ -1068,7 +1199,7 @@
         styleRow,
         tools, wrap,
         BT.ui.opt.group('Mostrar no desenho', [subLbl, BT.ui.opt.check(d.showGateways !== false, '🚪 Mostrar gateways', (on) => { d.showGateways = on; save(); })]),
-        nets.length ? h('div', { class: 'src-row-lbl' }, 'Redes no desenho') : null, nets.length ? list : null,
+        nets.length ? list : null,
         BT.ui.opt.section('Itens e ligações manuais', [(extraBox = extraEditor(d, () => save(true)))])
       ]);
       // Ctrl+Z / Ctrl+Y em qualquer lugar do bloco (fora dos campos de texto)
@@ -1088,4 +1219,6 @@
     editor(block, ctx) { block.data.kind = 'diagram'; return TOPO.editor(block, ctx); }
   }));
   BT.blocks.topologySvg = svg;
+  // para a janela de ícones (topology-picker.js), testes e depuração no console: BT.blocks.topo.EQ, .LAYERS…
+  BT.blocks.topo = { EQ, LINK, LAYERS, iconSvg, asItem, valueOf, hideOf, nodeIconsOf, svg, positions };
 })(window.BT);
