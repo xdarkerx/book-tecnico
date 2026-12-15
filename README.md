@@ -971,6 +971,11 @@ use **👁 Pré-visualizar** para ver exatamente o que vai sair; o botão *Expor
   livre, com camadas e ícones trocados) e as **imagens** em grade de até 4 por slide (mais que isso continua no slide
   seguinte, com *(1/2)*, *(2/2)*). Blocos dentro de uma *Grade* também entram. No PowerPoint os desenhos vão como
   imagem PNG em alta resolução.
+  **O que entra:** com *Apresentação* escolhida, o diálogo mostra **Conteúdo da apresentação**: ligue ou desligue
+  *Resumo de cada seção*, *Resumo executivo*, *Agenda*, *Gráficos*, *Topologias* e *Imagens*. Em **Escolher um a
+  um** aparecem todos os gráficos, topologias e blocos de imagem das seções marcadas, com o lugar de cada um, para
+  tirar só alguns. Os tipos ligados ficam lembrados neste navegador; o "um a um" vale para aquela exportação. A
+  pré-visualização usa as mesmas escolhas.
 
 ## Estrutura
 
