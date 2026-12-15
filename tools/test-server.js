@@ -55,6 +55,31 @@ async function main() {
   {
     const hq = '?cliente=Hist&ano=2026&mes=11&area=Network';
     const mk = (t) => ({ meta: { cliente: 'Hist', area: 'Network' }, groups: [{ id: 'g1', title: 'Book', sections: [{ id: 's1', title: 'Seção', blocks: [{ id: 'b1', type: 'text', data: { html: t } }] }] }] });
+    { // padrão: histórico desligado por cliente
+      const oq = '?cliente=Sem%20Hist&ano=2026&mes=11&area=Network';
+      const mo = (t) => Object.assign(mk(t), { meta: { cliente: 'Sem Hist', area: 'Network' } });
+      assert.deepStrictEqual((await j('GET', '/api/client/options?cliente=Sem%20Hist')).data, { cliente: 'sem-hist', versions: false, by: '', at: 0 });
+      await j('PUT', '/api/book' + oq, mo('a')); await j('PUT', '/api/book' + oq, mo('b'));
+      let d = (await j('GET', '/api/book/versions' + oq)).data;
+      assert.deepStrictEqual([d.enabled, d.versions.length], [false, 0]); ok('versões: desligado por padrão para o cliente (nenhuma cópia automática)');
+      const named = await j('POST', '/api/book/versions' + oq, { label: 'x' });
+      assert.deepStrictEqual([named.status, /desligado/.test(named.data.error)], [409, true]);
+      const rs = await j('POST', '/api/book/versions' + oq, { kind: 'restore' });
+      assert.deepStrictEqual([rs.status, rs.data, (await j('GET', '/api/book/versions' + oq)).data.versions.length], [200, null, 0]); ok('versões: desligado, salvar com nome é recusado e "antes de restaurar" não guarda nada');
+      assert.strictEqual((await j('PUT', '/api/client/options?cliente=sem-hist', { versions: 'sim' })).status, 400);
+      assert.strictEqual((await j('PUT', '/api/client/options?cliente=', { versions: true })).status, 400);
+      assert.strictEqual((await j('PUT', '/api/client/options?cliente=sem-hist', { versions: true }, { origin: 'http://evil.example' })).status, 403);
+      assert.strictEqual((await j('PUT', '/api/client/options?cliente=Sem%20Hist', { versions: true })).data.versions, true);
+      await j('PUT', '/api/book' + oq, mo('c'));
+      d = (await j('GET', '/api/book/versions' + oq)).data;
+      assert.deepStrictEqual([d.enabled, d.versions.length], [true, 1]); ok('versões: ligar para o cliente volta a guardar as cópias');
+      await j('PUT', '/api/client/options?cliente=sem-hist', { versions: false });
+      await j('PUT', '/api/book' + oq, mo('d'));
+      d = (await j('GET', '/api/book/versions' + oq)).data;
+      assert.deepStrictEqual([d.enabled, d.versions.length, (await j('GET', '/api/book/version' + oq + '&vid=' + d.versions[0].vid)).status], [false, 1, 200]); ok('versões: desligar de novo mantém as versões que já existiam');
+      await j('DELETE', '/api/trash?tid=' + (await j('DELETE', '/api/book' + oq)).data.trash);
+    }
+    for (const c of ['Hist', 'Img', 'Falha', 'Dup']) await j('PUT', '/api/client/options?cliente=' + c, { versions: true });
     await j('PUT', '/api/book' + hq, mk('um'));
     assert.strictEqual((await j('GET', '/api/book/versions' + hq)).data.versions.length, 0); ok('versões: book novo não guarda cópia (não havia nada antes)');
     await j('PUT', '/api/book' + hq, mk('dois'));
@@ -141,7 +166,7 @@ async function main() {
     const book = (await j('GET', '/api/book' + hq)).data;
     assert.ok(!JSON.stringify(book).includes('Conferir este número')); ok('revisão: comentários ficam fora do book (não vão para o PDF/Word/HTML)');
     assert.strictEqual((await j('GET', '/api/book/review' + hq)).data.items.length, 1); ok('revisão: ler os comentários');
-    assert.ok(['book_versions', 'book_version_data', 'book_version_blobs', 'book_review'].every((c) => storage.KV_COPY.includes(c))); ok('versões (com as imagens) e comentários entram no backup e na troca de banco');
+    assert.ok(['book_versions', 'book_version_data', 'book_version_blobs', 'book_review', 'client_options'].every((c) => storage.KV_COPY.includes(c))); ok('versões (com as imagens) e comentários entram no backup e na troca de banco');
     // excluir e esvaziar a lixeira leva o histórico junto
     const del = (await j('DELETE', '/api/book' + hq)).data;
     assert.strictEqual((await j('GET', '/api/book/versions' + hq)).data.versions.length, 1); ok('versões: book na lixeira mantém o histórico (restaurar traz de volta)');
@@ -220,6 +245,8 @@ async function main() {
     const bq = '?cliente=Beta&ano=2025&mes=12&area=Network';
     const pic = 'data:image/jpeg;base64,' + '/9j/4AAQSkZJRgABAQ'.repeat(700);
     const bk = (t) => ({ meta: { cliente: 'Beta', area: 'Network' }, groups: [{ id: 'g', title: 'B', sections: [{ id: 's', title: 'S', blocks: [{ id: 'b', type: 'image', data: { images: [{ src: pic, caption: t }] } }] }] }] });
+    await j('PUT', '/api/client/options?cliente=Beta', { versions: true });
+    assert.strictEqual(fm.collection('client_options').docs.get('beta').data.versions, true);
     await j('PUT', '/api/book' + bq, bk('x'));
     const v = (await j('POST', '/api/book/versions' + bq, { label: 'No Mongo' })).data;
     assert.strictEqual(fm.collection('book_version_blobs').docs.size, 1);
@@ -301,6 +328,7 @@ async function main() {
   assert.strictEqual((await call('PUT', '/api/users', { id: list0.find((u) => u.username === 'admin').id, role: 'user' }, ana)).status, 400); ok('admin não remove o próprio acesso de admin');
   // ── CSS do book: global e por cliente (todos leem; só administradores gravam) ──
   assert.strictEqual((await call('PUT', '/api/book-css', { css: '.bcov{background:red}' }, bruno)).status, 403);
+  assert.deepStrictEqual([(await call('PUT', '/api/client/options?cliente=acme', { versions: true }, bruno)).status, (await call('GET', '/api/client/options?cliente=acme', null, bruno)).status], [403, 200]); ok('histórico por cliente: só administradores ligam/desligam (todos leem)');
   assert.strictEqual((await call('PUT', '/api/book-css?cliente=omega', { css: '.bcov{background:red}' }, bruno)).status, 403);
   assert.strictEqual((await call('GET', '/api/book-css/list', null, bruno)).status, 403); ok('CSS do book: usuário comum não altera nem lista');
   assert.strictEqual((await call('PUT', '/api/book-css', { css: '.bh1{color:#123}' }, ana)).status, 200);

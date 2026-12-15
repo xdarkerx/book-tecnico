@@ -38,7 +38,9 @@
     async getBook(k) { try { return await http('GET', '/api/book?' + qs(keyOf(k))); } catch (e) { if (e.status === 404) return null; throw e; } },
     saveBook: (k, st) => http('PUT', '/api/book?' + qs(keyOf(k)), st),
     deleteBook: (k) => http('DELETE', '/api/book?' + qs(keyOf(k))),
-    // histórico de versões e revisão (comentários) do book
+    // histórico de versões e revisão (comentários) do book; o histórico é ligado por cliente (padrão: desligado)
+    getClientOptions: (c) => http('GET', '/api/client/options?cliente=' + encodeURIComponent(slug(c))),
+    saveClientOptions: (c, o) => http('PUT', '/api/client/options?cliente=' + encodeURIComponent(slug(c)), o),
     listVersions: (k) => http('GET', '/api/book/versions?' + qs(keyOf(k))),
     getVersion: (k, vid) => http('GET', '/api/book/version?' + qs(keyOf(k)) + '&vid=' + encodeURIComponent(vid)),
     saveVersion: (k, body) => http('POST', '/api/book/versions?' + qs(keyOf(k)), body || {}),
@@ -134,6 +136,8 @@
    *  imagem uma vez só), review:<book>. Tudo do mesmo book passa por uma fila (uma gravação de cada vez). */
   let lserial = null;
   const queue = (id, fn) => (lserial || (lserial = BT.bookHistory.serializer()))(id, fn);
+  const OFF_MSG = 'O histórico de versões está desligado para este cliente. Ligue em 👤 Cliente › 🕘 Histórico.';
+  const localOptions = async (c) => { const o = ((await P.get('client-options')) || {})[slug(c)] || {}; return { cliente: slug(c), versions: o.versions === true, at: o.at || 0 }; };
   const localHistory = {
     idx: async (id) => (await P.get('versions:' + id)) || { list: [] },
     async store(id, idx, st, meta) {
@@ -154,7 +158,8 @@
       for (const x of drop) await P.del(`version:${id}|${x.vid}`);
       for (const b of H.blobRefs(drop)) if (!live.has(b)) await P.del(`vblob:${id}|${b}`);
     },
-    beforeSave(k) {
+    async beforeSave(k) {
+      if (!(await localOptions(k.cliente)).versions) return; // desligado para o cliente
       return queue(k.id, async () => {
         const H = BT.bookHistory, idx = await localHistory.idx(k.id), now = Date.now();
         if (!H.due(idx.list, now, idx.checkedAt)) return;
@@ -163,7 +168,11 @@
         await localHistory.store(k.id, idx, prev, { kind: 'auto' });
       });
     },
-    snapshot(k, body) {
+    async snapshot(k, body) {
+      if (!(await localOptions(k.cliente)).versions) { // desligado: restaurar funciona, só não guarda o "antes de restaurar"
+        if (body.kind === 'restore') return null;
+        const e = new Error(OFF_MSG); e.status = 409; throw e;
+      }
       return queue(k.id, async () => {
         const st = await P.get('book:' + k.id); if (!st) throw new Error('Book não encontrado.');
         const kind = body.kind === 'restore' ? 'restore' : 'manual';
@@ -176,7 +185,7 @@
         const H = BT.bookHistory, st = await P.get('book:' + k.id), idx = await localHistory.idx(k.id);
         const { keep, drop } = H.prune(idx.list);
         if (drop.length) { idx.list = keep; await P.set('versions:' + k.id, idx); await localHistory.discard(k.id, keep, drop); }
-        return { current: st ? Object.assign({ fp: H.fingerprint(st), savedAt: st.savedAt || 0 }, H.summary(st)) : null, versions: idx.list.map(H.pub) };
+        return { enabled: (await localOptions(k.cliente)).versions, current: st ? Object.assign({ fp: H.fingerprint(st), savedAt: st.savedAt || 0 }, H.summary(st)) : null, versions: idx.list.map(H.pub) };
       });
     },
     async get(k, vid) {
@@ -234,6 +243,13 @@
       await P.set(IDX, all.filter((e) => !gone.includes(e)));
       await P.set('clients-extra', ((await P.get('clients-extra')) || []).filter((x) => x.slug !== slug(c)));
       return { books: gone.length };
+    },
+    getClientOptions: (c) => localOptions(c),
+    async saveClientOptions(c, o) {
+      if (typeof (o || {}).versions !== 'boolean') throw new Error('Informe se o histórico de versões fica ligado.');
+      const all = (await P.get('client-options')) || {};
+      all[slug(c)] = { versions: o.versions, at: Date.now() }; await P.set('client-options', all);
+      return localOptions(c);
     },
     listVersions: (k) => localHistory.list(keyOf(k)),
     getVersion: (k, vid) => localHistory.get(keyOf(k), vid),

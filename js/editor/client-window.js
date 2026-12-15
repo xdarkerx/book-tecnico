@@ -1,7 +1,8 @@
-/* ═══ 👤 Janela do cliente: Conexões, Book automático e CSS do cliente em abas ═══
+/* ═══ 👤 Janela do cliente: Conexões, Book automático, CSS do cliente e Histórico de versões em abas ═══
  * Cada aba é a janela que já existia (cloud-sync.js › connections, automation-ui.js › open,
  * admin-book-css.js › renderClient); aqui só a barra de abas e a troca entre elas.
  * Abre pelo botão 👤 Cliente do topo, por Importar › Conexões do cliente e pelo "🧰 Mais" da tela de clientes.
+ * A aba 🕘 Histórico liga ou desliga o histórico de versões dos books do cliente (padrão: desligado).
  * Os dados da capa continuam na barra lateral (Capa & Cliente), porque parte deles é de cada book.
  */
 (function (BT) {
@@ -13,7 +14,8 @@
     return [
       server ? ['conn', '🔑 Conexões'] : null,
       server && !BT.api.local ? ['auto', '🤖 Book automático'] : null,
-      server && BT.auth.isAdmin ? ['css', '🎨 CSS do cliente'] : null
+      server && BT.auth.isAdmin ? ['css', '🎨 CSS do cliente'] : null,
+      ['hist', '🕘 Histórico'] // também sem servidor (cada navegador guarda o seu)
     ].filter(Boolean);
   }
 
@@ -35,10 +37,10 @@
 
   function open(client, tab) {
     const list = tabs();
-    if (!list.length) return BT.ui.toast('As configurações do cliente exigem o servidor: rode "npm run dev".', { type: 'err', ms: 6000 });
     const t = list.some(([v]) => v === tab) ? tab : list[0][0];
     if (t === 'auto') return BT.editor.automation.open(client);
     if (t === 'css') return openCss(client);
+    if (t === 'hist') return openHistory(client);
     return BT.importer.cloud.connections(client.slug, client.nome);
   }
 
@@ -49,5 +51,41 @@
     BT.editor.bookCss.renderClient(box, client);
   }
 
-  BT.editor.client = { open, bar, title };
+  /** Pode ligar/desligar? Com login ligado, só administradores (o servidor confere de novo). */
+  const canToggle = () => BT.api.mode !== 'server' || BT.auth.isAdmin;
+
+  /** Liga/desliga o histórico do cliente. Devolve as opções gravadas (ou null se não deu). */
+  async function setVersions(client, on) {
+    try {
+      const o = await BT.api.saveClientOptions(client.slug, { versions: !!on });
+      BT.ui.toast(o.versions ? `Histórico de versões ligado para ${client.nome || client.slug} ✓` : `Histórico de versões desligado para ${client.nome || client.slug}`, { type: 'ok' });
+      BT.emit('client:options', o);
+      return o;
+    } catch (e) { BT.ui.toast('Não foi possível mudar o histórico de versões: ' + e.message, { type: 'err' }); return null; }
+  }
+
+  function openHistory(client) {
+    const box = h('div', { class: 'cl-hist' }, h('div', { class: 'muted' }, 'Carregando…'));
+    const m = BT.ui.modal.open({ title: title(client), size: 'md', body: [bar(client, 'hist'), box],
+      footer: [h('span', { class: 'spacer' }), h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Fechar')] });
+    const draw = (o) => {
+      box.innerHTML = '';
+      const sw = h('input', { type: 'checkbox', checked: o.versions, disabled: !canToggle(), onchange: async () => {
+        sw.disabled = true;
+        const r = await setVersions(client, sw.checked);
+        if (r) draw(r); else { sw.checked = !sw.checked; sw.disabled = false; }
+      } });
+      box.append(...[
+        h('label', { class: 'cl-hist-sw' }, [sw, h('b', {}, ' Guardar o histórico de versões dos books deste cliente')]),
+        h('p', { class: 'muted', style: { lineHeight: '1.55', margin: '8px 0 0' } }, o.versions
+          ? 'Ligado: uma cópia do book é guardada sozinha antes de cada rodada de edição (no máximo a cada 10 minutos), e dá para salvar versões com nome em 📁 Arquivo › Salvar versão.'
+          : 'Desligado (padrão): nenhuma cópia nova é guardada. Versões que já existiam continuam em 📁 Arquivo › Histórico de versões para comparar e restaurar.'),
+        canToggle() ? null : h('p', { class: 'muted', style: { margin: '8px 0 0' } }, 'Somente administradores ligam ou desligam.'),
+        o.versions && o.by ? h('p', { class: 'muted', style: { fontSize: '12px', margin: '6px 0 0' } }, `Ligado por ${o.by}${o.at ? ' em ' + new Date(o.at).toLocaleString('pt-BR') : ''}.`) : null
+      ].filter(Boolean));
+    };
+    BT.api.getClientOptions(client.slug).then(draw, (e) => { box.innerHTML = ''; box.append(h('div', { class: 'err-box' }, 'Não foi possível ler: ' + e.message)); });
+  }
+
+  BT.editor.client = { open, bar, title, setVersions, canToggle };
 })(window.BT);

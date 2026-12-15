@@ -733,6 +733,11 @@ Guarda até 100 passos enquanto o book está aberto. Dentro de um campo de texto
 O desenho da topologia tem o próprio desfazer; sem nada para desfazer no desenho, a tecla vai para o do editor.
 
 **Histórico de versões** (📁 Arquivo › 🕘 Histórico de versões):
+- **Ligado por cliente, desligado por padrão.** Ligue em **👤 Cliente › 🕘 Histórico** (com login ligado, só
+  administradores ligam ou desligam) ou pelo botão **Ligar para este cliente** na própria janela do histórico.
+  Desligado, nenhuma cópia nova é guardada e "Salvar versão" pede para ligar; as versões que já existiam continuam
+  na janela para comparar e restaurar (o restaurar então não guarda o "Antes de restaurar": só o Ctrl+Z desfaz).
+  A escolha fica no banco (coleção `client_options`, entra no backup e na troca de banco); sem servidor, no navegador.
 - Uma cópia do book é guardada **sozinha antes de cada rodada de edição**, no máximo uma a cada 10 minutos.
   Assim sempre dá para voltar ao book como estava antes de mexer nele.
 - **📌 Salvar versão com nome** em momentos importantes ("Enviado ao cliente", "Antes da revisão").

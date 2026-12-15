@@ -5,19 +5,36 @@
  *   book_version_data   { _id: "cliente/ano/mes/area|vid", key, vid, state }   ← state sem as imagens (só o id delas)
  *   book_version_blobs  { _id: "cliente/ano/mes/area|id", key, id, data }     ← cada imagem uma vez só por book
  *   book_review         { _id: "cliente/ano/mes/area", status, statusBy, statusAt, items: [...] }
+ *   client_options      { _id: "cliente", versions: true|false, by, at }   ← histórico ligado por cliente (padrão: desligado)
  * Uma imagem sai do banco quando nenhuma versão do book usa mais ela.
  */
 const storage = require('./storage');
 const H = require('../js/core/book-history');
-const { keyOf, httpError } = require('./storage/common');
+const { keyOf, httpError, clientSlug } = require('./storage/common');
 
-const IDX = 'book_versions', DATA = 'book_version_data', BLOBS = 'book_version_blobs', REVIEW = 'book_review';
+const IDX = 'book_versions', DATA = 'book_version_data', BLOBS = 'book_version_blobs', REVIEW = 'book_review', OPTS = 'client_options';
 const db = () => storage.api;
 const who = (me) => (me ? { id: me.user.id, name: me.user.name || me.user.username, admin: me.user.role === 'admin' } : null);
 
 // gravações do mesmo book uma de cada vez (duas abas salvando juntas não perdem uma versão nem um comentário,
 // e a limpeza das imagens nunca apaga uma que outra gravação acabou de passar a usar)
 const serial = H.serializer();
+
+// ── ligado/desligado por cliente (padrão: desligado) ──
+const clientId = (cliente) => clientSlug(String(cliente || ''));
+async function options(cliente) {
+  const c = clientId(cliente);
+  const o = (await db().kvGet(OPTS, c)) || {};
+  return { cliente: c, versions: o.versions === true, by: o.by || '', at: o.at || 0 };
+}
+async function saveOptions(cliente, body = {}, me) {
+  const c = clientId(cliente);
+  if (typeof body.versions !== 'boolean') throw httpError(400, 'Informe se o histórico de versões fica ligado (versions: true ou false).');
+  await db().kvSet(OPTS, c, { _id: c, versions: body.versions, by: (who(me) || {}).name || '', at: Date.now() });
+  return options(c);
+}
+const enabled = async (params) => (await options(params.cliente)).versions;
+const OFF_MSG = 'O histórico de versões está desligado para este cliente. Um administrador liga em 👤 Cliente › 🕘 Histórico.';
 
 async function index(key) { return (await db().kvGet(IDX, key)) || { _id: key, list: [] }; }
 async function current(params) { try { return await db().getBook(params); } catch (e) { if (e.status === 404) return null; throw e; } }
@@ -46,7 +63,8 @@ async function discard(key, keep, drop) {
 }
 
 /** Antes de gravar o book: guarda o que está no banco, se a última cópia automática tem mais de 10 minutos. */
-function beforeSave(params, me) {
+async function beforeSave(params, me) {
+  if (!(await enabled(params))) return null; // desligado para o cliente: nenhuma cópia automática
   const k = keyOf(params);
   return serial(k.id, async () => {
     const idx = await index(k.id);
@@ -62,9 +80,13 @@ function beforeSave(params, me) {
 }
 
 /** Salva uma versão com nome (ou "antes de restaurar") do book como está no banco. */
-function snapshot(params, body, me) {
+async function snapshot(params, body, me) {
   const k = keyOf(params);
   const kind = body && body.kind === 'restore' ? 'restore' : 'manual';
+  if (!(await enabled(params))) { // desligado: restaurar uma versão antiga ainda funciona, só não guarda o "antes de restaurar"
+    if (kind === 'restore') return null;
+    throw httpError(409, OFF_MSG);
+  }
   return serial(k.id, async () => {
     const st = await current(params);
     if (!st) throw httpError(404, 'Book não encontrado.');
@@ -77,7 +99,7 @@ function snapshot(params, body, me) {
 async function list(params) {
   const k = keyOf(params);
   const st = await current(params);
-  return { current: st ? Object.assign({ fp: H.fingerprint(st), savedAt: st.savedAt || 0 }, H.summary(st)) : null, versions: (await index(k.id)).list.map(H.pub) };
+  return { enabled: await enabled(params), current: st ? Object.assign({ fp: H.fingerprint(st), savedAt: st.savedAt || 0 }, H.summary(st)) : null, versions: (await index(k.id)).list.map(H.pub) };
 }
 async function get(params, vid) {
   const k = keyOf(params);
@@ -146,4 +168,4 @@ async function forget(key) {
   await serial('r:' + key, () => db().kvDel(REVIEW, key));
 }
 
-module.exports = { beforeSave, snapshot, list, get, remove, review, reviewOp, forget, sweep, COLLECTIONS: [IDX, DATA, BLOBS, REVIEW] };
+module.exports = { options, saveOptions, beforeSave, snapshot, list, get, remove, review, reviewOp, forget, sweep, COLLECTIONS: [IDX, DATA, BLOBS, REVIEW] };
