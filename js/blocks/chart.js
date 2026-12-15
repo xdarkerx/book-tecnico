@@ -2,7 +2,7 @@
  * data = {
  *   title, kind: um de BT.charts.KINDS (column, bar, line, pie, donut, area, stacked, stacked100, combo, gauge, treemap, radar), source: 'manual'|'table',
  *   labels:[...], series:[{name, values:[...]}],                       ← dados manuais
- *   table:{ blockId, labelCol, valueCol(-1 = contar linhas), top },     ← ligado a uma planilha
+ *   table:{ blockId, labelCol, valueCol(-1 = contar linhas), seriesCol('' = uma série), top },  ← ligado a uma planilha
  *   showValues, legend, height, unit, max (só medidor), origin?
  * }
  * Ligado a uma planilha, o gráfico se atualiza sozinho quando a planilha muda.
@@ -58,7 +58,31 @@
       entries = entries.slice(0, top).concat([['Outros', rest]]);
     }
     const colName = vi < 0 ? 'Quantidade' : ((t.data.columns || [])[vi] || {}).name || 'Valor';
-    return { labels: entries.map((e) => e[0]), series: [{ name: colName, values: entries.map((e) => Math.round(e[1] * 100) / 100) }] };
+    const r2 = (v) => Math.round(v * 100) / 100;
+    // "Separar em séries por" uma coluna (ex.: mês, ambiente, severidade): cada valor dela vira uma série
+    const si = d.table.seriesCol === '' || d.table.seriesCol == null ? -1 : Number(d.table.seriesCol);
+    if (si >= 0 && si !== li) {
+      const labels = entries.map((e) => e[0]);
+      const isOther = (k) => !labels.slice(0, top && entries.length > top ? top : labels.length).includes(k);
+      const tot = {}, cell = {};
+      rows.forEach((r) => {
+        const k = String(r[li] ?? '').trim() || '—', sk = String(r[si] ?? '').trim() || '—';
+        const lk = top && labels.includes('Outros') && isOther(k) ? 'Outros' : k;
+        const v = vi < 0 ? 1 : C().num(r[vi]);
+        tot[sk] = (tot[sk] || 0) + v; (cell[sk] = cell[sk] || {})[lk] = (cell[sk][lk] || 0) + v;
+      });
+      // até 8 séries (as maiores); a ordem segue a planilha quando o tipo pede ordem (tempo), senão o total
+      let keys = Object.keys(tot);
+      if (!KEEP_ORDER.has(d.kind)) keys.sort((a, b) => tot[b] - tot[a]);
+      const MAXS = 8;
+      if (keys.length > MAXS) {
+        const rest = keys.slice(MAXS - 1);
+        cell['Outros '] = {}; rest.forEach((k) => Object.entries(cell[k]).forEach(([lk, v]) => { cell['Outros '][lk] = (cell['Outros '][lk] || 0) + v; }));
+        keys = keys.slice(0, MAXS - 1).concat('Outros ');
+      }
+      return { labels, series: keys.map((k) => ({ name: k.trim(), values: labels.map((lk) => r2((cell[k] || {})[lk] || 0)) })) };
+    }
+    return { labels: entries.map((e) => e[0]), series: [{ name: colName, values: entries.map((e) => r2(e[1])) }] };
   }
 
   function chartSvg(d, state, width = 640) {
@@ -97,9 +121,10 @@
           const t = findTable(BT.store.state, d.table.blockId);
           const cols = (t.data.columns || []).map((c, i) => [i, c.name]);
           panel.append(h('div', { class: 'fg fg2' }, [
-            h('div', { class: 'fd span-all' }, [h('label', {}, 'Planilha'), h('select', { class: 'inp inp-sm', onchange: (e) => { d.table.blockId = e.target.value; d.table.labelCol = 0; d.table.valueCol = -1; drawPanel(); save(); } }, tables.map((x) => h('option', { value: x.block.id, selected: x.block.id === d.table.blockId }, x.label)))]),
-            h('div', { class: 'fd' }, [h('label', {}, 'Agrupar por (rótulos)'), h('select', { class: 'inp inp-sm', onchange: (e) => { d.table.labelCol = Number(e.target.value); save(); } }, cols.map(([i, n]) => h('option', { value: i, selected: i === Number(d.table.labelCol) }, n)))]),
+            h('div', { class: 'fd span-all' }, [h('label', {}, 'Planilha'), h('select', { class: 'inp inp-sm', onchange: (e) => { d.table.blockId = e.target.value; d.table.labelCol = 0; d.table.valueCol = -1; d.table.seriesCol = ''; drawPanel(); save(); } }, tables.map((x) => h('option', { value: x.block.id, selected: x.block.id === d.table.blockId }, x.label)))]),
+            h('div', { class: 'fd' }, [h('label', {}, 'Agrupar por (rótulos)'), h('select', { class: 'inp inp-sm', onchange: (e) => { d.table.labelCol = Number(e.target.value); if (Number(d.table.seriesCol) === d.table.labelCol) d.table.seriesCol = ''; drawPanel(); save(); } }, cols.map(([i, n]) => h('option', { value: i, selected: i === Number(d.table.labelCol) }, n)))]),
             h('div', { class: 'fd' }, [h('label', {}, 'Valor'), h('select', { class: 'inp inp-sm', onchange: (e) => { d.table.valueCol = Number(e.target.value); save(); } }, [h('option', { value: -1, selected: Number(d.table.valueCol) < 0 }, 'Contar linhas'), ...cols.map(([i, n]) => h('option', { value: i, selected: i === Number(d.table.valueCol) }, 'Somar: ' + n))])]),
+            h('div', { class: 'fd' }, [h('label', {}, 'Separar em séries por'), h('select', { class: 'inp inp-sm', title: 'Cada valor desta coluna vira uma série (ex.: mês, ambiente, severidade). Use com colunas empilhadas, barras 100%, colunas + linha, área ou radar.', onchange: (e) => { d.table.seriesCol = e.target.value === '' ? '' : Number(e.target.value); save(); } }, [h('option', { value: '', selected: d.table.seriesCol === '' || d.table.seriesCol == null }, '— uma série só —'), ...cols.filter(([i]) => i !== Number(d.table.labelCol)).map(([i, n]) => h('option', { value: i, selected: d.table.seriesCol !== '' && d.table.seriesCol != null && i === Number(d.table.seriesCol) }, n))])]),
             h('div', { class: 'fd' }, [h('label', {}, 'Mostrar no máximo (resto vira "Outros")'), h('input', { class: 'inp inp-sm', type: 'number', min: 0, value: d.table.top || 0, oninput: (e) => { d.table.top = Number(e.target.value) || 0; save(); } })])
           ]));
           return;

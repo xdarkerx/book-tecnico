@@ -336,6 +336,17 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
     const rs = (kind) => cdef.resolve({ kind, source: 'table', table: { blockId: 't1', labelCol: 0, valueCol: -1 } }, state).labels.join();
     assert.strictEqual(rs('area'), 'Fev,Jan'); assert.strictEqual(rs('radar'), 'Fev,Jan'); assert.strictEqual(rs('treemap'), 'Jan,Fev');
     ok('gráfico ligado a planilha: área/combinado/radar mantêm a ordem; os demais ordenam por valor');
+    // várias séries a partir da planilha: "Separar em séries por" uma coluna
+    const t2 = { id: 't2', type: 'table', data: { columns: [{ name: 'Ambiente' }, { name: 'Severidade' }, { name: 'Qtd' }], rows: [['Prod', 'Alta', '3'], ['Prod', 'Baixa', '1'], ['Hml', 'Alta', '2'], ['Dev', 'Média', '4'], ['Prod', 'Alta', '2']] } };
+    const st2 = { groups: [{ sections: [{ blocks: [t2] }] }] };
+    const pv = cdef.resolve({ kind: 'stacked', source: 'table', table: { blockId: 't2', labelCol: 0, valueCol: 2, seriesCol: 1 } }, st2);
+    assert.strictEqual(JSON.stringify(pv.labels), JSON.stringify(['Prod', 'Dev', 'Hml']));
+    assert.strictEqual(JSON.stringify(pv.series.map((x) => [x.name, x.values])), JSON.stringify([['Alta', [5, 0, 2]], ['Média', [0, 4, 0]], ['Baixa', [1, 0, 0]]]));
+    const cnt = cdef.resolve({ kind: 'stacked', source: 'table', table: { blockId: 't2', labelCol: 0, valueCol: -1, seriesCol: 1, top: 1 } }, st2);
+    assert.strictEqual(JSON.stringify(cnt.labels), '["Prod","Outros"]'); assert.strictEqual(JSON.stringify(cnt.series.find((x) => x.name === 'Alta').values), '[2,1]');
+    assert.strictEqual(cdef.resolve({ kind: 'bar', source: 'table', table: { blockId: 't2', labelCol: 0, valueCol: 2, seriesCol: '' } }, st2).series.length, 1);
+    assert.strictEqual(cdef.resolve({ kind: 'bar', source: 'table', table: { blockId: 't2', labelCol: 0, valueCol: 2, seriesCol: 0 } }, st2).series.length, 1, 'série = rótulo é ignorada');
+    ok('gráfico de planilha com várias séries: soma/conta por rótulo × série, "Outros" nos rótulos e coluna de série igual ao rótulo ignorada');
   }
   // planilha: compacta é o padrão; só desliga se a pessoa desligar
   const tdef = defs.table;
@@ -516,6 +527,18 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     fd.layout.fw = { x: 'x', y: null };
     assert.ok(!/NaN/.test(T.svg(fd, 900)), 'posição inválida volta para a automática');
     ok('topologia livre: posições arrastadas, ligações acompanham, área cresce e congela no arraste; o book sai sem marcações do editor');
+    // áreas, ligação clicável, alças e zoom
+    fd.layout = {}; fd.areas = [{ id: 'ar1', title: 'Matriz <SP>', color: 'verde', x: -400, y: -300, w: 300, h: 200 }, { id: 'bad', x: 'x', y: 0, w: 10, h: 10 }];
+    const sa = T.svg(fd, 900);
+    assert.ok(sa.includes('>Matriz &lt;SP&gt;<') && sa.includes('stroke="#00845f"') && !/data-area|NaN/.test(sa), 'área no book, sem marcação e sem a inválida');
+    const vba = sa.match(/viewBox="(-?\d+) (-?\d+)/).slice(1).map(Number); assert.ok(vba[0] <= -400 && vba[1] <= -312, 'área entra na área do desenho: ' + vba);
+    const se = T.svg(fd, 900, { editor: true, selected: ['area:ar1'], selLink: 'l', zoom: 2 });
+    assert.ok(se.includes('data-area="ar1"') && se.includes('data-resize="ar1"') && se.includes('data-link="l"') && se.includes('stroke="#d9d1ff"') && / width="1800"/.test(se), 'editor: área selecionável/redimensionável, ligação clicável e realçada, zoom');
+    const sh = T.svg(fd, 900, { editor: true, selected: ['fw'] });
+    assert.strictEqual((sh.match(/data-handle="fw"/g) || []).length, 4, 'quatro alças de ligação no item selecionado');
+    assert.strictEqual((T.svg(fd, 900, { editor: true, selected: ['fw', 'a'] }).match(/data-handle=/g) || []).length, 0, 'sem alças com vários selecionados');
+    assert.ok(!T.isEmpty({ data: { style: 'free', styleByUser: true, model: { networks: [] }, areas: [{ id: 'z', x: 0, y: 0, w: 100, h: 100 }] } }));
+    ok('topologia livre: áreas com título e cor (no book e no editor), ligação clicável, alças de ligação e zoom');
   }
 }
 

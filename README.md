@@ -446,18 +446,27 @@ como vDS, vSwitch, DRG e Transit Gateway desenhados como equipamentos, e as rede
 **Compacto** (cartões com etiquetas) e **✋ Livre (arrastar)**, para editar como no draw.io. No editor dá para trocar o
 estilo, esconder redes e ligar/desligar subnets e gateways; a escolha feita no editor continua na próxima sincronização.
 
-**✋ Modo livre.** Escolha *Livre (arrastar)* e o desenho vira uma área de edição, com o desenho automático como
-ponto de partida:
-- **Arraste** a cloud, os hubs, as redes e os equipamentos. Eles se alinham numa grade de 10 px, e as ligações
+**✋ Modo livre.** Escolha *Livre (arrastar)* e o desenho vira uma área de edição parecida com a do draw.io, com o
+desenho automático como ponto de partida:
+- **Arraste** a cloud, os hubs, as redes e os equipamentos. Eles se alinham numa grade de 10 px e as ligações
   acompanham, saindo pela lateral quando os elementos ficam lado a lado.
-- **Clique** para selecionar. As **setas** movem (com Shift, 5× mais) e **Delete** remove o equipamento (uma rede
-  só é escondida e volta em *Redes no desenho*). **Esc** tira a seleção.
-- **🔗 Ligar a…**: selecione um elemento, clique em *Ligar a…* e depois no destino. A ligação nasce como VPN; o tipo
-  e o rótulo se trocam em *Ligações*, logo abaixo.
-- **＋ Equipamento…** põe um equipamento novo (ou um ícone seu) no topo do desenho.
-- **↺ Reorganizar** volta tudo para a posição automática.
-- As posições ficam gravadas no book e continuam na próxima sincronização. Uma rede nova que chegar depois entra na
-  posição automática; arraste-a ou use *Reorganizar*. O PDF, o HTML e o Word saem exatamente como ficou na tela.
+- **Selecionar vários:** arraste no vazio para laçar, ou use Shift+clique para somar. Arrastar qualquer um move todos.
+  **Ctrl+A** seleciona tudo. **Duplo clique** num hub (ou na cloud) seleciona também as redes dele, para mover o grupo.
+- **Áreas:** *▭ Área* cria um retângulo com título (ex.: *Matriz SP*, *DMZ*, *Região sa-saopaulo-1*). Com itens
+  selecionados, a área já nasce em volta deles. Arrastar a área leva junto o que está dentro; o canto inferior direito
+  redimensiona; um clique abre título, cor e *Excluir área* (os itens de dentro continuam).
+- **Ligar puxando:** o item selecionado mostra quatro bolinhas; puxe uma até outro item. *🔗 Ligar a…* continua como
+  alternativa (selecione, clique no botão e depois no destino).
+- **Editar a ligação no desenho:** clique na linha ou no rótulo para trocar o tipo, o rótulo, inverter ou excluir.
+- **Desfazer e refazer:** *↶ ↷* ou **Ctrl+Z** / **Ctrl+Shift+Z** (ou Ctrl+Y), com até 80 passos: arrastes, áreas,
+  ligações, itens, redes escondidas e *Reorganizar*. Digitação seguida num campo vira um passo só.
+- **Zoom:** *− 100% +* ou Ctrl + roda do mouse (50% a 300%). Com zoom, o desenho rola dentro da área de edição.
+- **Teclado:** setas movem (com Shift, 5× mais), **Delete** remove (equipamentos, ligações e áreas; uma rede só é
+  escondida e volta em *Redes no desenho*), **Esc** tira a seleção.
+- **＋ Equipamento…** põe um equipamento novo (ou um ícone seu) no desenho; **↺ Reorganizar** volta tudo para a
+  posição automática (dá para desfazer).
+- Posições e áreas ficam gravadas no book e continuam na próxima sincronização. Uma rede nova que chegar depois entra
+  na posição automática; arraste-a ou use *Reorganizar*. O PDF, o HTML e o Word saem exatamente como ficou na tela.
 
 **Itens e ligações manuais.** No editor do bloco, em *Itens e ligações manuais*:
 - **Equipamentos prontos:** firewall, roteador, switch, servidor, datacenter, filial/escritório, usuários, Wi-Fi/AP,
@@ -810,7 +819,9 @@ Divisor e Quebra de página**.
   direita: ex. chamados × SLA %), **medidor** (um semicírculo por rótulo, até 4; o máximo é configurável, e vazio
   vale 100 para % ou o maior valor arredondado), **treemap** (retângulos proporcionais) e **radar** (um eixo por
   rótulo, mínimo 3; ótimo para notas por pilar). Todos saem iguais na prévia, no HTML, no PDF e no Word. Os dados podem ser **manuais** (grade editável ou colados do
-  Excel) ou **ligados a uma planilha do book**, agrupando por uma coluna e contando ou somando. Ligado, o gráfico
+  Excel) ou **ligados a uma planilha do book**, agrupando por uma coluna e contando ou somando. Em *Separar em séries
+  por*, outra coluna (ex.: mês, ambiente, severidade) vira uma série por valor, até 8 (as menores juntam em
+  "Outros"), o que alimenta os empilhados, as barras 100%, colunas + linha, área e radar. Ligado, o gráfico
   se atualiza quando a planilha muda. Atalho: no menu `⋯` da planilha, use *Criar gráfico desta planilha*.
   As importações também podem gerar os gráficos de distribuição (SO, região e grupo) automaticamente.
 - Arraste um bloco da paleta para a posição desejada, ou clique nele para adicionar no fim.

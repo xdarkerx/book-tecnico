@@ -114,3 +114,12 @@
 .topo-tools select.inp{width:auto;flex:0 0 auto}
 .topo-tools .btn.on{background:rgba(94,63,225,.15);color:var(--p-tx)}
 .topo-hint{font-size:11.5px;color:var(--mt);margin-left:auto}
+.topo-wrap{position:relative}
+.topo-canvas.free.zoomed{max-height:72vh;overflow:auto}
+.topo-canvas.free.zoomed svg{width:auto;max-width:none}
+.topo-sep{width:1px;height:20px;background:var(--bd);margin:0 2px}
+.topo-pop{position:absolute;z-index:5;width:280px;background:var(--sf);border:1px solid var(--bd2);border-radius:var(--r);box-shadow:var(--shadow-sm);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.topo-pop-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+.topo-pop-hd b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topo-pop-f{display:grid;grid-template-columns:52px 1fr;align-items:center;gap:8px;font-size:11.5px;color:var(--mt)}
+.topo-pop-act{display:flex;gap:6px;justify-content:flex-end}
