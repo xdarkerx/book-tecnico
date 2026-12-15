@@ -91,3 +91,5 @@ body.rv-open .workspace{margin-right:360px}
 .vd del{background:rgba(220,82,130,.18);color:var(--pink);text-decoration:line-through}
 .vd ins{background:rgba(0,196,154,.18);color:var(--ok);text-decoration:none}
 .blk-cmt{width:auto;min-width:26px;white-space:nowrap;padding:0 5px}
+.vh-off{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap;padding:10px 12px;margin-bottom:12px;border:1px solid rgba(240,180,41,.35);background:rgba(240,180,41,.12);border-radius:8px;line-height:1.5}
+.cl-hist-sw{display:flex;align-items:center;gap:8px;cursor:pointer}

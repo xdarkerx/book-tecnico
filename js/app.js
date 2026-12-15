@@ -34,7 +34,7 @@
 
   function crumbLabel() {
     const id = BT.store.sessionId, st = BT.store.state;
-    $('btn-client').hidden = !id || BT.api.mode !== 'server';
+    $('btn-client').hidden = !id; // sem servidor só tem a aba 🕘 Histórico
     if (!id || !st) { $('sess-label').textContent = 'Clientes'; return; }
     const k = BT.api.keyOf(id);
     $('sess-label').textContent = `${st.meta.cliente || k.cliente} › ${k.ano} › ${BT.session.monthShort(k.mes)} · ${st.meta.area || k.area}`;
