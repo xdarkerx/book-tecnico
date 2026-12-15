@@ -940,6 +940,13 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     net.nodeIcons = { n1: 'fortigate' }; const s2 = TP.svg(net, 760);
     assert.ok(s2.includes('FGT') && s2.includes('vcn-prod'), 'rede com ícone trocado mostra o ícone novo e o nome');
     ok('topologia: trocar o ícone de uma rede da sincronização (nodeIcons) aparece no desenho');
+    const pe = { title: 't', style: 'tree', styleByUser: true, provider: 'oci', hidden: [], model: { networks: [{ id: 'a1', name: 'vcn-a', subnets: [], gateways: [] }, { id: 'b1', name: 'vcn-b', subnets: [], gateways: [] }],
+      hubs: [{ id: 'h1', type: 'DRG', name: 'drg-x' }], links: [{ a: 'a1', b: 'h1', type: 'attach' }, { a: 'a1', b: 'b1', type: 'peering' }] }, views: { tree: { layout: { a1: { x: 10, y: 300 } } } } };
+    assert.ok(!TP.svg(pe, 760).includes('stroke-dasharray="5 3"'), 'detalhado editado não desenha o peering como linha');
+    pe.showPeering = true; assert.ok(TP.svg(pe, 760).includes('stroke-dasharray="5 3"')); delete pe.showPeering;
+    assert.ok(TP.svg(pe, 760).includes('drg-x')); pe.hiddenNodes = ['h1', 'root'];
+    const s3 = TP.svg(pe, 760); assert.ok(!s3.includes('drg-x') && !s3.includes('Oracle Cloud') && s3.includes('vcn-a'));
+    ok('topologia: peering fica só como etiqueta (linha opcional) e hub/cloud podem ser ocultados um a um');
   }
   // ── Bloco Grade: colunas, larguras, filhos no book e na apresentação ──
   {
