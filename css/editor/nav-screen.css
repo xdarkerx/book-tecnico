@@ -195,3 +195,6 @@ body.start-open{overflow:hidden}
 .cx-glpi .cx-more{border-top:1px dashed var(--bd2);padding-top:8px}
 .cx-glpi .cx-more>summary{cursor:pointer;color:var(--tx2);font-weight:600}
 .cx-glpi .cx-more[open]>summary{margin-bottom:6px}
+.cx-glpi .cx-cookie{font-family:var(--mono);font-size:11px;min-height:64px;resize:vertical}
+.cx-glpi-hd{font-weight:700;color:var(--tx)}
+.cx-glpi .cx-steps{margin:0}

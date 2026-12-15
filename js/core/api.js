@@ -116,6 +116,7 @@
     fetchImage: (url) => http('POST', '/api/image/fetch', { url }),
     glpiLogin: (c, p) => http('POST', `/api/cloud/glpi/login?cliente=${encodeURIComponent(slug(c))}&provider=${encodeURIComponent(p)}`, {}),
     glpiLoginStatus: (c, p) => http('GET', `/api/cloud/glpi/login?cliente=${encodeURIComponent(slug(c))}&provider=${encodeURIComponent(p)}`),
+    glpiCookie: (c, p, cookie) => http('POST', `/api/cloud/glpi/cookie?cliente=${encodeURIComponent(slug(c))}&provider=${encodeURIComponent(p)}`, { cookie }),
     glpiLogout: (c, p) => http('POST', `/api/cloud/glpi/logout?cliente=${encodeURIComponent(slug(c))}&provider=${encodeURIComponent(p)}`, {}),
     glpiBookmarklet: (c, p) => http('GET', `/api/cloud/glpi/bookmarklet?cliente=${encodeURIComponent(slug(c))}&provider=${encodeURIComponent(p)}&origin=${encodeURIComponent(location.origin)}`),
     msSession: (c, p) => http('GET', `/api/cloud/ms/session?cliente=${encodeURIComponent(slug(c))}&provider=${encodeURIComponent(p)}`),

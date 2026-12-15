@@ -192,7 +192,7 @@ e os que o técnico montou não são trocados. *Digitar o valor à mão* desfaz 
 daquele ambiente; as dos outros ficam. Sem arquivo de baseline no ZIP, as planilhas importadas são contadas.
 
 ### Dados de cloud direto das APIs (sem ZIP)
-1. No editor, clique em **👤 Cliente › 🔑 Conexões** (ou, na página do cliente, **🧰 Mais › 🔑 Conexões**) e configure OCI, AWS, Azure e/ou GCP. Depois use **⚡ Testar conexão**.
+1. No editor, clique em **👤 Cliente › 🔑 Conexões** (ou, na página do cliente, **🧰 Mais › ⚙️ Configurações do cliente › 🔑 Conexões**) e configure OCI, AWS, Azure e/ou GCP. Depois use **⚡ Testar conexão**.
 2. No editor, use **📥 Importar › 🔄 Sincronizar**, escolha as clouds e o que buscar
    (servidores, storage, redes, backup, baseline, Geral, Security Score). Na tela de revisão, confira o destino e escolha
    as linhas antes de aplicar.
@@ -359,7 +359,13 @@ Configure-os nas mesmas **Conexões** do cliente. A sincronização usa o **per�
   novo** (o perfil da janela é mantido, então o SSO costuma lembrar a conta). **Esquecer sessão** apaga a sessão e o
   perfil da janela. A sessão nunca vai para o navegador do Book Técnico nem para os backups; a janela usa a porta de
   depuração do navegador só no 127.0.0.1 e só enquanto está aberta (`server/cloud/glpi-login.js`).
-- **No servidor (Podman) ou como alternativa: o favorito.** Clique em **Salvar e continuar**, arraste o botão
+- **No servidor (Podman): colar o cookie da sessão (como no glpi2people).** Abra o GLPI logado no seu navegador,
+  aperte F12 › **Rede**, recarregue, clique na primeira requisição do GLPI e copie o valor inteiro de **Cookie** em
+  *Cabeçalhos de solicitação*. Cole em **🍪 Sessão do GLPI (cookie)** e clique em **Usar esta sessão**: o Book Técnico
+  testa exportando os chamados e, se der certo, guarda a sessão no servidor (fora dos backups, nunca volta ao
+  navegador). As sincronizações usam essa sessão até o GLPI encerrá-la; aí aparece o aviso e é só colar de novo.
+  No app local essa opção também existe, em *Outra forma: colar o cookie da sessão*.
+- **Alternativa: o favorito.** Clique em **Salvar e continuar**, arraste o botão
   **📥 Book Técnico ← GLPI** para a barra de favoritos, entre no GLPI em outra aba e clique no favorito: ele exporta os
   chamados com a sessão daquela aba e abre uma janelinha do Book Técnico que grava os dados no servidor. O cookie e a
   senha do GLPI não saem do navegador; a janelinha só aceita dados vindos do endereço do GLPI da conexão e grava com o
@@ -613,7 +619,7 @@ com o `crypto` do Node e foram testadas com respostas simuladas, incluindo o vet
 testadas contra contas reais.
 
 ### Preencher tudo de uma vez com um ZIP 📦
-Use **⬆ Importar arquivo… › 📦 ZIP baseline** em "Novo book" ou em **🧰 Mais › Importar arquivo de books** do cliente (cria um book novo) ou **📥 Importar › ZIP**
+Use **⬆ Importar arquivo… › 📦 ZIP baseline** em "Novo book" ou em **🧰 Mais › ⚙️ Configurações do cliente › ⇅ Transferir books › Importar arquivo de books** do cliente (cria um book novo) ou **📥 Importar › ZIP**
 (aplica no book aberto). Em **Baixar modelo de ZIP** você recebe a estrutura pronta com `LEIA-ME.txt`.
 
 | No ZIP | Vai para |
@@ -690,7 +696,7 @@ O botão **👤 Cliente** no topo do editor abre, em abas, tudo o que é do clie
 O menu **📥 Importar** junta tudo o que traz dados para o book: sincronizar, arquivo CSV/XLSX, ZIP e o modelo de ZIP.
 
 ### 🤖 Book automático (gerar, salvar na rede e enviar por e-mail)
-Em **👤 Cliente › 🤖 Book automático** (no editor) ou **🧰 Mais › 🤖 Book automático** (na página do cliente). Todo mês, no **dia e hora** escolhidos, o Book Técnico gera o book do
+Em **👤 Cliente › 🤖 Book automático** (no editor) ou **🧰 Mais › ⚙️ Configurações do cliente › 🤖 Book automático** (na página do cliente). Todo mês, no **dia e hora** escolhidos, o Book Técnico gera o book do
 **mês anterior**, que já está fechado:
 1. Cria o book do mês a partir do **último book** do cliente, com os mesmos menus, seções e textos fixos (equipe,
    ferramentas, objetivo…). Se o book do mês já existir, usa ele.
@@ -748,8 +754,8 @@ ou planilhas sem lugar no book, imagens inválidas) e **os ajustes feitos**. Det
 
 Para clientes cuja rede só é alcançada por um jump server: o app desktop roda lá, gera os books e um arquivo leva tudo para o site.
 
-- **Exportar** (tela do cliente › **⇅ Transferir › Exportar books**): escolha os books (todos os anos) e as conexões. *Sem senhas*: o destino mantém as senhas que já tem (as novas ficam em branco). *Com senhas e chaves*: as credenciais vão cifradas no arquivo (AES-256-GCM, chave pela senha do arquivo) — passe a senha por outro canal. Com login ligado, só administradores exportam com senhas (fica na auditoria).
-- **Importar** (**⇅ Transferir › Importar arquivo**, ou **⬆ Importar books** na tela de clientes para um cliente que ainda não existe): mostra o que tem no arquivo e o que já existe (*novo* / *substitui o atual*); você marca o que entra. Substituir pede confirmação; conexões que já existem começam desmarcadas.
+- **Exportar** (**🧰 Mais › ⚙️ Configurações do cliente › ⇅ Transferir books › Exportar books**): escolha os books (todos os anos) e as conexões. *Sem senhas*: o destino mantém as senhas que já tem (as novas ficam em branco). *Com senhas e chaves*: as credenciais vão cifradas no arquivo (AES-256-GCM, chave pela senha do arquivo) — passe a senha por outro canal. Com login ligado, só administradores exportam com senhas (fica na auditoria).
+- **Importar** (**⚙️ Configurações do cliente › ⇅ Transferir books › Importar arquivo**, ou **⬆ Importar books** na tela de clientes para um cliente que ainda não existe): mostra o que tem no arquivo e o que já existe (*novo* / *substitui o atual*); você marca o que entra. Substituir pede confirmação; conexões que já existem começam desmarcadas.
 - Funciona igual no site e no app desktop (mesmo arquivo `.json`).
 
 ### ↶ Desfazer, 🕘 histórico de versões e 💬 revisão
