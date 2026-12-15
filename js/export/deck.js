@@ -32,7 +32,8 @@
     const v = String(k.value ?? '—');
     return `<div class="kpi-tile ${TILE[k.tone] || (i % 2 ? TILE.cyan : TILE.purple)}"><div class="kpi-label">${esc(clip(k.label, 70))}</div><div class="kpi-value${v.length > 7 ? ' text' : ''}">${esc(clip(v, 24))}</div>${k.foot ? `<div class="kpi-foot">${esc(clip(k.foot, 48))}</div>` : ''}</div>`;
   };
-  const kpiRow = (kpis) => (kpis.length ? `<div class="chart-kpis"${kpis.length > 1 && kpis.length < 4 ? ` style="grid-template-columns:repeat(${kpis.length},1fr)"` : ''}>${kpis.slice(0, MAX_KPIS).map(tile).join('')}</div>` : '');
+  // até 5 indicadores numa linha (os painéis do book têm até 5)
+  const kpiRow = (kpis, max = MAX_KPIS) => { const k = kpis.slice(0, max); return k.length ? `<div class="chart-kpis"${k.length > 1 && k.length !== 4 ? ` style="grid-template-columns:repeat(${k.length},1fr)"` : ''}>${k.map(tile).join('')}</div>` : ''; };
   function barsCard(b) {
     const rows = b.rows.slice(0, MAX_BARS); const max = Math.max(...rows.map((r) => r.value), 0) || 1;
     return `<article class="info-card chart-card"><h3 class="info-card-title">${esc(clip(b.title, 90))}</h3><div class="hbar-list">${rows.map((r) =>
@@ -56,11 +57,38 @@
   const STATUS_COL = /status|estado|state|situa[cç]|power|tipo|type|shape|regi[aã]o|region|location|localiza|sistema|^so$|os\b|ambiente|environment|severidade|severity|risco|risk|categoria|category|vers[aã]o|engine|edi[cç][aã]o|tier|sku|classe|plano/i;
   const NUM_COL = /\b(gb|tb|gib|tib)\b|tamanho|size|capacidade|capacity|volume|\buso\b|used|ocpu|vcpu|\bcpus?\b|mem[oó]ria|\bram\b|custo|cost|valor|pre[cç]o|qtd|quantidade|alertas|\bcount\b/i;
   const ID_COL = /\bid\b|ocid|account|conta|subscription|assinatura|tenant|\bip\b|cidr|endere[cç]o|address|hostname|dns|url|serial|n[uú]mero|number|telefone|e-?mail|descri[cç]|description|observa/i;
+  // ── seções de operações (Incidentes, Melhorias, Próximos passos…): os itens da planilha são listados nos slides ──
+  const LIST_SEC = /incidente|melhoria|pr[oó]xim[oa]s?\s+passos|plano\s+de\s+a[cç][aã]o|pend[eê]ncia|recomenda[cç]|a[cç][oõ]es\s+(?:tomadas|previstas|corretivas)/i;
+  const BADGE_COL = /status|situa[cç]|severidade|severity|prioridade|priority|risco|risk|criticidade|urg[eê]ncia|impacto/i;
+  const LIST_ROWS = 10, LIST_PAGES = 3;
+  /** Cor do selo: vermelho (crítico, alta, atrasado, falha), amarelo (média, em andamento, pendente), verde (baixa, concluído, resolvido). */
+  function badgeTone(v) {
+    const t = String(v || '').toLowerCase();
+    if (/n[aã]o\s+(conclu|resolv|realiz|execut|inici)/.test(t)) return 'yellow';
+    if (/cr[ií]tic|muito alta|\balt[ao]\b|high|urgent|atrasad|vencid|falh|bloquead|indispon|grave/.test(t)) return 'red';
+    if (/conclu|resolvid|fechad|finaliz|implementad|solucionad|executad|realizad|entregue|\bok\b|done|baix[ao]|low|normalizad|aprovad/.test(t)) return 'green';
+    if (/m[eé]di[ao]|medium|moderad|andamento|progress|pendente|aguard|planejad|an[aá]lise|novo|abert|agendad|em\s+execu/.test(t)) return 'yellow';
+    return '';
+  }
+  /** Planilha → { title, cols, badge, rows, total }: só as colunas com conteúdo (até 6), cada célula curta. */
+  function listOf(t, name) {
+    const rows = filledRows(t); const all = (t.columns || []).map((c, i) => ({ i, name: String((c && c.name) || ''), badge: !!(c && c.badge) }));
+    const used = all.filter((c) => rows.some((r) => String(r[c.i] ?? '').trim() && !/^[—-]$/.test(String(r[c.i]).trim())));
+    const cols = used.length > 6 ? used.filter((c) => !ID_COL.test(c.name) || /descri/i.test(c.name)).slice(0, 6) : used;
+    return { title: name, cols: cols.map((c) => c.name), badge: cols.map((c) => c.badge || BADGE_COL.test(c.name)),
+      rows: rows.map((r) => cols.map((c) => clip(String(r[c.i] ?? '').trim(), 140))), total: rows.length };
+  }
+
   /** Planilha → indicador (quantidade de itens) e uma distribuição: por uma coluna de categoria ou os maiores por um número. */
   function tableSummary(b, section) {
     const t = b.data; const rows = filledRows(t); const cols = (t.columns || []).map((c) => String((c && c.name) || ''));
     if (!rows.length) return {};
     const name = t.title || section.title;
+    if (LIST_SEC.test(section.title || '')) {
+      // operações: os itens viram uma lista no slide (o status/prioridade aparece como selo em cada linha) e o número de itens no topo
+      const out = { kpis: [{ label: name, value: fmt(rows.length), foot: rows.length === 1 ? 'item' : 'itens', prio: 2 }], lists: [listOf(t, name)] };
+      return out;
+    }
     const out = { kpis: rows.length > 1 ? [{ label: name, value: fmt(rows.length), foot: 'itens', prio: 1 }] : [], bars: [], details: [] };
     if (rows.length === 1) {
       out.details.push({ title: name, rows: cols.map((c, i) => ({ label: c, value: String(rows[0][i] ?? '').trim() })).filter((x) => x.label && x.value && !/^[—-]$/.test(x.value) && x.value.length <= 60).slice(0, 7) });
@@ -155,47 +183,15 @@
       bars: [{ title: 'Sub-redes por rede', rows: nets.map((n) => ({ name: n.name || n.cidr, detail: n.cidr, value: (n.subnets || []).length })).filter((x) => x.value).sort((a, c) => c.value - a.value).map((x) => Object.assign(x, { label: fmt(x.value) })) }] });
     }
   };
-  // painéis de storage e backup: os dados vêm do bloco (ou da planilha ligada a ele)
+  // painéis de storage, servidores e backup: os mesmos indicadores, distribuições e resumo que o painel mostra no book
+  //   (os dados vêm do bloco ou da planilha ligada a ele); têm prioridade sobre as contagens calculadas das planilhas
   const panelData = (type, b, ctx) => (BT.blocks.infra && BT.blocks.infra.fromTable ? BT.blocks.infra.fromTable.resolve(type, b.data, ctx) : b.data) || {};
-  const groupBars = (title, list, val = () => 1, unit = '') => {
-    const agg = {}; list.forEach((x) => { const g = x.group || '—'; agg[g] = (agg[g] || 0) + val(x); });
-    const rows = Object.entries(agg).sort((a, b) => b[1] - a[1]).map(([name, value]) => ({ name, value, label: fmt(value) + unit }));
-    return rows.length > 1 ? [{ title, rows, more: rows.length > MAX_BARS ? `+ ${rows.length - MAX_BARS} grupo(s)` : '' }] : [];
-  };
-  Object.assign(SUMMARY, {
-    'backup-panel'(b, section, ctx) {
-      const d = panelData('backup-panel', b, ctx); const pol = d.policies || [], jobs = d.jobs || [];
-      if (pol.length) return { kpis: [{ label: 'Políticas de backup', value: fmt(pol.length), foot: d.providerLabel || '' }, { label: 'Grupos', value: fmt(new Set(pol.map((p) => p.group)).size), foot: 'compartimentos / grupos' }], bars: groupBars('Políticas por grupo', pol), notes: d.resumo ? [d.resumo] : [] };
-      if (!jobs.length) return {};
-      const ok = jobs.filter((j) => j.ok !== false).length, fail = jobs.length - ok;
-      return { kpis: [{ label: 'Backups no período', value: fmt(jobs.length), foot: d.providerLabel || '' }, { label: 'Concluídos', value: fmt(ok), foot: `${Math.round((ok / jobs.length) * 100)}% do total`, tone: 'cyan' }, { label: 'Com falha', value: fail ? fmt(fail) : '✓', foot: fail ? 'verificar' : 'nenhuma falha', tone: fail ? 'red' : 'cyan' }],
-        bars: groupBars('Backups por grupo', jobs), notes: d.resumo ? [d.resumo] : [] };
-    },
-    'object-storage'(b, section, ctx) {
-      const d = panelData('object-storage', b, ctx); const bk = d.buckets || [];
-      if (!bk.length) return {};
-      const gb = bk.reduce((s, x) => s + (Number(x.gb) || 0), 0);
-      return { kpis: [{ label: 'Buckets', value: fmt(bk.length), foot: d.providerLabel || '' }, { label: 'Volume total', value: gb >= 1024 ? fmt(gb / 1024) + ' TB' : fmt(gb) + ' GB', foot: 'em todos os buckets' }, { label: 'Regiões', value: fmt(new Set(bk.map((x) => x.region).filter(Boolean)).size || 1), foot: '' }],
-        bars: groupBars('Volume por grupo (GB)', bk, (x) => Number(x.gb) || 0, ' GB') };
-    },
-    'vm-panel'(b, section, ctx) {
-      const d = panelData('vm-panel', b, ctx); const vms = d.vms || [];
-      if (!vms.length) return {};
-      const by = (k) => vms.filter((v) => v.status === k).length;
-      const cpu = vms.reduce((s, v) => s + (Number(v.cpu) || 0), 0);
-      const oses = {}; vms.forEach((v) => { const o = String(v.os || '—').split(/\s+/).slice(0, 3).join(' '); oses[o] = (oses[o] || 0) + 1; });
-      return { kpis: [{ label: 'Servidores', value: fmt(vms.length), foot: d.providerLabel || '' }, { label: 'Ativos', value: fmt(by('Ativo')), foot: 'ligados', tone: 'cyan' }, { label: 'Desligados', value: fmt(by('Desligado')), foot: 'parados', tone: by('Desligado') ? 'amber' : 'cyan' }, ...(cpu ? [{ label: 'vCPU / OCPU', value: fmt(cpu), foot: 'total' }] : [])],
-        bars: [{ title: 'Servidores por sistema operacional', rows: Object.entries(oses).sort((a, c) => c[1] - a[1]).map(([name, value]) => ({ name, value, label: fmt(value) })) }],
-        insights: vms.filter((v) => v.suporte && /fora|sem suporte|expirad/i.test(v.suporte)).slice(0, MAX_INSIGHTS).map((v) => ({ tone: 'warn', title: v.name, text: `${v.os} · ${v.suporte}` })) };
-    },
-    'storage-health'(b, section, ctx) {
-      const d = panelData('storage-health', b, ctx); const dev = d.devices || [];
-      if (!dev.length) return {};
-      const issues = dev.flatMap((x) => (x.issues || []).map((i) => ({ tone: i.sev === 'crit' ? 'risk' : 'warn', title: x.name, text: i.text })));
-      return { kpis: [{ label: 'Storages', value: fmt(dev.length), foot: 'NAS / SAN' }, { label: 'Com alerta', value: issues.length ? fmt(new Set(issues.map((i) => i.title)).size) : '✓', foot: issues.length ? 'equipamentos' : 'nenhum', tone: issues.length ? 'red' : 'cyan' }],
-        bars: [{ title: 'Uso da capacidade', rows: dev.filter((x) => x.pct != null).map((x) => ({ name: x.name, detail: x.local, value: Number(x.pct) || 0 })).sort((a, c) => c.value - a.value).map((x) => Object.assign(x, { label: fmt(x.value) + '%' })) }],
-        insights: issues };
-    }
+  ['backup-panel', 'object-storage', 'vm-panel', 'storage-health'].forEach((type) => {
+    SUMMARY[type] = (b, section, ctx) => {
+      const fn = BT.blocks.infra && BT.blocks.infra.deck && BT.blocks.infra.deck[type];
+      if (!fn || BT.blocks.isEmpty(b)) return {}; // painel ainda sem dados: nada de indicadores zerados
+      return Object.assign({ rank: 2, panel: (b.data.title || '').trim() || (BT.blocks.get(type) || {}).label || type }, fn(panelData(type, b, ctx)));
+    };
   });
 
   // ── gráficos, topologias e imagens como aparecem no book ──
@@ -261,21 +257,28 @@
 
   /** Junta o resumo dos blocos de uma seção (blocos dentro de uma grade contam como blocos da seção). */
   function summarize(section, blocks, ctx) {
-    const m = { kpis: [], bars: [], insights: [], details: [], notes: [], image: null, kpiBlock: false };
+    const blank = () => ({ kpis: [], bars: [], insights: [], details: [], notes: [], lists: [], image: null, rank: 0, extra: [] });
+    const m = blank(); let panels = 0;
     const flat = [];
     const walk = (list) => list.forEach((b) => { if (b && b.type === 'grid') walk((BT.blocks.gridChildren ? BT.blocks.gridChildren(b) : []).filter((c) => c.include !== false && !BT.blocks.isEmpty(c))); else flat.push(b); });
     walk(blocks);
     flat.forEach((b) => {
       const fn = SUMMARY[b.type]; if (!fn) return;
       let r = {}; try { r = fn(b, section, ctx) || {}; } catch (e) { console.warn('apresentação: bloco', b.type, e); }
-      if (r.kpiBlock) { if (!m.kpiBlock) m.kpis = []; m.kpiBlock = true; } // indicadores escritos no book têm prioridade sobre os calculados
-      if (r.kpis && (r.kpiBlock || !m.kpiBlock)) m.kpis.push(...r.kpis);
+      // o 2º painel em diante da mesma seção ganha um slide próprio (os números de painéis diferentes não se misturam)
+      if (r.panel && panels++) { m.extra.push(Object.assign(blank(), r, { rank: 2, title: r.panel })); return; }
+      // indicadores escritos no book (3) e os dos painéis (2) têm prioridade sobre os calculados das planilhas (1)
+      const rank = r.kpiBlock ? 3 : r.rank || 1;
+      if (r.kpis && r.kpis.length) { if (rank > m.rank) { m.kpis = []; m.rank = rank; } if (rank === m.rank) m.kpis.push(...r.kpis); }
+      if (r.lists) m.lists.push(...r.lists.filter((l) => l.rows.length && l.cols.length));
       ['bars', 'insights', 'details', 'notes'].forEach((k) => r[k] && m[k].push(...r[k].filter((x) => (typeof x === 'string' ? x.trim() : x && (x.rows ? x.rows.length : true)))));
       if (r.image && !m.image) m.image = r.image;
     });
     return m;
   }
-  const hasContent = (m) => m.kpis.length || m.bars.length || m.insights.length || m.details.length || m.notes.length || m.image;
+  const hasContent = (m) => m.extra.length || m.kpis.length || m.bars.length || m.insights.length || m.details.length || m.notes.length || m.lists.length || m.image;
+  /** Seção só com lista (e o número de itens): o slide de resumo não é preciso; os números vão no topo da lista. */
+  const listOnly = (m) => m.lists.length && !m.bars.length && !m.insights.length && !m.details.length && !m.image;
 
   /** Slide de uma seção: KPIs no topo, até dois cartões no meio, a leitura embaixo. */
   function sectionSlide(group, section, m, M, idx) {
@@ -292,7 +295,7 @@
     const mid = cards.slice(0, 3);
     const midHtml = mid.length === 3 ? `<div class="three-cols grow" style="height:auto;">${mid.join('')}</div>` : mid.length === 2 ? `<div class="two-cols${m.image ? ' w-16-1' : ''} grow" style="height:auto;">${mid.join('')}</div>` : mid.length ? `<div class="grow" style="display:flex;min-height:0">${mid[0].replace('class="info-card', 'style="flex:1" class="info-card')}</div>` : '';
     const tone = m.insights.some((x) => x.tone === 'risk') ? 'risk' : m.insights.some((x) => x.tone === 'warn') ? 'warn' : '';
-    const body = `<div class="slide-body body-stack">${kpiRow(m.kpis)}${midHtml}${note(lead, tone)}</div>`;
+    const body = `<div class="slide-body body-stack">${kpiRow(m.kpis, 5)}${midHtml}${note(lead, tone)}</div>`;
     const title = group.provider && BT.data.providers[group.provider] ? BT.data.providers[group.provider].label : group.title;
     return slide('s' + idx, `${title}${group.account ? ' · ' + group.account : ''} · ${M.nome}`, section.title, M.mesRef, body, section.icon || group.icon);
   }
@@ -356,8 +359,33 @@
     return out;
   }
 
+  /** Slides com os itens de uma planilha de operações: até 10 linhas por slide, no máximo 3 slides (o resto fica no book). */
+  function listSlides(group, section, m, M, n, head) {
+    const gname = group.provider && BT.data.providers[group.provider] ? BT.data.providers[group.provider].label : group.title;
+    const eyebrow = `${gname}${group.account ? ' · ' + group.account : ''} · ${M.nome}`;
+    const ic = section.icon || group.icon;
+    const out = [];
+    m.lists.forEach((l, li) => {
+      const shown = l.rows.slice(0, LIST_ROWS * LIST_PAGES);
+      const pages = Math.max(1, Math.ceil(shown.length / LIST_ROWS)); const per = Math.ceil(shown.length / pages);
+      for (let p = 0; p < pages; p++) {
+        const rows = shown.slice(p * per, (p + 1) * per);
+        const last = p === pages - 1;
+        const cell = (v, i) => (l.badge[i] && v && v.length <= 24 && badgeTone(v) ? `<td><span class="badge badge-${badgeTone(v)}">${esc(v)}</span></td>` : `<td>${esc(v || '—')}</td>`);
+        const table = `<table class="data-table sm deck-list-table"><thead><tr>${l.cols.map((c) => `<th>${esc(clip(c, 40))}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table>`;
+        const more = last && l.total > shown.length ? `<div class="img-caption">+ ${l.total - shown.length} item(ns) no book</div>` : '';
+        const top = head && li === 0 && p === 0 ? kpiRow(m.kpis, 5) : '';
+        const lead = head && li === m.lists.length - 1 && last ? note(m.notes.filter(Boolean)[0] || '', '') : '';
+        const title = (l.title !== section.title ? l.title : section.title) + (pages > 1 ? ` (${p + 1}/${pages})` : '');
+        out.push(slide('l' + n(), eyebrow, title, l.title !== section.title ? `${section.title} · ${M.mesRef}` : `${l.total} ${l.total === 1 ? 'item' : 'itens'} · ${M.mesRef}`,
+          `<div class="slide-body body-stack">${top}<div class="grow deck-list"><article class="info-card chart-card">${table}${more}</article></div>${lead}</div>`, ic));
+      }
+    });
+    return out;
+  }
+
   /** Seção "leve": só alguns números, uma ficha curta e o texto — várias do mesmo menu cabem num slide só. */
-  const isLight = (m) => !m.bars.length && !m.insights.length && !m.image && m.kpis.length <= 3 && m.details.length <= 1 && (!m.details[0] || m.details[0].rows.length <= 7);
+  const isLight = (m) => !m.lists.length && !m.extra.length && !m.bars.length && !m.insights.length && !m.image && m.kpis.length <= 3 && m.details.length <= 1 && (!m.details[0] || m.details[0].rows.length <= 7);
   function lightCard(section, m) {
     const rows = [...m.kpis.map((k) => ({ label: k.label, value: String(k.value) })), ...((m.details[0] || {}).rows || [])].slice(0, 8);
     const text = m.notes.filter(Boolean)[0] || '';
@@ -438,7 +466,11 @@
     all.forEach((x) => {
       if (o.summary && hasContent(x.m)) {
         if (isLight(x.m) && !x.vis.length) { if (pend.length && (pend[0].group !== x.group || pend.length === 3)) flush(); pend.push(x); return; }
-        flush(); body.push(sectionSlide(x.group, x.section, x.m, M, n()));
+        flush();
+        const only = listOnly(x.m);
+        if (!only) body.push(sectionSlide(x.group, x.section, x.m, M, n()));
+        x.m.extra.forEach((e) => body.push(sectionSlide(x.group, { title: e.title, icon: x.section.icon }, e, M, n())));
+        listSlides(x.group, x.section, x.m, M, n, only).forEach((sl) => body.push(sl));
       }
       flush();
       groupCharts(x.vis).forEach((v) => visualSlides(x.group, x.section, v, M, n).forEach((sl) => body.push(sl)));
@@ -497,6 +529,9 @@
 .deck-charts .img-frame{padding:6px}
 .deck-charts img{width:100%;height:100%}
 .deck-fig-title{font-weight:700;font-size:15px;margin:0 0 8px;color:var(--ink,#1f2547)}
+.deck-list{display:flex;min-height:0}.deck-list>.info-card{flex:1;overflow:hidden}
+.deck-list-table{width:100%;font-size:15px;table-layout:auto}.deck-list-table td{vertical-align:top;line-height:1.3;overflow-wrap:anywhere}
+.deck-list-table th{white-space:nowrap}.deck-list-table .badge{white-space:nowrap}
 </style></head><body class="book-skin">
 <main class="deck" id="deck"${client ? ` data-logo-cliente="${esc(client)}"` : ''}>
 ${S.html}
@@ -540,5 +575,5 @@ ${A.js.map((j) => `<script>${safeScript(j)}</script>`).join('\n')}
     } finally { frame.remove(); }
   };
 
-  BT.exporters.deck = { build, slides, summarize, visualsOf, visualList, DEFAULTS, chartFit, chartPages, groupCharts, CHART_CELL };
+  BT.exporters.deck = { build, slides, summarize, badgeTone, visualsOf, visualList, DEFAULTS, chartFit, chartPages, groupCharts, CHART_CELL };
 })(window.BT);

@@ -917,6 +917,32 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     const small = D.summarize({ title: 'Tenant' }, [{ type: 'table', data: { columns: [{ name: 'Nome' }, { name: 'Região' }], rows: [['Acme', 'sa-saopaulo-1']] } }], { target: 'web', state: { groups: [] } });
     assert.deepStrictEqual(J([small.kpis.length, small.details[0].rows.map((r) => [r.label, r.value])]), [0, [['Nome', 'Acme'], ['Região', 'sa-saopaulo-1']]]);
     ok('apresentação: planilha vira contagem, total e barras por status; tabela pequena vira ficha; observação vira destaque');
+    // painel do book: os mesmos indicadores (rótulos e números), a distribuição e o resumo; a contagem da planilha sai
+    const ctx0 = { target: 'web', state: { groups: [] } };
+    const bkp = { type: 'backup-panel', data: { provider: 'aws', providerLabel: 'AWS', show: {}, policies: [{ name: 'p1', group: 'Conta A', sched: 2 }, { name: 'p2', group: 'Conta A', sched: 2 }, { name: 'p3', group: 'Conta A', sched: 1 }], jobs: [] } };
+    const tb = { type: 'table', data: { title: 'Backup', columns: [{ name: 'Política' }, { name: 'Status' }], rows: [['p1', 'Ativa'], ['p2', 'Ativa'], ['p3', 'Ativa']] } };
+    const pm = D.summarize({ title: 'Backup' }, [tb, bkp], ctx0);
+    assert.deepStrictEqual(J(pm.kpis.map((k) => [k.label, k.value])), [['Políticas configuradas', '3'], ['Contas', '1'], ['Agendamentos', '5']]);
+    assert.ok(pm.bars.some((b) => /Distribuição por grupo/.test(b.title) && b.rows[0].label === '3 políticas'), J(pm.bars));
+    assert.ok(/3 políticas personalizadas em 1 conta, com 5 agendamentos/.test(pm.notes[0]), pm.notes[0]);
+    bkp.data.show = { k_grupos: false, resumo: false };
+    const pm2 = D.summarize({ title: 'Backup' }, [bkp], ctx0);
+    assert.ok(!pm2.kpis.some((k) => k.label === 'Contas') && !pm2.notes.length, 'indicador e resumo desligados no editor saem da apresentação');
+    const sh = D.summarize({ title: 'NAS' }, [{ type: 'storage-health', data: { show: {}, devices: [{ name: 'nas1', local: 'SP', pct: 95 }, { name: 'nas2', local: 'RJ', pct: 40 }] } }], ctx0);
+    assert.strictEqual(sh.kpis.length, 5);
+    assert.strictEqual(D.summarize({ title: 'x' }, [{ type: 'vm-panel', data: { show: {}, vms: [] } }], ctx0).kpis.length, 0, 'painel vazio não vira indicadores zerados'); assert.ok(sh.insights.some((i) => i.tone === 'risk' && /nas1/.test(i.title)));
+    const two = D.summarize({ title: 'Storage' }, [bkp, { type: 'storage-health', data: { show: {}, devices: [{ name: 'nas1', pct: 50 }] } }], ctx0);
+    assert.deepStrictEqual(J([two.kpis.map((k) => k.label), two.extra.length, two.extra[0].title, two.extra[0].kpis.length]), [['Políticas configuradas', 'Agendamentos'], 1, 'NAS / SAN — Resumo', 5]);
+    ok('apresentação: painéis (backup, NAS…) mostram os mesmos indicadores, distribuição e resumo do book');
+    // operações: os itens de Incidentes / Melhorias / Próximos passos são listados (com selo de status)
+    const ops = (title, cols, rows) => D.summarize({ title }, [{ type: 'table', data: { columns: cols.map((name) => ({ name })), rows } }], ctx0);
+    const inc = ops('Incidentes', ['Equipamento', 'Descrição', 'Severidade', 'Status', 'Ação Tomada', 'Obs'], [['fw1', 'Queda do link', 'Alta', 'Resolvido', 'Troca do cabo', ''], ['', '', '', '', '', '']]);
+    assert.deepStrictEqual(J([inc.lists.length, inc.lists[0].cols, inc.lists[0].rows, inc.details.length]), [1, ['Equipamento', 'Descrição', 'Severidade', 'Status', 'Ação Tomada'], [['fw1', 'Queda do link', 'Alta', 'Resolvido', 'Troca do cabo']], 0]);
+    assert.deepStrictEqual(J(inc.lists[0].badge), [false, false, true, true, false]);
+    assert.ok(ops('Próximos Passos', ['Prioridade', 'Ação / Compromisso'], [['Alta', 'Renovar contrato']]).lists.length && ops('Melhorias', ['Descrição'], [['MFA']]).lists.length);
+    assert.strictEqual(ops('Servidores', ['Nome'], [['a'], ['b']]).lists.length, 0, 'planilha comum não vira lista');
+    assert.deepStrictEqual(['Crítica', 'Média', 'Concluído', 'Não concluído', 'Em andamento', 'x'].map(D.badgeTone), ['red', 'yellow', 'green', 'yellow', 'yellow', '']);
+    ok('apresentação: incidentes, melhorias e próximos passos viram lista (só colunas com conteúdo, selo por status)');
   }
   // ── Topologia: biblioteca de ícones, camadas escondidas e ícone trocado de rede ──
   {
