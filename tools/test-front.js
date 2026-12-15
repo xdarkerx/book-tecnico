@@ -980,9 +980,20 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
       { type: 'grid', include: true, data: { cols: 2, widths: [50, 50], cells: [[{ type: 'image', include: true, data: { title: 'Prints', images: [{ src: 'data:image/png;base64,AAA', caption: 'Console' }, { src: 'javascript:x' }] } }], []] } }];
     defs.image = defs.image || { isEmpty: () => false }; if (!B.get('image')) B.register('image', { create: () => ({}), render: () => '', isEmpty: (b) => !(b.data.images || []).length });
     const v = D.visualsOf(sec, blocks, { state: { groups: [] }, target: 'web' });
-    assert.deepStrictEqual(JSON.parse(JSON.stringify(v.map((x) => [x.kind, x.title]))), [['figure', 'Custos'], ['images', 'Prints']]);
-    assert.ok(/^data:image\/svg\+xml/.test(v[0].src)); assert.strictEqual(v[1].images.length, 1);
-    ok('apresentação: gráfico vira figura, imagens da grade entram (sem endereço inseguro)');
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(v.map((x) => [x.kind, x.title]))), [['chart', 'Custos'], ['images', 'Prints']]);
+    assert.strictEqual(v[1].images.length, 1);
+    // gráfico no slide: no formato do espaço (não a faixa fina do book) e os da mesma seção dividem o slide
+    const dims = (src) => { const t = Buffer.from(src.split(',')[1], 'base64').toString(); return t.match(/viewBox="0 0 (\d+) (\d+)"/).slice(1).map(Number); };
+    const full = dims(D.chartFit({ data: { kind: 'column' }, res: v[0].res }, D.CHART_CELL[1]));
+    const asp = D.CHART_CELL[1][0] / D.CHART_CELL[1][1];
+    assert.ok(Math.abs(full[0] / full[1] - asp) < 0.15 && full[0] <= 720, 'proporção do slide: ' + full);
+    const flat = { data: { kind: 'bar' }, res: { labels: ['Linux', 'Windows'], series: [{ name: 'n', values: [3, 5] }] } };
+    const fb = dims(D.chartFit(flat, D.CHART_CELL[1]));
+    assert.ok(fb[1] / fb[0] >= 0.15, 'barras com 2 linhas não ficam uma faixa: ' + fb);
+    const g = D.groupCharts([{ kind: 'chart', title: 'a' }, { kind: 'chart', title: 'b' }, { kind: 'images' }, { kind: 'chart', title: 'c' }]);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(g.map((x) => x.kind + (x.items ? x.items.length : '')))), ['charts2', 'images', 'charts1']);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(D.chartPages([1, 2, 3, 4, 5]).map((p) => p.length))), [3, 2]);
+    ok('apresentação: gráficos ocupam o slide e os da mesma seção dividem o slide; imagens da grade entram (sem endereço inseguro)');
     const J2 = (x) => JSON.parse(JSON.stringify(x));
     blocks[0].id = 'c1'; blocks[1].data.cells[0][0].id = 'i1';
     assert.deepStrictEqual(J2(D.visualsOf(sec, blocks, { state: { groups: [] } }, { images: false }).map((x) => x.id)), ['c1']);
