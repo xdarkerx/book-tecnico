@@ -59,6 +59,7 @@
     const m = BT.ui.modal.open({
       title: '⬇ Exportar book', size: 'md',
       body: [
+        BT.editor.review ? BT.editor.review.exportNote(() => m.close()) : null, // comentários abertos: avisa antes de mandar ao cliente
         h('div', { class: 'lbl', style: { marginBottom: '8px' } }, 'Formato'), fmtBox, tip,
         h('div', { class: 'lbl', style: { margin: '18px 0 6px', display: 'flex', gap: '8px', alignItems: 'center' } }, ['O que exportar',
           h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { tree.querySelectorAll('input[type=checkbox]:not(:disabled)').forEach((c) => { if (!c.checked) c.click(); }); } }, '☑ Tudo'),

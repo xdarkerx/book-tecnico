@@ -66,6 +66,8 @@
       const k = BT.store.sessionId ? BT.api.keyOf(BT.store.sessionId) : {};
       if (a === 'clients') BT.editor.nav.show({ cliente: k.cliente, ano: k.ano });
       else if (a === 'new') BT.editor.nav.show({ cliente: k.cliente, ano: k.ano }).then(() => BT.editor.nav.newBook({ cliente: BT.store.state.meta.cliente || k.cliente, ano: k.ano }));
+      else if (a === 'history') BT.editor.versions.open();
+      else if (a === 'snapshot') BT.editor.versions.saveNamed();
       else if (a === 'template') P.saveTemplate();
       else if (a === 'open') P.open();
       else if (a === 'save') P.save();
@@ -74,6 +76,16 @@
     $('sb-year').textContent = new Date().getFullYear();
     BT.on('store:structure', crumbLabel);
     BT.on('session:opened', crumbLabel);
+    // ↶ ↷ desfazer / refazer (o editor inteiro)
+    $('btn-undo').addEventListener('click', () => BT.history.undo());
+    $('btn-redo').addEventListener('click', () => BT.history.redo());
+    $('btn-review').addEventListener('click', () => BT.editor.review.toggle());
+    BT.on('history:change', (i) => {
+      $('tb-undo').hidden = !BT.store.sessionId;
+      $('btn-undo').disabled = !i.canUndo; $('btn-redo').disabled = !i.canRedo;
+      $('btn-undo').title = i.canUndo ? `Desfazer: ${i.undoLabel} (Ctrl+Z)` : 'Desfazer (Ctrl+Z)';
+      $('btn-redo').title = i.canRedo ? `Refazer: ${i.redoLabel} (Ctrl+Shift+Z)` : 'Refazer (Ctrl+Shift+Z)';
+    });
   }
 
   function wireStatus() {

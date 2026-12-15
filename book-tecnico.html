@@ -43,6 +43,7 @@
   <link rel="stylesheet" href="css/editor/storage.css">
   <link rel="stylesheet" href="css/editor/access.css">
   <link rel="stylesheet" href="css/editor/admin.css">
+  <link rel="stylesheet" href="css/editor/review.css">
   <!-- Importação -->
   <link rel="stylesheet" href="css/import/import-wizard.css">
   <!-- Book (preview + impressão) -->
@@ -87,6 +88,11 @@
       </div>
       <button class="sess-chip hide-sm" id="btn-session" title="Voltar para Clientes › Ano › Books">🗂 <span id="sess-label">—</span></button>
       <div class="tb-actions">
+        <div class="tb-undo" id="tb-undo" hidden>
+          <button class="btn-icon" id="btn-undo" disabled title="Desfazer (Ctrl+Z)" aria-label="Desfazer">↶</button>
+          <button class="btn-icon" id="btn-redo" disabled title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer">↷</button>
+        </div>
+        <button class="btn btn-ghost btn-sm tb-review" id="btn-review" hidden title="Revisão: comentários para um colega revisar antes de enviar ao cliente" aria-label="Revisão">💬 <span class="hide-sm">Revisão</span><span class="tb-badge" id="review-count" hidden></span></button>
         <button class="btn btn-ghost btn-sm" id="btn-client" hidden title="Cliente: conexões, book automático e CSS" aria-label="Cliente">👤 <span class="hide-sm">Cliente</span></button>
         <div class="dropdown" id="dd-import">
           <button class="btn btn-ghost btn-sm" data-dd-toggle title="Importar dados para o book" aria-label="Importar">📥 <span class="hide-sm">Importar</span> ▾</button>
@@ -105,6 +111,9 @@
           <div class="dropdown-menu">
             <button data-action="clients" class="only-mobile">🗂 Clientes › Ano › Books</button>
             <button data-action="new">🆕 Novo book…</button>
+            <button data-action="history">🕘 Histórico de versões…</button>
+            <button data-action="snapshot">📌 Salvar versão com nome…</button>
+            <hr>
             <button data-action="template">⭐ Salvar como template…</button>
             <hr>
             <button data-action="open">📂 Abrir projeto (.json)…</button>
@@ -310,7 +319,10 @@
 <script src="js/core/sanitize.js"></script>
 <script src="js/core/events.js"></script>
 <script src="js/core/persistence.js"></script>
+<script src="js/core/book-history.js"></script>
+<script src="js/core/book-diff.js"></script>
 <script src="js/core/store.js"></script>
+<script src="js/core/history.js"></script>
 <script src="js/core/api.js"></script>
 <script src="js/core/auth.js"></script>
 <script src="js/core/lock.js"></script>
@@ -402,6 +414,8 @@
 <script src="js/editor/import-defaults.js"></script>
 <script src="js/editor/automation-ui.js"></script>
 <script src="js/editor/client-window.js"></script>
+<script src="js/editor/versions-ui.js"></script>
+<script src="js/editor/review-ui.js"></script>
 <script src="js/automation/headless.js"></script>
 
 <!-- ═══ Bootstrap ═══ -->

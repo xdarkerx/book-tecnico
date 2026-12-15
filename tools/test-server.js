@@ -51,6 +51,58 @@ async function main() {
   const clients = (await j('GET', '/api/clients')).data;
   assert.deepStrictEqual(clients.map((c) => c.slug), ['acme-logistica', 'legado']); assert.deepStrictEqual(clients[0].anos, ['2026']); ok('listar clientes');
   assert.strictEqual((await j('GET', '/api/books?cliente=acme-logistica&ano=2026')).data.length, 1); ok('listar books do cliente/ano');
+  // ── Histórico de versões e revisão do book ──────────────
+  {
+    const hq = '?cliente=Hist&ano=2026&mes=11&area=Network';
+    const mk = (t) => ({ meta: { cliente: 'Hist', area: 'Network' }, groups: [{ id: 'g1', title: 'Book', sections: [{ id: 's1', title: 'Seção', blocks: [{ id: 'b1', type: 'text', data: { html: t } }] }] }] });
+    await j('PUT', '/api/book' + hq, mk('um'));
+    assert.strictEqual((await j('GET', '/api/book/versions' + hq)).data.versions.length, 0); ok('versões: book novo não guarda cópia (não havia nada antes)');
+    await j('PUT', '/api/book' + hq, mk('dois'));
+    let vs = (await j('GET', '/api/book/versions' + hq)).data;
+    assert.deepStrictEqual([vs.versions.length, vs.versions[0].kind, vs.versions[0].sections, vs.versions[0].blocks], [1, 'auto', 1, 1]);
+    assert.strictEqual((await j('GET', '/api/book/version' + hq + '&vid=' + vs.versions[0].vid)).data.state.groups[0].sections[0].blocks[0].data.html, 'um'); ok('versões: a 1ª gravação depois de abrir guarda o book como estava antes');
+    await j('PUT', '/api/book' + hq, mk('três'));
+    assert.strictEqual((await j('GET', '/api/book/versions' + hq)).data.versions.length, 1); ok('versões: no máximo uma cópia automática a cada 10 minutos');
+    const named = (await j('POST', '/api/book/versions' + hq, { label: 'Enviado ao cliente' })).data;
+    vs = (await j('GET', '/api/book/versions' + hq)).data;
+    assert.deepStrictEqual([vs.versions[0].label, vs.versions[0].kind, vs.versions[0].fp === vs.current.fp], ['Enviado ao cliente', 'manual', true]); ok('versões: salvar com nome guarda o book atual');
+    assert.strictEqual((await j('POST', '/api/book/versions' + hq, { label: 'x' }, { origin: 'http://evil.example' })).status, 403); ok('versões: outra origem não salva (CSRF)');
+    assert.strictEqual((await j('GET', '/api/book/version' + hq + '&vid=nada')).status, 404); ok('versões: versão inexistente → 404');
+    assert.strictEqual((await j('DELETE', '/api/book/version' + hq + '&vid=' + named.vid)).status, 200);
+    assert.strictEqual((await j('GET', '/api/book/versions' + hq)).data.versions.length, 1); ok('versões: excluir uma versão');
+    const H = require('../js/core/book-history');
+    const many = Array.from({ length: 45 }, (_, i) => ({ vid: 'a' + i, at: i, kind: 'auto' })).concat(Array.from({ length: 35 }, (_, i) => ({ vid: 'm' + i, at: 100 + i, kind: 'manual' })));
+    const pr = H.prune(many);
+    assert.deepStrictEqual([pr.keep.length, pr.drop.length, pr.drop.every((x) => x.at < 15 || (x.at >= 100 && x.at < 105))], [60, 20, true]); ok('versões: ficam as 30 automáticas e as 30 com nome mais novas');
+    assert.deepStrictEqual([H.due([], 0), H.due([{ kind: 'auto', at: 0 }], 599999), H.due([{ kind: 'auto', at: 0 }], 600000), H.due([{ kind: 'auto', at: 0 }], 600000, 500000)], [true, false, true, false]); ok('versões: regra dos 10 minutos (e conferência sem mudança adia a próxima)');
+    assert.strictEqual(H.fingerprint(Object.assign(mk('a'), { savedAt: 1, ui: { route: 'x' } })), H.fingerprint(Object.assign(mk('a'), { savedAt: 2 }))); assert.notStrictEqual(H.fingerprint(mk('a')), H.fingerprint(mk('b'))); ok('versões: impressão digital ignora hora de gravação e tela aberta');
+
+    // revisão
+    const rv = (body, headers) => j('POST', '/api/book/review' + hq, body, headers);
+    let d = (await rv({ op: 'add', sec: 's1', blk: 'b1', quote: 'dois', text: 'Conferir este número', author: 'Ana' })).data;
+    assert.deepStrictEqual([d.items.length, d.items[0].by, d.items[0].quote, d.items[0].resolved, !!d.last], [1, 'Ana', 'dois', false, true]);
+    const cid = d.items[0].id;
+    d = (await rv({ op: 'reply', id: cid, text: 'Corrigido', author: 'Bruno' })).data;
+    d = (await rv({ op: 'resolve', id: cid, author: 'Bruno' })).data;
+    assert.deepStrictEqual([d.items[0].replies.length, d.items[0].resolved, d.items[0].resolvedBy], [1, true, 'Bruno']); ok('revisão: comentar num bloco com trecho citado, responder e resolver');
+    assert.strictEqual((await rv({ op: 'edit', id: cid, text: 'outro', author: 'Bruno' })).status, 403); ok('revisão: só quem escreveu edita o comentário');
+    assert.strictEqual((await rv({ op: 'add', sec: '../x', text: 'a', author: 'Ana' })).status, 400);
+    assert.strictEqual((await rv({ op: 'add', sec: 's1', text: '   ', author: 'Ana' })).status, 400);
+    assert.strictEqual((await rv({ op: 'nada' })).status, 400); ok('revisão: rejeita alvo inválido, texto vazio e ação desconhecida');
+    d = (await rv({ op: 'status', status: 'review', author: 'Ana' })).data;
+    assert.deepStrictEqual([d.status, d.statusBy], ['review', 'Ana']);
+    assert.strictEqual((await rv({ op: 'status', status: 'xx' })).status, 400); ok('revisão: situação do book (rascunho, em revisão, aprovado)');
+    assert.strictEqual((await rv({ op: 'add', sec: 's1', text: 'a' }, { origin: 'http://evil.example' })).status, 403); ok('revisão: outra origem não comenta (CSRF)');
+    const book = (await j('GET', '/api/book' + hq)).data;
+    assert.ok(!JSON.stringify(book).includes('Conferir este número')); ok('revisão: comentários ficam fora do book (não vão para o PDF/Word/HTML)');
+    assert.strictEqual((await j('GET', '/api/book/review' + hq)).data.items.length, 1); ok('revisão: ler os comentários');
+    assert.ok(storage.KV_COPY.includes('book_versions') && storage.KV_COPY.includes('book_version_data') && storage.KV_COPY.includes('book_review')); ok('versões e comentários entram no backup e na troca de banco');
+    // excluir e esvaziar a lixeira leva o histórico junto
+    const del = (await j('DELETE', '/api/book' + hq)).data;
+    assert.strictEqual((await j('GET', '/api/book/versions' + hq)).data.versions.length, 1); ok('versões: book na lixeira mantém o histórico (restaurar traz de volta)');
+    await j('DELETE', '/api/trash?tid=' + del.trash);
+    assert.deepStrictEqual([(await j('GET', '/api/book/versions' + hq)).data.versions.length, (await j('GET', '/api/book/review' + hq)).data.items.length], [0, 0]); ok('versões: excluir de vez (lixeira) apaga o histórico e os comentários');
+  }
   assert.strictEqual((await j('PUT', '/api/book?cliente=../../etc&ano=2026&mes=13&area=x', st)).status, 400); ok('rejeita identificação inválida/traversal');
   await j('PUT', '/api/connections?cliente=acme-logistica', { providers: { aws: { accessKeyId: 'AK', secretAccessKey: 'SEGREDO', regions: 'sa-east-1' } } });
   const masked = (await j('GET', '/api/connections?cliente=acme-logistica')).data;

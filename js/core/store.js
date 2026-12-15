@@ -23,6 +23,9 @@
   let rev = 0;                      // conta as mudanças: só fica "salvo" se nada mudou durante a gravação
   let chain = Promise.resolve();    // gravações uma de cada vez, na ordem (uma antiga nunca chega depois da nova)
 
+  /** Antes de mexer na estrutura: a digitação pendente vira um passo próprio do desfazer. */
+  const pre = () => { if (BT.history) BT.history.flush(); };
+
   const S = {
     get state() { return state; },
     get sessionId() { return sessionId; },
@@ -32,6 +35,7 @@
       state = migrate(newState);
       if (id !== undefined) sessionId = id;
       BT.emit('store:structure', { reason: 'load' });
+      if (BT.history) BT.history.reset();
       S.scheduleSave();
     },
 
@@ -79,13 +83,15 @@
 
     /** Mudança estrutural: re-renderiza sidebar e canvas. */
     commit(mutator, reason = 'edit') {
-      if (mutator) mutator(state);
+      if (mutator) { pre(); mutator(state); }
+      if (BT.history) BT.history.note(reason, true);
       BT.emit('store:structure', { reason });
       S.scheduleSave();
     },
 
     /** Mudança de conteúdo (digitação etc.): só salva. */
     touch() {
+      if (BT.history) BT.history.note('edit', false);
       BT.emit('store:content');
       S.scheduleSave();
     },
@@ -116,11 +122,12 @@
     },
     updateGroup(id, patch) { S.commit(() => Object.assign(S.findGroup(id), patch), 'update-group'); },
     removeGroup(id) {
+      pre();
       const idx = state.groups.findIndex((g) => g.id === id);
       if (idx < 0) return null;
       const [g] = state.groups.splice(idx, 1);
       S.commit(null, 'remove-group');
-      return () => S.commit((st) => st.groups.splice(idx, 0, g), 'restore-group');
+      return () => { if (!S.findGroup(g.id)) S.commit((st) => st.groups.splice(idx, 0, g), 'restore-group'); }; // já voltou (Ctrl+Z): não duplica
     },
     moveGroup(id, toIndex) {
       S.commit((st) => {
@@ -140,14 +147,16 @@
     },
     updateSection(id, patch, structural = true) {
       const f = S.findSection(id); if (!f) return;
+      if (structural) pre();
       Object.assign(f.section, patch);
       structural ? S.commit(null, 'update-section') : S.touch();
     },
     removeSection(id) {
       const f = S.findSection(id); if (!f) return null;
+      pre();
       f.group.sections.splice(f.index, 1);
       S.commit(null, 'remove-section');
-      return () => S.commit(() => f.group.sections.splice(f.index, 0, f.section), 'restore-section');
+      return () => { if (S.findSection(f.section.id)) return; const g = S.findGroup(f.group.id); if (g) S.commit(() => g.sections.splice(Math.min(f.index, g.sections.length), 0, f.section), 'restore-section'); };
     },
     duplicateSection(id) {
       const f = S.findSection(id); if (!f) return;
@@ -183,9 +192,10 @@
     },
     removeBlock(id) {
       const f = S.findBlock(id); if (!f) return null;
+      pre();
       f.section.blocks.splice(f.index, 1);
       S.commit(null, 'remove-block');
-      return () => S.commit(() => f.section.blocks.splice(f.index, 0, f.block), 'restore-block');
+      return () => { if (S.findBlock(f.block.id)) return; const t = S.findSection(f.section.id); if (t) S.commit(() => t.section.blocks.splice(Math.min(f.index, t.section.blocks.length), 0, f.block), 'restore-block'); };
     },
     duplicateBlock(id) {
       const f = S.findBlock(id); if (!f) return;

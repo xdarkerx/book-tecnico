@@ -939,8 +939,9 @@
       const onKey = (e) => {
         if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable) return; // Ctrl+Z dentro de um campo é do campo
         const mod = e.ctrlKey || e.metaKey;
-        if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
-        if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); return; }
+        // sem nada para desfazer no desenho, a tecla segue para o desfazer do editor inteiro (js/core/history.js)
+        if (mod && e.key.toLowerCase() === 'z') { if (e.shiftKey ? !redoS.length : !undoS.length) return; e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
+        if (mod && e.key.toLowerCase() === 'y') { if (!redoS.length) return; e.preventDefault(); redo(); return; }
         if (!isFree() || e.currentTarget !== preview) return;
         if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); sel.clear(); Object.keys(positions(d)).forEach((k) => sel.add(k)); redraw(); drawTools(); return; }
         const step = e.shiftKey ? 50 : SNAP; const k = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];

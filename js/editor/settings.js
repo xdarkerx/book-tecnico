@@ -62,6 +62,9 @@
     root.hidden = false; document.body.classList.add('start-open');
     root.querySelectorAll('[data-set-close]').forEach((b) => (b.onclick = close));
     root.onkeydown = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-wrap')) close(); };
+    // aberta pelo ⚙️ o foco ficava no botão (fora da tela) e o Esc não fechava: leva o foco para dentro
+    if (!root.hasAttribute('tabindex')) root.setAttribute('tabindex', '-1');
+    if (!root.contains(document.activeElement)) root.focus({ preventScroll: true });
     chosen = null;
     S = await BT.api.getSettings();
     S.defaults = Object.assign({ template: 'infracloud', disabled: {}, extraGroups: [], comparativo: true }, S.defaults);

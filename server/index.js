@@ -27,6 +27,7 @@ const auth = require('./auth');
 const locks = require('./auth/locks');
 const logs = require('./logs');
 const trash = require('./trash');
+const bookHistory = require('./book-history'); // versões e revisão (comentários) de cada book
 const backup = require('./backup');
 const mail = require('./mail');
 const automation = require('./automation');
@@ -307,7 +308,13 @@ async function api(req, res, url) {
     case 'GET /api/clients': return send(res, 200, await trash.decorateClients(await storage.api.listClients()));
     case 'GET /api/books': return send(res, 200, await storage.api.listBooks(q));
     case 'GET /api/book': return send(res, 200, await storage.api.getBook(q));
-    case 'PUT /api/book': { const body = await readBody(req); await locks.assertCanSave(q, me); return send(res, 200, await storage.api.saveBook(q, body)); }
+    case 'PUT /api/book': { const body = await readBody(req); await locks.assertCanSave(q, me); await bookHistory.beforeSave(q, me); return send(res, 200, await storage.api.saveBook(q, body)); }
+    case 'GET /api/book/versions': return send(res, 200, await bookHistory.list(q));
+    case 'POST /api/book/versions': return send(res, 200, await bookHistory.snapshot(q, await readBody(req), me));
+    case 'GET /api/book/version': return send(res, 200, await bookHistory.get(q, q.vid));
+    case 'DELETE /api/book/version': await locks.assertCanSave(q, me); return send(res, 200, await bookHistory.remove(q, q.vid));
+    case 'GET /api/book/review': return send(res, 200, await bookHistory.review(q));
+    case 'POST /api/book/review': return send(res, 200, await bookHistory.reviewOp(q, await readBody(req), me));
     case 'DELETE /api/book': await locks.assertCanSave(q, me); return send(res, 200, await trash.deleteBook(q, me));
     case 'GET /api/templates': return send(res, 200, await storage.api.listTemplates());
     case 'PUT /api/templates': return send(res, 200, await storage.api.saveTemplate(await readBody(req)));

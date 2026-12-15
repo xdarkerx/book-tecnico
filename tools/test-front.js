@@ -874,5 +874,75 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     assert.deepStrictEqual(J([small.kpis.length, small.details[0].rows.map((r) => [r.label, r.value])]), [0, [['Nome', 'Acme'], ['Região', 'sa-saopaulo-1']]]);
     ok('apresentação: planilha vira contagem, total e barras por status; tabela pequena vira ficha; observação vira destaque');
   }
+  // ── Histórico: comparar versões e desfazer no editor inteiro ──
+  {
+    const J = (x) => JSON.parse(JSON.stringify(x));
+    const ctx = { window: { BT: {} }, self: undefined, Uint32Array, JSON, setTimeout, clearTimeout };
+    ctx.self = ctx.window;
+    const W = ctx.window.BT;
+    const ev = []; W.emit = (n, d) => ev.push([n, d]); W.on = () => {}; let n = 0; W.uid = (p) => p + (++n);
+    W.blocks = { get: () => null };
+    W.core = { utils: { clone: (x) => JSON.parse(JSON.stringify(x)), remapBlockRefs: () => {} } };
+    const run = (f) => vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'core', f), 'utf8'), ctx);
+    run('book-history.js'); run('book-diff.js'); run('store.js'); run('history.js');
+    const D = W.bookDiff;
+    const v1 = { meta: { cliente: 'Acme', subtitulo: 'Mensal' }, groups: [{ id: 'g1', title: 'OCI', icon: '☁️', sections: [
+      { id: 's1', title: 'Servidores', icon: '🖥', blocks: [{ id: 'b1', type: 'text', data: { title: '', html: '<p>O ambiente teve 3 incidentes no mês.</p>' } },
+        { id: 'b2', type: 'table', data: { title: 'VMs', columns: [{ name: 'Host' }], rows: [['a'], ['b']] } }, { id: 'b3', type: 'kpi', data: { items: [{ label: 'VMs', value: '2' }] } }] },
+      { id: 's2', title: 'Storage', icon: '💾', blocks: [{ id: 'b4', type: 'image', data: { images: [] } }] }] }] };
+    const v2 = J(v1);
+    v2.meta.subtitulo = 'Relatório mensal';
+    v2.groups[0].sections[0].blocks[0].data.html = '<p>O ambiente teve 1 incidente no mês.</p>';
+    v2.groups[0].sections[0].blocks[1].data.rows = [['a'], ['c'], ['d']];
+    v2.groups[0].sections[0].blocks[2].data.items[0].value = '3';
+    v2.groups[0].sections[0].blocks.push({ id: 'b5', type: 'callout', data: { html: 'novo' } });
+    v2.groups[0].sections.splice(1, 1);
+    v2.groups[0].sections[0].title = 'Servidores (VMs)';
+    const d = D.diff(v1, v2);
+    assert.deepStrictEqual(J(d.meta), [{ label: 'Subtítulo', before: 'Mensal', after: 'Relatório mensal' }]);
+    const by = (k, w) => d.items.filter((x) => x.kind === k && (!w || x.what.includes(w)));
+    assert.ok(by('removed', 'Seção excluída').length === 1 && by('added', 'Destaque').length === 1 && !by('removed', 'Imagens').length, JSON.stringify(d.items));
+    const txt = d.items.find((x) => x.what === 'Texto');
+    assert.deepStrictEqual(J(txt.words.filter((w) => w.t !== '=')), [{ t: '-', s: '3 incidentes' }, { t: '+', s: '1 incidente' }]);
+    assert.deepStrictEqual(J(d.items.find((x) => x.what.startsWith('Planilha')).details), ['linhas: 2 → 3', '1 linha(s) com valores alterados']);
+    assert.deepStrictEqual(J(d.items.find((x) => x.what === 'Indicadores').details), ['VMs: 2 → 3']);
+    assert.deepStrictEqual(J(d.items.find((x) => x.what === 'Seção').details), ['nome: "Servidores" → "Servidores (VMs)"']);
+    assert.strictEqual(D.diff(v1, J(v1)).total, 0); ok('comparar versões: capa, seção excluída, bloco novo, texto palavra a palavra, linhas da planilha e indicadores');
+
+    // desfazer / refazer
+    const S = W.store, H = W.history;
+    S.load(J(v1), null);
+    S.state.groups[0].sections[0].blocks[0].data.html = '<p>digitado</p>'; S.touch(); // digitação: passo só quando parar de digitar
+    S.removeBlock('b2');                                                                 // estrutura: fecha a digitação como passo próprio
+    assert.deepStrictEqual(J([H.info().canUndo, H.info().undoLabel]), [true, 'excluir bloco']);
+    H.undo();
+    assert.deepStrictEqual(J([S.state.groups[0].sections[0].blocks.map((b) => b.id), S.state.groups[0].sections[0].blocks[0].data.html]), [['b1', 'b2', 'b3'], '<p>digitado</p>']);
+    H.undo();
+    assert.strictEqual(S.state.groups[0].sections[0].blocks[0].data.html, v1.groups[0].sections[0].blocks[0].data.html);
+    assert.strictEqual(H.info().canUndo, false);
+    H.redo(); H.redo();
+    assert.deepStrictEqual(J(S.state.groups[0].sections[0].blocks.map((b) => b.id)), ['b1', 'b3']); ok('desfazer no editor inteiro: digitação e exclusão viram passos separados; refazer volta tudo');
+    S.state.meta.cliente = 'Outro'; S.touch(); S.commit(null, 'collapse');
+    S.state.groups[0].collapsed = true; S.commit(null, 'collapse');
+    H.undo();
+    assert.deepStrictEqual(J([S.state.meta.cliente, S.state.groups[0].collapsed]), ['Acme', true]); ok('desfazer: menu recolhido é da tela (não volta) e a capa também desfaz');
+    S.state.groups[0].sections[0].title = 'X'; S.commit(null, 'rename');
+    H.undo(); assert.ok(H.info().canRedo);
+    S.state.meta.time = 'NOC'; S.commit(null, 'edit');
+    assert.strictEqual(H.info().canRedo, false); ok('desfazer: mudança nova depois de desfazer limpa o refazer');
+    // blocos que não mudam são reaproveitados entre os passos (memória)
+    const a1 = H._snap(null); const a2 = H._snap(a1);
+    assert.ok(a1.blocks.every((x, i) => x === a2.blocks[i]) && H._same(a1, a2)); ok('desfazer: blocos iguais são guardados uma vez só');
+
+    // regras da revisão com login: autor x administrador
+    const R = W.bookHistory;
+    let rd = R.applyReview(null, { op: 'add', sec: 's1', text: 'oi' }, { id: 'u1', name: 'Ana' });
+    const id = rd.items[0].id;
+    assert.throws(() => R.applyReview(rd, { op: 'delete', id }, { id: 'u2', name: 'Ana' }), /Só quem escreveu/);
+    assert.throws(() => R.applyReview(rd, { op: 'edit', id, text: 'x' }, { id: 'u2', name: 'Ana', admin: true }), /Só quem escreveu/);
+    rd = R.applyReview(rd, { op: 'reply', id, text: 'ok' }, { id: 'u2', name: 'Bia' });
+    rd = R.applyReview(rd, { op: 'delete', id }, { id: 'u3', name: 'Adm', admin: true });
+    assert.strictEqual(R.openCount(rd), 0); ok('revisão: com login, mesmo nome não basta para editar/excluir; administrador exclui');
+  }
   console.log(`\n${passed} testes do front ok`);
 })().catch((e) => { console.error(e); process.exit(1); });

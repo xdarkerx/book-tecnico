@@ -697,6 +697,35 @@ Para clientes cuja rede só é alcançada por um jump server: o app desktop roda
 - **Importar** (**⇅ Transferir › Importar arquivo**, ou **⬆ Importar books** na tela de clientes para um cliente que ainda não existe): mostra o que tem no arquivo e o que já existe (*novo* / *substitui o atual*); você marca o que entra. Substituir pede confirmação; conexões que já existem começam desmarcadas.
 - Funciona igual no site e no app desktop (mesmo arquivo `.json`).
 
+### ↶ Desfazer, 🕘 histórico de versões e 💬 revisão
+**Desfazer no editor inteiro.** Os botões **↶ ↷** na barra de cima (ou **Ctrl+Z**, **Ctrl+Shift+Z** / **Ctrl+Y**) desfazem
+qualquer mudança no book: texto digitado, bloco ou seção excluídos, blocos movidos, capa, importação, sincronização,
+restaurar versão. A digitação vira um passo quando você para de digitar; mudanças de estrutura viram passos na hora.
+Guarda até 100 passos enquanto o book está aberto. Dentro de um campo de texto, o Ctrl+Z continua sendo o do campo.
+O desenho da topologia tem o próprio desfazer; sem nada para desfazer no desenho, a tecla vai para o do editor.
+
+**Histórico de versões** (📁 Arquivo › 🕘 Histórico de versões):
+- Uma cópia do book é guardada **sozinha antes de cada rodada de edição**, no máximo uma a cada 10 minutos.
+  Assim sempre dá para voltar ao book como estava antes de mexer nele.
+- **📌 Salvar versão com nome** em momentos importantes ("Enviado ao cliente", "Antes da revisão").
+- **⇄ Comparar com o atual**, ou marque duas versões e compare entre si: mostra o que mudou na capa, em menus,
+  seções e blocos (texto palavra a palavra, linhas da planilha, indicadores, imagens).
+- **↺ Restaurar** troca o conteúdo do book pela versão. O book como estava fica no histórico ("Antes de restaurar"),
+  e o Ctrl+Z também desfaz.
+- Ficam as 30 automáticas e as 30 com nome mais recentes. Entram no backup e na troca de banco. Excluir o book de vez
+  (lixeira) apaga o histórico dele. Sem servidor, o histórico fica no navegador (IndexedDB).
+
+**💬 Revisão** (botão **Revisão** na barra de cima):
+- **💬** em cada bloco (ou no título da seção) comenta aquele trecho. Selecione um pedaço do texto antes e ele entra
+  citado no comentário.
+- O painel lista os comentários **desta seção** ou do **book todo**, abertos ou resolvidos, com **responder**,
+  **✓ resolver**, reabrir, editar (só quem escreveu) e excluir (quem escreveu ou um administrador). **Ir para** leva ao bloco.
+- **Situação do book:** Rascunho → Em revisão → Aprovado, com quem mudou e quando.
+- Os comentários ficam **fora do book**: não aparecem no PDF, Word ou HTML, não entram no desfazer e podem ser feitos
+  com o book aberto só para leitura (outra pessoa editando: escolha o bloco na caixa do comentário).
+- A janela **Exportar** avisa quando ainda há comentários abertos.
+- Sem login no app, o nome de quem comenta é pedido uma vez e fica guardado no navegador.
+
 ### 🗑️ Lixeira (com GUID)
 Cada **cliente, ano e book tem um GUID**. Excluir não apaga: vai para a lixeira com **quem excluiu e quando**.
 - Templates personalizados excluídos também vão para a lixeira (sem GUID; restaurar com o mesmo nome de um template
@@ -864,6 +893,7 @@ server/
   auth/                    index.js (usuários, senhas, sessões, SAML), locks.js (bloqueio de edição), graph.js (grupos do Entra ID)
   logs.js                  logs HTTP, banco, app e auditoria (data/logs)
   trash.js                 lixeira com GUIDs (restaurar, cópia, substituir, prazo)
+  book-history.js          versões de cada book (cópia automática, com nome, comparar, restaurar) e revisão (comentários)
   backup.js                backup/restauração (local, rede, FTP, OCI) e exclusão de banco
   storage/                 index.js (banco ativo + configurações), sqlite.js, mongo.js, common.js,
                            legacy-files.js (importa os dados antigos em arquivos)
@@ -883,14 +913,17 @@ css/
   book/        book.css (visual do documento) e print.css (PDF)
 js/
   core/        namespace, utils, charts (gráficos SVG), sanitize, events, persistence (IndexedDB), store (estado + operações),
-               api (servidor ou navegador), url (?cliente&ano&mes&area), session (book aberto + cookie), zip
+               api (servidor ou navegador), url (?cliente&ano&mes&area), session (book aberto + cookie), zip,
+               history (desfazer/refazer do editor), book-history (regras de versões e comentários, também usadas pelo servidor),
+               book-diff (comparar duas versões)
   data/        providers, badges, logo, default-template, templates (InfraCloud, Network, Backup)
   ui/          modal, toast, dropdown/menu de contexto, dnd (arrastar e soltar)
   blocks/      registry.js + um módulo por tipo de bloco (chart.js = gráficos, compare.js = comparativo mensal, monitor.js = Zabbix)
   import/      file-reader, detect, wizard, zip-import (revisão em lote), cloud-sync (conexões + API), mappers/
   book/        renderer (HTML do book), preview, book-styles (gerado)
   export/      export-dialog, pdf, word, html, project-file
-  editor/      nav-screen (Clientes › Ano › Books), settings (⚙️), sidebar, palette, panels (recolher), cover-form, canvas, router
+  editor/      nav-screen (Clientes › Ano › Books), settings (⚙️), sidebar, palette, panels (recolher), cover-form, canvas, router,
+               versions-ui (🕘 histórico de versões), review-ui (💬 revisão)
   app.js       inicialização
 tools/build-book-styles.js, tools/build-html.js, tools/test-server.js, tools/test-edge.js, tools/test-front.js, tools/test-support/fake-mongodb.js
 tools/exemplo-zip/   arquivos de exemplo para testar a importação por ZIP (todas as clouds)

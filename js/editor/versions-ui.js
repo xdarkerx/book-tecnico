@@ -1,0 +1,163 @@
+/* ═══ 🕘 Histórico de versões do book (📁 Arquivo › Histórico de versões) ═══
+ * - Lista as cópias guardadas: automáticas (antes de cada rodada de edição, no máximo a cada 10 min),
+ *   salvas com nome e "antes de restaurar".
+ * - Compara uma versão com o book atual, ou duas versões entre si (marque duas e clique em Comparar).
+ * - Restaurar troca o conteúdo do book pela versão: antes guarda o atual como "Antes de restaurar",
+ *   e dá para desfazer com Ctrl+Z.
+ * Regras em js/core/book-history.js; comparação em js/core/book-diff.js.
+ */
+(function (BT) {
+  const h = BT.h;
+  const S = () => BT.store;
+  const KIND = { auto: ['Automática', 'vk-auto'], manual: ['Com nome', 'vk-manual'], restore: ['Antes de restaurar', 'vk-restore'] };
+  const when = (ts) => new Date(ts).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const size = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+  const key = () => S().sessionId;
+  const nameOf = (v) => (v.label ? `"${v.label}"` : `versão de ${when(v.at)}`);
+  const author = () => (BT.auth && BT.auth.user ? '' : BT.editor.review ? BT.editor.review.authorName() : '');
+
+  function needBook() {
+    if (key()) return true;
+    BT.ui.toast('Abra um book para ver o histórico de versões.');
+    return false;
+  }
+
+  async function saveNamed(label) {
+    if (!needBook()) return null;
+    if (label == null) {
+      label = await BT.ui.modal.prompt({ title: '📌 Salvar versão com nome', label: 'Nome da versão (ex.: "Enviado ao cliente", "Antes da revisão")', placeholder: 'Enviado ao cliente', okText: 'Salvar versão' });
+      if (label == null) return null;
+    }
+    try {
+      await S().saveNow();
+      const v = await BT.api.saveVersion(key(), { label: String(label).trim(), author: author() });
+      BT.ui.toast(`Versão ${nameOf(v)} salva ✓`, { type: 'ok' });
+      return v;
+    } catch (e) { BT.ui.toast('Não foi possível salvar a versão: ' + e.message, { type: 'err' }); return null; }
+  }
+
+  async function open() {
+    if (!needBook()) return;
+    await S().saveNow();
+    const listEl = h('div', { class: 'vh-list' }, h('div', { class: 'muted' }, 'Carregando…'));
+    const picked = new Set();
+    const cmpBtn = h('button', { class: 'btn btn-sec btn-sm', disabled: true, onclick: () => compareTwo() }, '⇄ Comparar as 2 marcadas');
+    const nameIn = h('input', { class: 'inp inp-sm', placeholder: 'Nome da versão (ex.: Enviado ao cliente)', maxlength: 120, onkeydown: (e) => { if (e.key === 'Enter') saveBtn.click(); } });
+    const saveBtn = h('button', { class: 'btn btn-primary btn-sm', onclick: async () => { saveBtn.disabled = true; if (await saveNamed(nameIn.value || 'Versão salva')) { nameIn.value = ''; await load(); } saveBtn.disabled = false; } }, '📌 Salvar versão agora');
+    const m = BT.ui.modal.open({
+      title: '🕘 Histórico de versões', size: 'lg',
+      body: [
+        h('p', { class: 'muted', style: { margin: '0 0 10px', lineHeight: '1.55' } }, 'Uma cópia do book é guardada sozinha antes de cada rodada de edição (no máximo a cada 10 minutos). Salve uma versão com nome em momentos importantes, como ao enviar ao cliente. Ficam as 30 automáticas e as 30 com nome mais recentes.'),
+        h('div', { class: 'vh-save' }, [nameIn, saveBtn]),
+        listEl
+      ],
+      footer: [h('span', { class: 'muted', style: { fontSize: '12px' } }, 'Marque duas versões para comparar entre si.'), h('span', { class: 'spacer' }), cmpBtn, h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Fechar')]
+    });
+    let data = { versions: [], current: null };
+
+    async function load() {
+      try { data = await BT.api.listVersions(key()); }
+      catch (e) { listEl.innerHTML = ''; listEl.append(h('div', { class: 'err-box' }, 'Não foi possível ler o histórico: ' + e.message)); return; }
+      picked.forEach((vid) => { if (!data.versions.some((v) => v.vid === vid)) picked.delete(vid); });
+      draw();
+    }
+    function draw() {
+      listEl.innerHTML = '';
+      cmpBtn.disabled = picked.size !== 2;
+      const cur = data.current;
+      listEl.append(h('div', { class: 'vh-row vh-cur' }, [
+        h('span', { class: 'vh-chk' }),
+        h('div', { class: 'vh-main' }, [h('b', {}, 'Book atual'), h('div', { class: 'vh-sub' }, cur ? `${cur.sections} seção(ões) · ${cur.blocks} bloco(s) · ${size(cur.size)} · salvo ${cur.savedAt ? when(cur.savedAt) : '—'}` : 'ainda não salvo')]),
+        h('span', { class: 'vk vk-cur' }, 'Aberto agora')
+      ]));
+      if (!data.versions.length) { listEl.append(h('div', { class: 'vh-empty' }, 'Nenhuma versão guardada ainda. A primeira cópia automática aparece quando o book for editado de novo depois de 10 minutos — ou salve uma versão com nome acima.')); return; }
+      const ro = S().readOnly;
+      for (const v of data.versions) {
+        const [kl, kc] = KIND[v.kind] || KIND.auto;
+        const chk = h('input', { type: 'checkbox', checked: picked.has(v.vid), 'aria-label': 'Marcar para comparar', onchange: (e) => { if (e.target.checked) { if (picked.size >= 2) { const first = picked.values().next().value; picked.delete(first); } picked.add(v.vid); } else picked.delete(v.vid); draw(); } });
+        const same = cur && cur.fp === v.fp;
+        listEl.append(h('div', { class: 'vh-row' }, [
+          h('label', { class: 'vh-chk' }, chk),
+          h('div', { class: 'vh-main' }, [
+            h('b', {}, v.label || when(v.at)),
+            h('div', { class: 'vh-sub' }, [v.label ? when(v.at) + ' · ' : '', v.by ? `por ${v.by} · ` : '', `${v.sections} seção(ões) · ${v.blocks} bloco(s) · ${size(v.size)}`, same ? ' · igual ao atual' : ''].join(''))
+          ]),
+          h('span', { class: 'vk ' + kc }, kl),
+          h('div', { class: 'vh-act' }, [
+            h('button', { class: 'btn btn-ghost btn-xs', disabled: same, title: same ? 'Igual ao book atual' : 'O que mudou desta versão até o book atual', onclick: () => compareWithCurrent(v) }, '⇄ Comparar com o atual'),
+            h('button', { class: 'btn btn-ghost btn-xs', disabled: ro || same, title: ro ? 'Book aberto só para leitura' : 'Voltar o book para esta versão', onclick: () => restore(v, m) }, '↺ Restaurar'),
+            h('button', { class: 'mini-btn', title: 'Excluir esta versão do histórico', disabled: ro, onclick: async () => {
+              if (!(await BT.ui.modal.confirm(`Excluir a versão ${nameOf(v)} do histórico?`, { okText: 'Excluir', danger: true }))) return;
+              try { await BT.api.deleteVersion(key(), v.vid); await load(); } catch (e) { BT.ui.toast(e.message, { type: 'err' }); }
+            } }, '🗑')
+          ])
+        ]));
+      }
+    }
+    async function compareWithCurrent(v) {
+      try {
+        await S().saveNow();
+        const old = await BT.api.getVersion(key(), v.vid);
+        showDiff(old.state, S().state, `${v.label || when(v.at)}`, 'Book atual');
+      } catch (e) { BT.ui.toast(e.message, { type: 'err' }); }
+    }
+    async function compareTwo() {
+      const [a, b] = data.versions.filter((v) => picked.has(v.vid)).sort((x, y) => x.at - y.at);
+      try {
+        const [va, vb] = await Promise.all([BT.api.getVersion(key(), a.vid), BT.api.getVersion(key(), b.vid)]);
+        showDiff(va.state, vb.state, a.label || when(a.at), b.label || when(b.at));
+      } catch (e) { BT.ui.toast(e.message, { type: 'err' }); }
+    }
+    load();
+  }
+
+  /** Janela "o que mudou" de antes → depois. */
+  function showDiff(before, after, nameA, nameB) {
+    const d = BT.bookDiff.diff(before, after);
+    const body = [h('div', { class: 'vd-head' }, [h('span', { class: 'vd-a' }, nameA), ' → ', h('span', { class: 'vd-b' }, nameB), h('span', { class: 'muted' }, ` · ${d.total} mudança(s)`)])];
+    if (!d.total) body.push(h('div', { class: 'vh-empty' }, 'Nenhuma diferença de conteúdo entre as duas.'));
+    if (d.meta.length) body.push(h('div', { class: 'vd-sec' }, [h('div', { class: 'vd-where' }, '🏷️ Capa & Cliente'),
+      ...d.meta.map((x) => h('div', { class: 'vd-item vd-changed' }, [h('b', {}, x.label + ': '), h('del', {}, x.before), ' → ', h('ins', {}, x.after)]))]));
+    const byWhere = new Map();
+    d.items.forEach((x) => { if (!byWhere.has(x.where)) byWhere.set(x.where, []); byWhere.get(x.where).push(x); });
+    const TAG = { added: ['＋', 'Adicionado'], removed: ['－', 'Removido'], changed: ['✎', 'Alterado'], moved: ['↪', 'Movido'] };
+    for (const [where, list] of byWhere) {
+      body.push(h('div', { class: 'vd-sec' }, [h('div', { class: 'vd-where' }, where), ...list.map((x) => h('div', { class: 'vd-item vd-' + x.kind }, [
+        h('div', {}, [h('span', { class: 'vd-tag', title: TAG[x.kind][1] }, TAG[x.kind][0]), ' ', h('b', {}, x.what)]),
+        x.details.length ? h('ul', { class: 'vd-det' }, x.details.map((t) => h('li', {}, t))) : null,
+        x.words ? h('div', { class: 'vd-words' }, x.words.map((w) => (w.t === '=' ? document.createTextNode(w.s) : h(w.t === '+' ? 'ins' : 'del', {}, w.s)))) : null
+      ]))]));
+    }
+    const m = BT.ui.modal.open({ title: '⇄ O que mudou', size: 'lg', body: h('div', { class: 'vd' }, body), footer: [h('span', { class: 'spacer' }), h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Fechar')] });
+    return d;
+  }
+
+  async function restore(v, listModal) {
+    if (S().readOnly) return;
+    if (!(await BT.ui.modal.confirm(`Voltar o book para a versão ${nameOf(v)}? O book como está agora fica guardado no histórico ("Antes de restaurar"), e Ctrl+Z também desfaz.`, { okText: '↺ Restaurar', title: 'Restaurar versão' }))) return;
+    try {
+      await S().saveNow();
+      const got = await BT.api.getVersion(key(), v.vid);
+      await BT.api.saveVersion(key(), { kind: 'restore', label: `Antes de restaurar ${nameOf(v)}`, author: author() });
+      applyState(got.state);
+      await S().saveNow();
+      if (listModal) listModal.close();
+      BT.ui.toast(`Book restaurado para ${nameOf(v)} ✓ (Ctrl+Z desfaz)`, { type: 'ok', ms: 6000 });
+    } catch (e) { BT.ui.toast('Não foi possível restaurar: ' + e.message, { type: 'err' }); }
+  }
+
+  /** Troca o conteúdo do book aberto (a tela aberta, o GUID e a data de criação continuam). */
+  function applyState(src) {
+    const fresh = S().migrate(JSON.parse(JSON.stringify(src)));
+    S().commit((st) => {
+      const keep = { ui: st.ui, guid: st.guid, createdAt: st.createdAt, savedAt: st.savedAt };
+      Object.keys(st).forEach((k) => delete st[k]);
+      Object.assign(st, fresh, keep);
+      if (st.guid === undefined) delete st.guid;
+    }, 'version');
+    const r = S().state.ui && S().state.ui.route;
+    if (r && r !== 'cover' && !S().findSection(r)) BT.editor.router.go('cover');
+  }
+
+  BT.editor.versions = { open, saveNamed, showDiff, applyState };
+})(window.BT);

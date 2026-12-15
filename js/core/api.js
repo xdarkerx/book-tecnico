@@ -38,6 +38,13 @@
     async getBook(k) { try { return await http('GET', '/api/book?' + qs(keyOf(k))); } catch (e) { if (e.status === 404) return null; throw e; } },
     saveBook: (k, st) => http('PUT', '/api/book?' + qs(keyOf(k)), st),
     deleteBook: (k) => http('DELETE', '/api/book?' + qs(keyOf(k))),
+    // histórico de versões e revisão (comentários) do book
+    listVersions: (k) => http('GET', '/api/book/versions?' + qs(keyOf(k))),
+    getVersion: (k, vid) => http('GET', '/api/book/version?' + qs(keyOf(k)) + '&vid=' + encodeURIComponent(vid)),
+    saveVersion: (k, body) => http('POST', '/api/book/versions?' + qs(keyOf(k)), body || {}),
+    deleteVersion: (k, vid) => http('DELETE', '/api/book/version?' + qs(keyOf(k)) + '&vid=' + encodeURIComponent(vid)),
+    getReview: (k) => http('GET', '/api/book/review?' + qs(keyOf(k))),
+    reviewOp: (k, op) => http('POST', '/api/book/review?' + qs(keyOf(k)), op),
     listTemplates: () => http('GET', '/api/templates'),
     saveTemplate: (t) => http('PUT', '/api/templates', t),
     deleteTemplate: (id) => http('DELETE', '/api/templates?id=' + encodeURIComponent(id)),
@@ -117,6 +124,46 @@
   // ── Navegador (IndexedDB) ──────────────────────────────
   const IDX = 'books-index';
   const entry = (k, st) => ({ key: k.id, clienteSlug: k.cliente, ano: k.ano, mes: k.mes, areaSlug: k.area, cliente: st.meta.cliente || k.cliente, area: st.meta.area || k.area, template: st.template || '', updatedAt: st.savedAt || Date.now(), createdAt: st.createdAt || Date.now() });
+  /** Histórico de versões sem servidor (IndexedDB): mesmas regras do servidor (js/core/book-history.js). */
+  const localHistory = {
+    idx: async (id) => (await P.get('versions:' + id)) || { list: [] },
+    async store(id, idx, st, meta) {
+      const H = BT.bookHistory, v = H.entry(st, meta);
+      await P.set(`version:${id}|${v.vid}`, st);
+      const { keep, drop } = H.prune([v, ...idx.list]);
+      idx.list = keep; await P.set('versions:' + id, idx);
+      for (const x of drop) await P.del(`version:${id}|${x.vid}`);
+      return v;
+    },
+    async beforeSave(k) {
+      const H = BT.bookHistory, idx = await localHistory.idx(k.id), now = Date.now();
+      if (!H.due(idx.list, now, idx.checkedAt)) return;
+      const prev = await P.get('book:' + k.id); if (!prev) return;
+      if (idx.list[0] && idx.list[0].fp === H.fingerprint(prev)) { idx.checkedAt = now; await P.set('versions:' + k.id, idx); return; }
+      await localHistory.store(k.id, idx, prev, { kind: 'auto' });
+    },
+    async snapshot(k, body) {
+      const st = await P.get('book:' + k.id); if (!st) throw new Error('Book não encontrado.');
+      const kind = body.kind === 'restore' ? 'restore' : 'manual';
+      return localHistory.store(k.id, await localHistory.idx(k.id), st, { kind, label: String(body.label || '').trim() || (kind === 'restore' ? 'Antes de restaurar' : 'Versão salva'), by: body.author || '' });
+    },
+    async list(k) {
+      const st = await P.get('book:' + k.id), H = BT.bookHistory;
+      return { current: st ? Object.assign({ fp: H.fingerprint(st), savedAt: st.savedAt || 0 }, H.summary(st)) : null, versions: (await localHistory.idx(k.id)).list };
+    },
+    async get(k, vid) {
+      const st = await P.get(`version:${k.id}|${vid}`); if (!st) throw new Error('Versão não encontrada (pode ter saído do histórico).');
+      return { vid, state: st, info: (await localHistory.idx(k.id)).list.find((x) => x.vid === vid) || null };
+    },
+    async remove(k, vid) {
+      const idx = await localHistory.idx(k.id); idx.list = idx.list.filter((x) => x.vid !== vid);
+      await P.set('versions:' + k.id, idx); await P.del(`version:${k.id}|${vid}`); return { ok: true };
+    },
+    async forget(id) {
+      for (const v of (await localHistory.idx(id)).list) await P.del(`version:${id}|${v.vid}`);
+      await P.del('versions:' + id); await P.del('review:' + id);
+    }
+  };
   const noCloud = () => { throw new Error('Conexões de cloud exigem o servidor: rode "npm run dev" e acesse http://localhost:5173'); };
   const local = {
     async listClients() {
@@ -132,23 +179,36 @@
     async getBook(k) { return (await P.get('book:' + keyOf(k).id)) || null; },
     async saveBook(k, st) {
       k = keyOf(k); st.savedAt = Date.now(); st.createdAt = st.createdAt || st.savedAt;
+      await localHistory.beforeSave(k);
       await P.set('book:' + k.id, st);
       const idx = ((await P.get(IDX)) || []).filter((e) => e.key !== k.id); idx.push(entry(k, st)); await P.set(IDX, idx);
       return { savedAt: st.savedAt };
     },
-    async deleteBook(k) { k = keyOf(k); await P.del('book:' + k.id); await P.set(IDX, ((await P.get(IDX)) || []).filter((e) => e.key !== k.id)); },
+    async deleteBook(k) { k = keyOf(k); await P.del('book:' + k.id); await localHistory.forget(k.id); await P.set(IDX, ((await P.get(IDX)) || []).filter((e) => e.key !== k.id)); },
     async deleteYear(c, ano) {
       const all = (await P.get(IDX)) || [], gone = all.filter((e) => e.clienteSlug === slug(c) && e.ano === String(ano));
-      for (const e of gone) await P.del('book:' + e.key);
+      for (const e of gone) { await P.del('book:' + e.key); await localHistory.forget(e.key); }
       await P.set(IDX, all.filter((e) => !gone.includes(e)));
       return { books: gone.length };
     },
     async deleteClient(c) {
       const all = (await P.get(IDX)) || [], gone = all.filter((e) => e.clienteSlug === slug(c));
-      for (const e of gone) await P.del('book:' + e.key);
+      for (const e of gone) { await P.del('book:' + e.key); await localHistory.forget(e.key); }
       await P.set(IDX, all.filter((e) => !gone.includes(e)));
       await P.set('clients-extra', ((await P.get('clients-extra')) || []).filter((x) => x.slug !== slug(c)));
       return { books: gone.length };
+    },
+    listVersions: (k) => localHistory.list(keyOf(k)),
+    getVersion: (k, vid) => localHistory.get(keyOf(k), vid),
+    saveVersion: (k, body) => localHistory.snapshot(keyOf(k), body || {}),
+    deleteVersion: (k, vid) => localHistory.remove(keyOf(k), vid),
+    async getReview(k) { return BT.bookHistory.normReview(await P.get('review:' + keyOf(k).id)); },
+    async reviewOp(k, op) {
+      const id = keyOf(k).id;
+      const d = BT.bookHistory.applyReview(await P.get('review:' + id), op, { id: '', name: op.author || 'Anônimo', admin: true });
+      const last = d.last; delete d.last;
+      await P.set('review:' + id, d);
+      return Object.assign({}, d, { last });
     },
     async getSession() { return null; },
     async saveSession() {},
