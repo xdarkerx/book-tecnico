@@ -172,6 +172,13 @@
     const incr = pol.reduce((n, x) => n + (x.incr || 0), 0); const full = pol.reduce((n, x) => n + (x.full || 0), 0); const sched = pol.reduce((n, x) => n + (x.sched || 0), 0);
     return { mode, list, byGroup, incr, full, sched, ok: jobs.filter((x) => x.ok === true).length, fail: jobs.filter((x) => x.ok === false).length };
   }
+  /** Resumo do backup em HTML (o texto escrito no editor, ou o automático). */
+  function bkResumo(d, M) {
+    if ((d.resumo || '').trim()) return esc(d.resumo.trim());
+    return M.mode === 'pol'
+      ? `<b>${M.list.length} política${M.list.length !== 1 ? 's' : ''} personalizada${M.list.length !== 1 ? 's' : ''}</b> em <b>${groupCount(d.provider, M.byGroup.length)}</b>${M.sched ? `, com <b>${M.sched} agendamento${M.sched !== 1 ? 's' : ''}</b>${M.incr || M.full ? `: <b>${M.incr} incrementa${M.incr !== 1 ? 'is' : 'l'}</b> e <b>${M.full} Full</b>` : ''}` : ''}.${d.provider === 'oci' ? ' As políticas padrão Oracle (Gold, Silver e Bronze) não entram nessa contagem.' : ''}`
+      : `<b>${M.list.length} backup${M.list.length !== 1 ? 's' : ''}</b> no período em <b>${groupCount(d.provider, M.byGroup.length)}</b>: <b>${M.ok}</b> concluído${M.ok !== 1 ? 's' : ''}${M.fail ? ` e <b>${M.fail}</b> com falha` : ' e nenhuma falha'}.`;
+  }
   function bkHtml(d) {
     const show = Object.assign({ kpis: true, grupos: true, resumo: true }, d.show);
     const M = bkModel(d); const P = d.providerLabel || 'Cloud'; const G = groupWord(d.provider);
@@ -187,12 +194,7 @@
       const max = M.byGroup[0][1]; const w = M.mode === 'pol' ? ['política', 'políticas'] : ['backup', 'backups'];
       out += `<div class="ipn-card"><div class="ipn-h">Distribuição por ${d.provider === 'oci' ? 'compartimento' : 'grupo'}</div><div class="ipn-rule"></div>${M.byGroup.map(([g, n], i) => `<div class="ipn-bkrow"><div class="ipn-bn">${esc(g)}</div><div class="ipn-track big"><span style="width:${Math.max(3, (n / max) * 100)}%;background:${GRAD[Math.min(i, GRAD.length - 1)]}"></span></div><div class="ipn-bkv"><b style="color:${i ? C.blue : C.p}">${n}</b><span>${n === 1 ? w[0] : w[1]}</span></div></div>`).join('')}</div>`;
     }
-    if (show.resumo) {
-      const txt = (d.resumo || '').trim() || (M.mode === 'pol'
-        ? `<b>${M.list.length} política${M.list.length !== 1 ? 's' : ''} personalizada${M.list.length !== 1 ? 's' : ''}</b> em <b>${groupCount(d.provider, M.byGroup.length)}</b>${M.sched ? `, com <b>${M.sched} agendamento${M.sched !== 1 ? 's' : ''}</b>${M.incr || M.full ? `: <b>${M.incr} incrementa${M.incr !== 1 ? 'is' : 'l'}</b> e <b>${M.full} Full</b>` : ''}` : ''}.${d.provider === 'oci' ? ' As políticas padrão Oracle (Gold, Silver e Bronze) não entram nessa contagem.' : ''}`
-        : `<b>${M.list.length} backup${M.list.length !== 1 ? 's' : ''}</b> no período em <b>${groupCount(d.provider, M.byGroup.length)}</b>: <b>${M.ok}</b> concluído${M.ok !== 1 ? 's' : ''}${M.fail ? ` e <b>${M.fail}</b> com falha` : ' e nenhuma falha'}.`);
-      out += note((d.resumo || '').trim() ? esc(txt) : txt);
-    }
+    if (show.resumo) out += note(bkResumo(d, M));
     out += src(['Fonte: Inventário ' + P, (d.regions || []).length ? 'Região ' + d.regions.map(regionName).join(' + ') : '', d.fetchedAt ? 'Coleta em ' + d.fetchedAt : '', d.period ? d.period.replace(' ', '/') : ''].filter(Boolean).join(' · '), d);
     return `<div class="ipn">${out}</div>`;
   }
@@ -256,6 +258,63 @@
       + wTable([vmGroupWord(d.provider).replace(/^./, (c) => c.toUpperCase()), 'VMs'], M.groups.map(([g, x]) => [g, String(x)]))
       + wTable(['Sistema operacional', 'VMs'], M.os.map(([g, x]) => [g, String(x)]));
   }
+
+  // ── Apresentação: os mesmos indicadores, distribuições e resumo do painel (sem o desenho) ──
+  //   { kpis: [{ label, value, foot, tone }], bars: [{ title, rows: [{ name, value, label, detail }] }], insights, notes }
+  const TONE = { [C.p]: 'purple', [C.blue]: 'cyan', [C.sky]: 'cyan', [C.green]: 'cyan', [C.orange]: 'amber', [C.red]: 'red' };
+  const plain = (html) => String(html || '').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();
+  /** list = [[chave, cor, valor, rótulo, rodapé]]: só os indicadores ligados no editor (e os que têm dado) */
+  const dKpis = (d, list) => (on(d, 'kpis') ? list.filter((x) => x && on(d, 'k_' + x[0])).map(([, color, value, label, foot]) => ({ label, value: String(value), foot: foot || '', tone: TONE[color] || 'purple', prio: 2 })) : []);
+  const dBars = (title, rows, unit = (v) => nf(v)) => (rows.length ? [{ title, rows: rows.map((r) => ({ name: r.label, value: r.value, label: unit(r.value), detail: r.detail || '' })), more: rows.length > 6 ? `+ ${rows.length - 6} item(ns)` : '' }] : []);
+  const deck = {
+    'backup-panel'(d) {
+      const M = bkModel(d); const P = d.providerLabel || 'Cloud'; const G = groupWord(d.provider);
+      const w = M.mode === 'pol' ? ['política', 'políticas'] : ['backup', 'backups'];
+      return {
+        kpis: dKpis(d, M.mode === 'pol'
+          ? [['total', C.p, M.list.length, 'Políticas configuradas', 'Personalizadas · ' + P], ['grupos', C.p, M.byGroup.length, G, 'Com políticas próprias'], ['a', C.blue, M.incr || (M.full ? 0 : M.sched), M.incr || M.full ? 'Incrementais' : 'Agendamentos', 'Agendamentos'], M.incr || M.full ? ['b', C.blue, M.full, 'Full', 'Agendamentos'] : null]
+          : [['total', C.p, M.list.length, 'Backups no período', P], ['a', C.green, M.ok, 'Concluídos', 'com sucesso'], ['b', M.fail ? C.red : C.green, M.fail, 'Com falha', 'no período'], ['grupos', C.p, M.byGroup.length, G, 'com backup']]),
+        bars: on(d, 'grupos') ? dBars(`Distribuição por ${d.provider === 'oci' ? 'compartimento' : 'grupo'}`, M.byGroup.map(([g, n]) => ({ label: g, value: n })), (n) => `${n} ${n === 1 ? w[0] : w[1]}`) : [],
+        notes: on(d, 'resumo') ? [plain(bkResumo(d, M))] : []
+      };
+    },
+    'object-storage'(d) {
+      const M = osModel(d); const P = d.providerLabel || 'Cloud'; const gw = d.provider === 'oci' ? 'compartimento' : 'grupo';
+      const lead = M.byVol[0];
+      return {
+        kpis: dKpis(d, [['buckets', C.p, M.b.length, 'Buckets', 'inventariados'], ['volume', C.blue, sizeTxt(M.total), 'Volume total', 'armazenados'], ['grupos', C.p, M.byCount.length, groupWord(d.provider), 'com buckets'], ['regioes', C.green, M.regions.length, 'Regiões ' + P, M.regions.map(regionName).join(' + ')]]),
+        bars: [...(on(d, 'grupos') ? dBars(`Buckets por ${gw}`, M.byCount.map(([g, x]) => ({ label: g, value: x.n, detail: pctTxt(Math.round((x.n / (M.b.length || 1)) * 1000) / 10) + ' do total' }))) : []),
+          ...(on(d, 'volume') ? dBars('Distribuição do volume', M.byVol.map(([g, x]) => ({ label: g, value: x.gb })), sizeTxt) : [])],
+        notes: on(d, 'nota') && lead ? [`${lead[0]} concentra ${pctTxt(Math.round((lead[1].gb / (M.total || 1)) * 1000) / 10)} do volume armazenado (${sizeTxt(M.total)} em ${M.b.length} bucket${M.b.length !== 1 ? 's' : ''}).`] : []
+      };
+    },
+    'vm-panel'(d) {
+      const M = vmModel(d); const n = M.v.length; const cpuL = d.provider === 'oci' ? 'OCPUs' : 'vCPUs';
+      const nGrp = M.groups.filter(([g]) => g !== '—').length;
+      const sup = M.sup.semSuporte.length;
+      return {
+        kpis: dKpis(d, [['cpu', C.blue, nf(M.cpu, M.cpu % 1 ? 1 : 0), cpuL, 'alocadas'], ['ram', C.sky, sizeTxt(M.ram), 'Memória', 'alocada'], ['grupos', C.p, nGrp, VM_GROUP[d.provider] || 'Grupos', 'com VMs'], ['suporte', sup ? C.red : C.green, sup, 'SO sem suporte', M.sup.atencao.length ? M.sup.atencao.length + ' com fim em até 12 meses' : 'do fabricante']]
+          .filter((x) => (x[0] === 'cpu' ? M.cpu : x[0] === 'ram' ? M.ram : x[0] === 'grupos' ? nGrp : true))),
+        bars: [...(on(d, 'grupos') && nGrp ? dBars(`VMs por ${vmGroupWord(d.provider)}`, M.groups.map(([g, x]) => ({ label: g, value: x, detail: pctTxt(Math.round((x / (n || 1)) * 1000) / 10) + ' do total' }))) : []),
+          ...(on(d, 'so') && n ? dBars('Sistemas operacionais', M.os.map(([k, x]) => ({ label: k, value: x })), (x) => `${x} VM${x !== 1 ? 's' : ''}`) : []),
+          ...(on(d, 'ambientes') && M.envs.length > 1 ? dBars('Ambientes', M.envs.map(([k, x]) => ({ label: k, value: x }))) : [])],
+        insights: on(d, 'suporte') ? [...M.sup.semSuporte.map((x) => ({ tone: 'risk', title: x.name, text: `${x.os || 'SO desconhecido'} · sem suporte do fabricante${x.eos ? ' desde ' + x.eos : ''}` })), ...M.sup.atencao.map((x) => ({ tone: 'warn', title: x.name, text: `${x.os || 'SO desconhecido'}${x.eos ? ' · suporte até ' + x.eos : ' · fim de suporte em até 12 meses'}` }))] : [],
+        notes: n && on(d, 'resumo') ? [`${n} VM${n !== 1 ? 's' : ''}, ${M.on} ligada${M.on !== 1 ? 's' : ''}${M.off ? ` e ${M.off} desligada${M.off !== 1 ? 's' : ''}` : ''}${M.cpu ? `, com ${nf(M.cpu, M.cpu % 1 ? 1 : 0)} ${cpuL}` : ''}${M.ram ? ` e ${sizeTxt(M.ram)} de memória alocados` : ''}.${sup ? ` ${sup} com SO sem suporte do fabricante.` : ''}`] : []
+      };
+    },
+    'storage-health'(d) {
+      const M = healthModel(d); const n = M.devs.length; const att = n - M.count('ok');
+      const fw = (d.firmwareNote || '').trim() || (M.fw ? `${M.fw} storage(s) com atualização de firmware disponível.` : '');
+      return {
+        kpis: dKpis(d, [['eq', C.p, n, 'Equipamentos', 'inventariados'], ['loc', C.blue, M.locals.length, 'Localidades', 'unidades'], ['ok', C.green, M.count('ok'), 'Sem alerta', 'do parque'], ['att', C.orange, att, 'Com ponto de atenção', 'do parque'], ['crit', C.red, M.count('crit'), 'Críticos', 'equipamentos']]),
+        bars: [...(on(d, 'capacidade') ? dBars('Capacidade crítica', M.capList.map((x) => ({ label: x.name, value: x.pct, detail: x.local !== 'Sem localidade' ? x.local : '' })), pctTxt) : []),
+          ...(on(d, 'origem') && att ? dBars('Origem dos pontos de atenção', [{ label: 'Hardware / degradação', value: M.count('hw') }, { label: 'Capacidade crítica', value: M.count('cap') }, { label: 'Crítico / indisponibilidade', value: M.count('crit') }].filter((x) => x.value)) : []),
+          ...(on(d, 'local') && M.locals.length > 1 ? dBars('Equipamentos por localidade', M.byLocal.map((l) => ({ label: l.local, value: l.n, detail: resumo(l.c) }))) : [])],
+        insights: on(d, 'pontos') ? M.crit.map((x) => ({ tone: 'risk', title: x.name + (x.local !== 'Sem localidade' ? ` (${x.local})` : ''), text: critText(x) })) : [],
+        notes: fw ? [fw] : []
+      };
+    }
+  };
 
   // ── Word: cards e barras viram tabelas ──
   const wTitle = (t) => `<p style="font-family:Consolas,monospace;font-size:9pt;font-weight:bold;color:#5E3FE1;text-transform:uppercase;margin:12pt 0 5pt">${esc(t)}</p>`;
@@ -553,5 +612,6 @@
   });
 
   infra.fromTable = { FROM, resolve, autoMap, tableRows };
+  infra.deck = deck;
   BT.blocks.infra = infra;
 })(window.BT);
