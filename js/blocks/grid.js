@@ -167,7 +167,7 @@
   }
 
   BT.blocks.register('grid', {
-    label: 'Grade (colunas)', icon: '▦', desc: '1, 2 ou 3 blocos por linha, com largura ajustável', order: 58,
+    label: 'Grade (colunas)', icon: '▦', desc: '1, 2 ou 3 blocos por linha, com largura ajustável', order: 1000, // sempre por último nos menus de blocos
     create: () => ({ title: '', cols: 2, widths: [50, 50], cells: [[], []] }),
     isEmpty: (b) => !(b.data.cells || []).some((c) => visibleIn(c).length),
     editor, render, word, normalize, resize

@@ -957,6 +957,10 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     const d = G.normalize({ cols: 2, widths: [80, 80, 10], cells: [[{ id: 'a', type: 'tnote', include: true, data: { html: '<p>A</p>' } }], [{ id: 'g2', type: 'grid', data: {} }], [{ id: 'c', type: 'tnote', include: true, data: { html: '<p>C</p>' } }]] });
     assert.deepStrictEqual(J([d.cells.length, d.cells[1].map((b) => b.id), d.widths]), [2, ['c'], [50, 50]]); // grade dentro de grade sai; coluna 3 vai para a 2
     ok('grade: menos colunas move os blocos para a última coluna; larguras somam 100%; grade não entra em grade');
+    { const all = fs.readdirSync(path.join(__dirname, '..', 'js', 'blocks')).map((f) => fs.readFileSync(path.join(__dirname, '..', 'js', 'blocks', f), 'utf8')).join('\n');
+      const orders = [...all.matchAll(/\border: (\d+)/g)].map((m) => +m[1]);
+      assert.strictEqual(Math.max(...orders), G.order); assert.strictEqual(orders.filter((o) => o === G.order).length, 1); }
+    ok('grade: fica por último no menu de blocos');
     assert.deepStrictEqual(G.resize([50, 50], 0, 20), [70, 30]); assert.deepStrictEqual(G.resize([50, 50], 0, 60), [85, 15]);
     ok('grade: arrastar o divisor muda as duas colunas vizinhas (com largura mínima)');
     const blk = { id: 'G', type: 'grid', include: true, data: d };
