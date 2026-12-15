@@ -7,11 +7,11 @@
     else if (e.target.closest('.dropdown-menu button')) e.target.closest('.dropdown').classList.remove('open');
   });
 
-  /** Menu de contexto flutuante: items = [{label, onClick} | 'hr'] */
+  /** Menu de contexto flutuante: items = [{label, onClick, disabled?, title?} | {head: 'Título'} | 'hr'] (null/false são ignorados) */
   BT.ui.contextMenu = function (x, y, items) {
     document.querySelectorAll('.col-menu').forEach((m) => m.remove());
-    const menu = BT.h('div', { class: 'col-menu' }, items.map((it) => it === 'hr' ? BT.h('hr') :
-      BT.h('button', { onclick: () => { menu.remove(); it.onClick(); } }, it.label)));
+    const menu = BT.h('div', { class: 'col-menu', role: 'menu' }, items.filter(Boolean).map((it) => it === 'hr' ? BT.h('hr') : it.head ? BT.h('div', { class: 'col-menu-hd' }, it.head) :
+      BT.h('button', { role: 'menuitem', disabled: it.disabled || null, title: it.title || null, onclick: () => { menu.remove(); it.onClick(); } }, it.label)));
     document.body.appendChild(menu);
     const r = menu.getBoundingClientRect();
     menu.style.left = Math.min(x, window.innerWidth - r.width - 8) + 'px';

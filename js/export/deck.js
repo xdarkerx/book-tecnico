@@ -1,6 +1,8 @@
 /* ═══ Exportar Apresentação (slides 16:9 no template de apresentação inventCloud, tema claro) ═══
  * Não copia as planilhas: cada seção vira um slide com o resumo dela —
  *   indicadores (KPIs) · barras (distribuição ou maiores itens) · destaques · leitura (texto da seção).
+ * Gráficos, topologias (de rede e livre) e imagens entram como são no book: logo depois do resumo da seção, um slide
+ * por gráfico/topologia e as imagens em grade (até 4 por slide). Ver VISUAL e visualSlides abaixo.
  * Saídas:
  *   - HTML: arquivo único com os slides (setas, tela cheia, visão geral, Gerar PDF e Gerar PPTX do próprio template);
  *   - PowerPoint: o mesmo HTML é aberto num quadro invisível e o gerador do template (assets/deck/js/deck-pptx.js)
@@ -101,17 +103,9 @@
   const SUMMARY = {
     kpi: (b) => ({ kpiBlock: true, kpis: (b.data.items || []).filter((i) => String(i.value ?? '').trim()).map((i) => ({ label: i.label || b.data.title || 'Indicador', value: i.value, foot: b.data.title || '', prio: 3 })) }),
     table: tableSummary,
-    chart(b, section, ctx) {
-      const r = BT.blocks.chartData(b.data, ctx.state); const s = (r.series || [])[0];
-      if (!s) return {};
-      const rows = r.labels.map((l, i) => ({ name: String(l), value: num(s.values[i]) })).filter((x) => x.value);
-      if (!['line', 'area', 'combo', 'radar'].includes(b.data.kind)) rows.sort((a, c) => c.value - a.value);
-      const unit = b.data.unit ? ' ' + b.data.unit : '';
-      return rows.length ? { bars: [{ title: b.data.title || s.name || section.title, rows: rows.map((x) => Object.assign(x, { label: fmt(x.value) + unit })) }] } : {};
-    },
+    // gráfico e imagem: não entram no resumo; viram slides próprios com o desenho do book (VISUAL)
     callout: (b) => ({ insights: [{ tone: b.data.tone, title: b.data.title || { info: 'Nota', ok: 'Ponto positivo', warn: 'Atenção', risk: 'Risco' }[b.data.tone] || 'Destaque', text: strip(b.data.html) }] }),
     text: (b) => ({ notes: [strip(b.data.html)] }),
-    image: (b) => { const im = (b.data.images || []).find((x) => BT.safeSrc(x.src)); return im ? { image: { src: BT.safeSrc(im.src), caption: im.caption || '', title: b.data.title || im.caption } } : {}; },
     score(b) {
       const S = BT.blocks.scoreScale; const d = b.data;
       const items = (d.items || []).filter((i) => S.value(i) != null);
@@ -204,10 +198,46 @@
     }
   });
 
-  /** Junta o resumo dos blocos de uma seção. */
+  // ── gráficos, topologias e imagens como aparecem no book ──
+  // Cada função devolve [{ kind: 'figure', title, src }] ou [{ kind: 'images', title, images: [{ src, caption }] }].
+  // O desenho vai como imagem SVG (data URI): no HTML aparece nítido; no PPTX o gerador do template vira PNG.
+  const svgSrc = (svg) => (svg && /^<svg/.test(svg) ? BT.charts.dataUri(svg) : '');
+  const drawn = (svg) => svg && !/Sem redes para desenhar|Desenho vazio/.test(svg);
+  const VISUAL = {
+    chart(b, section, ctx) {
+      const C = BT.blocks.get('chart'); const s = C && C.chartSvg ? C.chartSvg(b.data, ctx.state, 720) : '';
+      return svgSrc(s) ? [{ kind: 'figure', title: b.data.title || section.title, src: svgSrc(s) }] : [];
+    },
+    topology(b, section) {
+      const s = BT.blocks.topologySvg ? BT.blocks.topologySvg(b.data, 1400) : '';
+      return drawn(s) ? [{ kind: 'figure', title: b.data.title || section.title, src: svgSrc(s) }] : [];
+    },
+    image(b, section) {
+      const images = (b.data.images || []).map((im) => ({ src: BT.safeSrc(im.src), caption: im.caption || '' })).filter((x) => x.src);
+      return images.length ? [{ kind: 'images', title: b.data.title || section.title, images }] : [];
+    }
+  };
+  VISUAL.diagram = VISUAL.topology;
+  /** Gráficos, topologias e imagens dos blocos da seção (também os que estão dentro de uma grade). */
+  function visualsOf(section, blocks, ctx) {
+    const out = [];
+    const walk = (list) => list.forEach((b) => {
+      if (!b || b.include === false || BT.blocks.isEmpty(b)) return;
+      if (b.type === 'grid') return walk(BT.blocks.gridChildren ? BT.blocks.gridChildren(b) : []);
+      const fn = VISUAL[b.type]; if (!fn) return;
+      try { out.push(...fn(b, section, ctx)); } catch (e) { console.warn('apresentação: desenho do bloco', b.type, e); }
+    });
+    walk(blocks);
+    return out;
+  }
+
+  /** Junta o resumo dos blocos de uma seção (blocos dentro de uma grade contam como blocos da seção). */
   function summarize(section, blocks, ctx) {
     const m = { kpis: [], bars: [], insights: [], details: [], notes: [], image: null, kpiBlock: false };
-    blocks.forEach((b) => {
+    const flat = [];
+    const walk = (list) => list.forEach((b) => { if (b && b.type === 'grid') walk((BT.blocks.gridChildren ? BT.blocks.gridChildren(b) : []).filter((c) => c.include !== false && !BT.blocks.isEmpty(c))); else flat.push(b); });
+    walk(blocks);
+    flat.forEach((b) => {
       const fn = SUMMARY[b.type]; if (!fn) return;
       let r = {}; try { r = fn(b, section, ctx) || {}; } catch (e) { console.warn('apresentação: bloco', b.type, e); }
       if (r.kpiBlock) { if (!m.kpiBlock) m.kpis = []; m.kpiBlock = true; } // indicadores escritos no book têm prioridade sobre os calculados
@@ -237,6 +267,23 @@
     const body = `<div class="slide-body body-stack">${kpiRow(m.kpis)}${midHtml}${note(lead, tone)}</div>`;
     const title = group.provider && BT.data.providers[group.provider] ? BT.data.providers[group.provider].label : group.title;
     return slide('s' + idx, `${title}${group.account ? ' · ' + group.account : ''} · ${M.nome}`, section.title, M.mesRef, body, section.icon || group.icon);
+  }
+
+  /** Slides dos desenhos: gráfico/topologia ocupam o slide inteiro; imagens em grade de até 4. */
+  const figureCard = (src, alt, caption) => `<article class="info-card image-card deck-fig"><div class="img-frame"><img src="${src}" alt="${esc(clip(alt || '', 80))}"></div>${caption ? `<div class="img-caption">${esc(clip(caption, 140))}</div>` : ''}</article>`;
+  function visualSlides(group, section, v, M, n) {
+    const gname = group.provider && BT.data.providers[group.provider] ? BT.data.providers[group.provider].label : group.title;
+    const eyebrow = `${gname}${group.account ? ' · ' + group.account : ''} · ${M.nome}`;
+    const sub = v.title !== section.title ? `${section.title} · ${M.mesRef}` : M.mesRef;
+    const ic = section.icon || group.icon;
+    if (v.kind === 'figure') return [slide('v' + n(), eyebrow, v.title, sub, `<div class="slide-body body-stack"><div class="grow deck-figs n1">${figureCard(v.src, v.title)}</div></div>`, ic)];
+    const out = [];
+    for (let i = 0; i < v.images.length; i += 4) {
+      const page = v.images.slice(i, i + 4);
+      const more = v.images.length > 4 ? ` (${i / 4 + 1}/${Math.ceil(v.images.length / 4)})` : '';
+      out.push(slide('v' + n(), eyebrow, v.title + more, sub, `<div class="slide-body body-stack"><div class="grow deck-figs n${page.length}">${page.map((im) => figureCard(im.src, im.caption || v.title, im.caption)).join('')}</div></div>`, ic));
+    }
+    return out;
   }
 
   /** Seção "leve": só alguns números, uma ficha curta e o texto — várias do mesmo menu cabem num slide só. */
@@ -308,15 +355,21 @@
     const all = [];
     parts.forEach(({ group, sections }) => sections.forEach(({ section, blocks }) => {
       const m = summarize(section, blocks, ctx);
-      if (hasContent(m)) all.push({ group, section, m });
+      const vis = visualsOf(section, blocks, ctx);
+      if (hasContent(m) || vis.length) all.push({ group, section, m, vis });
     }));
     const usedParts = parts.map((p) => Object.assign({}, p, { sections: p.sections.filter((s) => all.some((x) => x.section === s.section)) })).filter((p) => p.sections.length);
     // seções leves seguidas do mesmo menu: até 3 por slide; as demais, um slide cada
     const body = []; let pend = [];
-    const flush = () => { if (pend.length) body.push(lightSlide(pend[0].group, pend, M, body.length + 1)); pend = []; };
+    let seq = 0; const n = () => ++seq; // número de cada slide (ids únicos: s1, v2, s3…)
+    const flush = () => { if (pend.length) body.push(lightSlide(pend[0].group, pend, M, n())); pend = []; };
     all.forEach((x) => {
-      if (isLight(x.m)) { if (pend.length && (pend[0].group !== x.group || pend.length === 3)) flush(); pend.push(x); return; }
-      flush(); body.push(sectionSlide(x.group, x.section, x.m, M, body.length + 1));
+      if (hasContent(x.m)) {
+        if (isLight(x.m) && !x.vis.length) { if (pend.length && (pend[0].group !== x.group || pend.length === 3)) flush(); pend.push(x); return; }
+        flush(); body.push(sectionSlide(x.group, x.section, x.m, M, n()));
+      }
+      flush();
+      x.vis.forEach((v) => visualSlides(x.group, x.section, v, M, n).forEach((sl) => body.push(sl)));
     });
     flush();
     return { M, count: all.length, html: [cover(M, img), usedParts.length ? agenda(usedParts) : '', all.length ? executive(M, all) : '', ...body, thanks(img)].join('\n') };
@@ -363,6 +416,11 @@
 .insight-list.compact .insight{flex:0 0 auto;justify-content:flex-start}
 .hero-detail-value{text-align:right}
 .deck-card-note{margin:14px 0 0}
+.deck-figs{display:grid;gap:16px;min-height:0;grid-template-columns:1fr}
+.deck-figs.n2,.deck-figs.n4{grid-template-columns:1fr 1fr}.deck-figs.n3{grid-template-columns:1fr 1fr 1fr}.deck-figs.n4{grid-template-rows:1fr 1fr}
+.deck-fig{display:flex;flex-direction:column;min-height:0;height:100%}
+.deck-fig .img-frame{flex:1;min-height:0}
+.deck-fig img{max-width:100%;max-height:100%;object-fit:contain}
 </style></head><body class="book-skin">
 <main class="deck" id="deck"${client ? ` data-logo-cliente="${esc(client)}"` : ''}>
 ${S.html}
@@ -406,5 +464,5 @@ ${A.js.map((j) => `<script>${safeScript(j)}</script>`).join('\n')}
     } finally { frame.remove(); }
   };
 
-  BT.exporters.deck = { build, slides, summarize };
+  BT.exporters.deck = { build, slides, summarize, visualsOf };
 })(window.BT);

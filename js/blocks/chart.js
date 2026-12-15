@@ -26,7 +26,7 @@
   /** Lista todas as planilhas do book (para o seletor de origem). */
   function tablesOf(state) {
     const out = [];
-    (state.groups || []).forEach((g) => g.sections.forEach((s) => s.blocks.forEach((b) => {
+    (state.groups || []).forEach((g) => g.sections.forEach((s) => BT.blocks.deep(s.blocks).forEach((b) => {
       if (b.type !== 'table') return;
       const n = (b.data.rows || []).filter((r) => r.some((v) => String(v || '').trim())).length;
       out.push({ block: b, rows: n, label: `${g.title} › ${s.title}${b.data.title ? ' › ' + b.data.title : ''} (${n} linha${n === 1 ? '' : 's'} · ${(b.data.columns || []).slice(0, 3).map((c) => c.name).join(', ')}…)` });
@@ -34,7 +34,7 @@
     return out;
   }
   function findTable(state, id) {
-    for (const g of state.groups || []) for (const s of g.sections) for (const b of s.blocks) if (b.id === id) return b;
+    for (const g of state.groups || []) for (const s of g.sections) for (const b of BT.blocks.deep(s.blocks)) if (b.id === id) return b;
     return null;
   }
 

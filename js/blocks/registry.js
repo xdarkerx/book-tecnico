@@ -23,6 +23,14 @@
     list() { return Object.values(defs).sort((a, b) => a.order - b.order); },
 
     isEmpty(block) { const d = defs[block.type]; return !d || d.isEmpty(block); },
+
+    /** Blocos de uma lista + os que estão dentro de grades (recursivo). Use para achar planilha/KPI por id. */
+    deep(blocks) {
+      const out = [];
+      const walk = (arr) => (arr || []).forEach((b) => { if (!b) return; out.push(b); if (b.type === 'grid' && b.data) (b.data.cells || []).forEach(walk); });
+      walk(blocks);
+      return out;
+    },
     isContent(block) { const d = defs[block.type]; return !!d && d.content !== false; },
 
     /** Bloco aparece no book? (incluído + não vazio) */

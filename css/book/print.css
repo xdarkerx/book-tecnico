@@ -15,7 +15,7 @@
   .bsec{break-inside:auto}
   .bh1,.bh2,.bh3,.btbl-title{break-after:avoid}
   .bh1 + *,.bh2 + *{break-before:avoid}
-  .btbl tr,.bsc_,.biitem,.bcall,.bsg,.bchart,.bmon-card{break-inside:avoid}
+  .btbl tr,.bsc_,.bgrid-cell>*,.biitem,.bcall,.bsg,.bchart,.bmon-card{break-inside:avoid}
   .btbl thead{display:table-header-group}
   .btbl th{background:#171C37!important;color:#fff!important}
   .bsc_{background:linear-gradient(135deg,#f5f4ff,#eef3ff)!important}

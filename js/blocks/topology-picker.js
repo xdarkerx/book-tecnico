@@ -1,0 +1,147 @@
+/* ═══ Topologia: janela de ícones (por categoria) e lista de redes ═══
+ *
+ * Carregado DEPOIS de js/blocks/topology.js (usa BT.blocks.topo: EQ, iconSvg…).
+ *
+ *   BT.blocks.topoPicker.open({ d, title, current, onPick, tab })
+ *       d        dados do bloco (os ícones próprios ficam em d.extra.icons)
+ *       current  'firewall' | 'icon:<id>' (realça o atual)
+ *       onPick   (valor) → 'tipo' ou 'icon:<id>'; sem onPick a janela só gerencia "Meus ícones"
+ *       tab      categoria aberta ('mine' = Meus ícones)
+ *   BT.blocks.topoPicker.addIcon(d, src, nome)   guarda uma imagem (data: URL) no book → {id, name, src}
+ *   BT.blocks.topoPicker.fromLink(d, url)        baixa a imagem do link (pelo servidor, ou direto se o site deixar)
+ *   BT.blocks.topoPicker.checklist({...})        lista com busca, "todas / nenhuma" e contagem (redes, gateways…)
+ */
+(function (BT) {
+  const h = BT.h;
+  const T = () => BT.blocks.topo;
+  const ensure = (d) => (d.extra = Object.assign({ items: [], links: [], icons: [] }, d.extra || {}));
+  const ICON_OK = /^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,]/i;
+
+  async function addIcon(d, src, name) {
+    if (!ICON_OK.test(src)) { BT.ui.toast('Use uma imagem PNG, JPG, GIF, WEBP ou SVG.'); return null; }
+    // ícone pequeno: até 160 px de largura (o desenho usa 40×40; o resto é margem para o PDF ficar nítido)
+    if (!/^data:image\/(svg|gif)/i.test(src)) src = await BT.core.utils.compressImage(src, 160);
+    if (src.length > 400000) { BT.ui.toast('Ícone grande demais (máx. ~300 KB). Use uma imagem menor.'); return null; }
+    const ic = { id: BT.uid('ico'), name: String(name || 'Ícone').replace(/\.[^.]+$/, '').slice(0, 40), src };
+    ensure(d).icons.push(ic);
+    return ic;
+  }
+  async function fromLink(d, url) {
+    url = String(url || '').trim(); if (!url) return null;
+    try {
+      let src;
+      if (BT.api && BT.api.fetchImage) src = (await BT.api.fetchImage(url)).src;
+      else { // sem servidor: o navegador tenta baixar (só funciona se o site permitir — CORS)
+        const r = await fetch(url); if (!r.ok) throw new Error('O site respondeu ' + r.status);
+        src = await BT.core.utils.readAsDataURL(await r.blob());
+      }
+      const ic = await addIcon(d, src, decodeURIComponent(url.split(/[?#]/)[0].split('/').pop() || 'Ícone'));
+      if (ic) BT.ui.toast('Ícone importado e guardado no book ✓', { type: 'ok' });
+      return ic;
+    } catch (err) {
+      BT.ui.toast('Não consegui baixar a imagem: ' + (err.message || err) + (BT.api && BT.api.fetchImage ? '' : ' — baixe o arquivo e use "Enviar imagem".'));
+      return null;
+    }
+  }
+
+  /** Desenho de um tipo (ou ícone próprio) num quadrado, para botões e listas. */
+  const preview = (d, value, size = 40) => {
+    const svg = T().iconSvg(value, ensure(d).icons, size);
+    return h('span', { class: 'tpk-ic', html: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${svg}</svg>` });
+  };
+
+  function open({ d, title = 'Escolher ícone', current = '', onPick = null, tab = '', onChange = null }) {
+    const EQ = T().EQ;
+    const cats = (BT.topoIcons ? BT.topoIcons.CATS : []).map((c) => Object.assign({}, c, { kinds: c.kinds.filter((k) => EQ[k]) }));
+    // tipos que não estão em nenhuma categoria (novos em topology.js) aparecem em "Outros"
+    const listed = new Set(cats.flatMap((c) => c.kinds));
+    const rest = Object.keys(EQ).filter((k) => !listed.has(k));
+    if (rest.length) cats.push({ id: 'other', label: '➕ Outros', kinds: rest });
+    const curCat = current.startsWith('icon:') ? 'mine' : (cats.find((c) => c.kinds.includes(current)) || {}).id;
+    let at = tab || curCat || (cats[0] && cats[0].id) || 'mine', q = '';
+    const side = h('div', { class: 'tpk-side', role: 'tablist', 'aria-label': 'Categorias' });
+    const grid = h('div', { class: 'tpk-grid' });
+    const search = h('input', { class: 'inp', type: 'search', placeholder: '🔎 Buscar ícone (ex.: firewall, vpn, ec2, veeam)…', oninput: (e) => { q = e.target.value.trim().toLowerCase(); draw(); } });
+    const changed = () => { onChange && onChange(); };
+    const pick = (v) => { if (!onPick) return; m.close(); onPick(v); };
+    const tileBtn = (value, label, extra) => h('button', { type: 'button', class: 'tpk-tile' + (value === current ? ' on' : ''), title: label, onclick: () => pick(value), disabled: onPick ? null : true }, [preview(d, value), h('span', {}, label), extra || null]);
+    const nameOf = (k) => EQ[k][0].replace(/^\S+\s/, '');
+
+    function mine() {
+      const e = ensure(d);
+      const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml', multiple: true, style: { display: 'none' }, onchange: async (ev) => {
+        let last = null;
+        for (const f of ev.target.files) { if (f.size > 2 * 1024 * 1024) { BT.ui.toast(f.name + ': maior que 2 MB.'); continue; } last = (await addIcon(d, await BT.core.utils.readAsDataURL(f), f.name)) || last; }
+        ev.target.value = ''; if (last) { changed(); draw(); }
+      } });
+      const url = h('input', { class: 'inp inp-sm', placeholder: 'https://…/icone.png', onkeydown: (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); go(); } } });
+      const go = async () => { if (await fromLink(d, url.value)) { changed(); draw(); } };
+      return [
+        h('div', { class: 'tpk-add' }, [
+          file, h('button', { type: 'button', class: 'btn btn-sec btn-sm', onclick: () => file.click() }, '📁 Enviar imagem'),
+          url, h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: go }, '🔗 Importar do link')
+        ]),
+        h('div', { class: 'muted tpk-note' }, 'PNG, JPG, GIF, WEBP ou SVG. A imagem é copiada para dentro do book e desenhada em 40×40, sem distorcer. Serve para logotipos de fabricantes (Fortinet, Veeam, Oracle…).'),
+        e.icons.length ? h('div', { class: 'tpk-tiles' }, e.icons.map((ic) => tileBtn('icon:' + ic.id, ic.name,
+          h('span', { class: 'tpk-del', role: 'button', tabindex: '0', title: 'Apagar ícone (itens que o usam ficam com "?")', onclick: (ev) => { ev.stopPropagation(); e.icons = e.icons.filter((x) => x !== ic); changed(); draw(); } }, '✕'))))
+          : h('div', { class: 'muted tpk-empty' }, 'Nenhum ícone próprio ainda.')
+      ];
+    }
+
+    function draw() {
+      side.innerHTML = '';
+      [...cats, { id: 'mine', label: `🖼️ Meus ícones (${ensure(d).icons.length})` }].forEach((c) => side.appendChild(h('button', { type: 'button', role: 'tab', 'aria-selected': String(!q && c.id === at), class: 'tpk-cat' + (!q && c.id === at ? ' on' : ''), onclick: () => { at = c.id; q = ''; search.value = ''; draw(); } }, c.label)));
+      grid.innerHTML = '';
+      if (q) {
+        const hits = Object.keys(EQ).filter((k) => (k + ' ' + EQ[k][0]).toLowerCase().includes(q));
+        const mineHits = ensure(d).icons.filter((ic) => ic.name.toLowerCase().includes(q));
+        grid.append(h('div', { class: 'tpk-hd' }, `Resultados para “${q}”`),
+          hits.length || mineHits.length ? h('div', { class: 'tpk-tiles' }, [...hits.map((k) => tileBtn(k, nameOf(k))), ...mineHits.map((ic) => tileBtn('icon:' + ic.id, ic.name))])
+            : h('div', { class: 'muted tpk-empty' }, 'Nada encontrado. Em “Meus ícones” dá para enviar uma imagem ou importar de um link.'));
+        return;
+      }
+      if (at === 'mine') { grid.append(h('div', { class: 'tpk-hd' }, 'Meus ícones (guardados no book)'), ...mine()); return; }
+      const c = cats.find((x) => x.id === at) || cats[0];
+      grid.append(h('div', { class: 'tpk-hd' }, c.label), h('div', { class: 'tpk-tiles' }, c.kinds.map((k) => tileBtn(k, nameOf(k)))));
+    }
+    draw();
+    const m = BT.ui.modal.open({
+      title, size: 'lg',
+      body: [h('div', { class: 'tpk' }, [search, h('div', { class: 'tpk-body' }, [side, grid])])],
+      footer: [h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, onPick ? 'Cancelar' : 'Fechar')]
+    });
+    setTimeout(() => search.focus(), 30);
+    return m;
+  }
+
+  /** Lista de marcar com busca: items [{ id, label, sub, on }] · onToggle(id, ligado) · onAll(ligado). */
+  function checklist({ title, items, onToggle, onAll, empty = 'Nada para mostrar.' }) {
+    const box = h('div', { class: 'tchk' });
+    let q = '';
+    const head = h('div', { class: 'tchk-hd' });
+    const list = h('div', { class: 'tchk-list' });
+    const search = h('input', { class: 'inp inp-sm', type: 'search', placeholder: '🔎 Filtrar…', oninput: (e) => { q = e.target.value.trim().toLowerCase(); drawList(); } });
+    function drawHead() {
+      const on = items.filter((i) => i.on).length;
+      head.replaceChildren(...[ // replaceChildren escreve "null": tira os vazios antes
+        h('b', {}, title), h('span', { class: 'tchk-count' + (on < items.length ? ' part' : '') }, `${on} de ${items.length} no desenho`),
+        h('span', { class: 'grow' }),
+        items.length > 6 ? search : null,
+        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { items.forEach((i) => (i.on = true)); onAll(true); drawHead(); drawList(); } }, 'Todas'),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { items.forEach((i) => (i.on = false)); onAll(false); drawHead(); drawList(); } }, 'Nenhuma')].filter(Boolean));
+    }
+    function drawList() {
+      const shown = items.filter((i) => !q || (i.label + ' ' + (i.sub || '')).toLowerCase().includes(q));
+      list.replaceChildren(...(shown.length ? shown.map((i) => h('button', {
+        type: 'button', class: 'tchk-it' + (i.on ? ' on' : ''), 'aria-pressed': String(!!i.on), title: i.on ? 'Clique para esconder do desenho' : 'Clique para mostrar no desenho',
+        onclick: () => { i.on = !i.on; onToggle(i.id, i.on); drawHead(); drawList(); }
+      }, [h('span', { class: 'tchk-box' }, i.on ? '✓' : ''), h('span', { class: 'tchk-l' }, i.label), i.sub ? h('span', { class: 'tchk-sub' }, i.sub) : null]))
+        : [h('div', { class: 'muted', style: { fontSize: '12px', padding: '6px' } }, q ? 'Nada com esse filtro.' : empty)]));
+    }
+    drawHead(); drawList();
+    box.append(head, list);
+    return box;
+  }
+
+  BT.blocks.topoPicker = { open, addIcon, fromLink, preview, checklist };
+})(window.BT);

@@ -120,7 +120,7 @@
     copyState(src, mode) {
       const st = BT.core.utils.clone(src);
       const ids = {};
-      st.groups.forEach((g) => { g.id = BT.uid('grp'); g.sections.forEach((s) => { s.id = BT.uid('sec'); s.blocks.forEach((b) => {
+      st.groups.forEach((g) => { g.id = BT.uid('grp'); g.sections.forEach((s) => { s.id = BT.uid('sec'); BT.blocks.deep(s.blocks).forEach((b) => {
         const id = BT.uid('blk'); ids[b.id] = id; b.id = id;
         if (b.type === 'compare') { b.data.prev = null; b.data.against = null; } // o comparativo é relativo ao mês do book
         if (mode !== 'structure') return;
@@ -129,7 +129,7 @@
         if (b.type === 'kpi') b.data.items.forEach((i) => (i.value = ''));
         clearData(b, s);
       }); }); });
-      BT.core.utils.remapBlockRefs(st.groups.flatMap((g) => g.sections.flatMap((s) => s.blocks)), ids);
+      BT.core.utils.remapBlockRefs(st.groups.flatMap((g) => g.sections.flatMap((s) => BT.blocks.deep(s.blocks))), ids);
       st.ui = { route: 'cover' };
       return st;
     }

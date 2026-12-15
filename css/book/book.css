@@ -257,3 +257,8 @@
 .bsh-risk div{border:1px solid #eceaf8;border-top:3px solid var(--c);border-radius:9px;padding:7px 10px;background:#fff;text-align:center}
 .bsh-risk b{display:block;font-size:20px;font-weight:800;color:var(--c);line-height:1.1}.bsh-risk span{font-size:8.5px;color:#5f6788;text-transform:uppercase;letter-spacing:.5px}
 @media (max-width:700px){.bsh{grid-template-columns:1fr;justify-items:start}.bsh-ring{flex-direction:row;gap:12px}.bsh-risk{grid-template-columns:repeat(2,1fr);width:100%}}
+/* Grade: 1, 2 ou 3 blocos por linha (larguras vêm do bloco) */
+.bgrid{display:grid;gap:14px;align-items:start;margin:6px 0}
+.bgrid-cell{min-width:0}
+.bgrid-cell>:first-child{margin-top:0}
+@media (max-width:640px){.bgrid{grid-template-columns:1fr!important}}
