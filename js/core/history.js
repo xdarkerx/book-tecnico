@@ -89,16 +89,20 @@
 
   function step(from, to, verb) {
     if (S().readOnly) { BT.ui && BT.ui.toast && BT.ui.toast('Book aberto só para leitura: nada para desfazer.'); return false; }
-    capture();
+    // só a digitação pendente vira passo aqui. Um ajuste que um bloco faz sozinho ao aparecer na tela (sem
+    // touch) não conta como edição: antes ele virava um passo novo e apagava o que dava para refazer.
+    if (timer) capture();
     if (!from.length) return false;
     const it = from.pop();
     to.push({ snap: base, label: it.label });
     restoring = true;
     try {
       apply(it.snap);
-      base = snap(it.snap);
-      S().commit(null, 'history');
-    } finally { restoring = false; }
+      S().commit(null, 'history');   // redesenha já (os blocos podem completar o próprio conteúdo ao aparecer)
+    } finally {
+      base = snap(it.snap);          // a foto é tirada depois do redesenho, com esses ajustes incluídos
+      restoring = false;
+    }
     changed();
     if (BT.ui && BT.ui.toast) BT.ui.toast(`${verb === 'Desfeito' ? '↶' : '↷'} ${verb}: ${it.label}`, { ms: 2200 });
     return true;

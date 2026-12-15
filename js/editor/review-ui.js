@@ -17,9 +17,11 @@
   let doc = null, docKey = null;
   let panel = null, open_ = false;
   let scope = 'section', show = 'open';
-  let draft = null;              // { sec, blk, quote, where } comentário sendo escrito
+  let draft = null;              // { sec, blk, quote, where, text } comentário sendo escrito
   let replyTo = null, editing = null, replyText = '';
   let poll = null, busy = false;
+  let gen = 0, lastLoad = 0;     // gen conta as ações gravadas: uma leitura que começou antes não passa por cima delas
+  let focusNext = null;          // caixa de texto que acabou de abrir e recebe o foco no próximo desenho
 
   const key = () => S().sessionId;
   const H = () => BT.bookHistory;
@@ -47,24 +49,44 @@
 
   async function load(force) {
     const k = key();
-    if (!k) { doc = null; docKey = null; refreshAll(); return; }
+    if (!k) { if (open_) closePanel(); doc = null; docKey = null; refreshAll(); return; }
     if (!force && docKey === k && doc) return;
-    try { doc = await BT.api.getReview(k); docKey = k; }
-    catch (e) { if (docKey !== k) doc = H().emptyReview(); docKey = k; if (force && open_) BT.ui.toast('Não foi possível ler os comentários: ' + e.message, { type: 'err' }); }
+    const g = gen;
+    let d = null, err = null;
+    try { d = await BT.api.getReview(k); } catch (e) { err = e; }
+    if (key() !== k) return;                         // trocou de book enquanto lia: a resposta é do anterior
+    lastLoad = Date.now();
+    if (err) {
+      if (docKey !== k) { doc = H().emptyReview(); docKey = k; }
+      if (force && open_) BT.ui.toast('Não foi possível ler os comentários: ' + err.message, { type: 'err' });
+    } else if (g === gen || docKey !== k) { doc = H().normReview(d); docKey = k; }
+    else return;                                     // uma ação terminou no meio da leitura: o que ela trouxe é mais novo
     refreshAll();
   }
 
   async function act(op) {
     if (busy) return null;
     if (!(await ensureAuthor())) return null;
+    const k = key();
+    if (!k) return null;
     busy = true;
     try {
-      const d = await BT.api.reviewOp(key(), Object.assign({ author: meName() }, op));
-      doc = H().normReview(d); docKey = key();
+      const d = await BT.api.reviewOp(k, Object.assign({ author: meName() }, op));
+      if (key() !== k) return null;                  // trocou de book enquanto gravava
+      gen++; lastLoad = Date.now();
+      doc = H().normReview(d); docKey = k;
       refreshAll();
       return d;
     } catch (e) { BT.ui.toast(e.message, { type: 'err' }); return null; }
     finally { busy = false; }
+  }
+
+  /** Atualiza os comentários de tempos em tempos (outra pessoa comentando): a cada 45 s com o painel aberto,
+   *  a cada 2 min com ele fechado (só o número no botão 💬), e ao voltar para a aba. Nunca no meio da digitação. */
+  function tick(min) {
+    if (document.visibilityState !== 'visible' || !key() || busy) return;
+    if (open_ && (draft || replyTo || editing)) return;
+    if (Date.now() - lastLoad >= (min || (open_ ? 45000 : 120000))) load(true);
   }
 
   // ── onde está cada comentário ─────────────────────────
@@ -126,10 +148,9 @@
       const el = b.closest('.blk');
       quote = sel && !sel.isCollapsed && el && el.contains(sel.anchorNode) ? String(sel).trim().slice(0, 400) : '';
     }, onclick: () => {
-      const n = openItems().filter((c) => c.blk === block.id).length;
-      if (n && !quote) { scope = 'section'; show = 'open'; openPanel(); focusThreads(block.id); return; }
-      compose({ sec: section.id, blk: block.id, quote });
-      quote = '';
+      const q = quote; quote = '';
+      compose({ sec: section.id, blk: block.id, quote: q });
+      if (openItems().some((c) => c.blk === block.id)) focusThreads(block.id); // e destaca os que o bloco já tem
     } }, '💬');
     return b;
   }
@@ -150,29 +171,28 @@
     open_ = true; panel.hidden = false; document.body.classList.add('rv-open');
     load(true);
     drawPanel();
-    clearInterval(poll); poll = setInterval(() => { if (document.visibilityState === 'visible' && !draft && !replyTo && !editing) load(true); }, 45000);
   }
   function closePanel() {
-    open_ = false; draft = null; replyTo = null; editing = null;
+    open_ = false; draft = null; replyTo = null; editing = null; replyText = '';
     if (panel) panel.hidden = true;
     document.body.classList.remove('rv-open');
-    clearInterval(poll); poll = null;
   }
   const toggle = () => (open_ ? closePanel() : openPanel());
 
   async function compose(t) {
     if (!key()) return;
-    draft = Object.assign({ where: '' }, t);
+    // trocar o alvo com um texto já digitado leva o texto junto (não se perde o que foi escrito)
+    draft = Object.assign({ where: '', text: draft && draft.text ? draft.text : '' }, t);
     const f = S().findSection(t.sec);
     draft.where = f ? targetLabel(draft) : '';
     scope = 'section'; show = 'open';
+    focusNext = 'compose';
     if (!open_) openPanel(); else drawPanel();
-    setTimeout(() => { const ta = panel.querySelector('.rv-compose textarea'); if (ta) ta.focus(); }, 30);
   }
 
   function focusThreads(bid) {
     setTimeout(() => {
-      const el = panel && panel.querySelector(`.rv-item[data-blk="${bid}"]`);
+      const el = panel && panel.querySelector(`.rv-item[data-blk="${CSS.escape(bid)}"]`);
       if (el) { el.scrollIntoView({ block: 'nearest' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200); }
     }, 60);
   }
@@ -182,20 +202,27 @@
     if (!S().findSection(sec)) { BT.ui.toast('A seção deste comentário foi excluída.'); return; }
     if (S().state.ui.route !== sec) BT.editor.router.go(sec);
     setTimeout(() => {
-      const el = c.blk && document.querySelector(`.blk[data-bid="${c.blk}"]`);
+      const el = c.blk && document.querySelector(`.blk[data-bid="${CSS.escape(c.blk)}"]`);
       if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.add('blk-flash'); setTimeout(() => el.classList.remove('blk-flash'), 1600); }
     }, 80);
   }
 
   function drawPanel() {
     if (!panel) return;
-    const typing = panel.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA';
+    // redesenhar não pode tirar o foco de quem está digitando: volta para a mesma caixa (data-k), no mesmo ponto
+    const a = document.activeElement;
+    const typing = a && a.tagName === 'TEXTAREA' && panel.contains(a) && a.dataset.k ? { k: a.dataset.k, s: a.selectionStart, e: a.selectionEnd } : null;
+    const want = focusNext; focusNext = null;
     const scroll = panel.scrollTop;
     panel.innerHTML = '';
     setTimeout(() => {
       panel.scrollTop = scroll;
-      const ta = typing && panel.querySelector('textarea');
-      if (ta && document.activeElement !== ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+      const k = want || (typing && typing.k);
+      const ta = k && panel.querySelector(`textarea[data-k="${CSS.escape(k)}"]`);
+      if (!ta || document.activeElement === ta) return;
+      ta.focus();
+      if (typing && typing.k === k) ta.setSelectionRange(typing.s, typing.e);
+      else ta.setSelectionRange(ta.value.length, ta.value.length);
     }, 0);
     const st = doc ? doc.status : 'draft';
     const route = S().state && S().state.ui ? S().state.ui.route : 'cover';
@@ -238,7 +265,7 @@
 
   function composer() {
     // o texto fica no rascunho: o painel se redesenha (comentários de outra pessoa chegando) sem apagar o que foi digitado
-    const ta = h('textarea', { class: 'inp', rows: 3, maxlength: 4000, placeholder: 'O que precisa ser revisto? (Ctrl+Enter envia)', oninput: (e) => { if (draft) draft.text = e.target.value; } });
+    const ta = h('textarea', { class: 'inp', rows: 3, maxlength: 4000, 'data-k': 'compose', 'aria-label': 'Comentário', placeholder: 'O que precisa ser revisto? (Ctrl+Enter envia)', oninput: (e) => { if (draft) draft.text = e.target.value; } });
     ta.value = draft.text || '';
     const send = async () => {
       const text = ta.value.trim(); if (!text) { ta.focus(); return; }
@@ -268,8 +295,7 @@
     ]);
     const msg = (x, isReply) => {
       if (editing && editing.id === c.id && !isReply) {
-        const ta = h('textarea', { class: 'inp', rows: 3, maxlength: 4000, oninput: (e) => (editing.text = e.target.value) }); ta.value = editing.text != null ? editing.text : c.text;
-        setTimeout(() => ta.focus(), 20);
+        const ta = h('textarea', { class: 'inp', rows: 3, maxlength: 4000, 'data-k': 'edit:' + c.id, 'aria-label': 'Editar comentário', oninput: (e) => (editing.text = e.target.value) }); ta.value = editing.text != null ? editing.text : c.text;
         return h('div', { class: 'rv-msg' }, [ta, h('div', { class: 'rv-row' }, [h('span', { class: 'spacer' }),
           h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { editing = null; drawPanel(); } }, 'Cancelar'),
           h('button', { class: 'btn btn-primary btn-xs', onclick: async () => { if (await act({ op: 'edit', id: c.id, text: ta.value })) { editing = null; drawPanel(); } } }, 'Salvar')])]);
@@ -278,7 +304,7 @@
         h('div', { class: 'rv-by' }, [h('span', { class: 'rv-av' }, initials(x.by)), h('b', {}, x.by), h('span', { class: 'rv-sub' }, ' · ' + ago(x.at) + (x.editedAt ? ' · editado' : '')),
           h('span', { class: 'spacer' }),
           (mine(x) || isAdmin()) ? h('button', { class: 'rv-x', title: isReply ? 'Excluir resposta' : 'Excluir comentário', 'aria-label': 'Excluir', onclick: () => del(c, isReply ? x : null) }, '🗑') : null,
-          !isReply && mine(x) ? h('button', { class: 'rv-x', title: 'Editar', 'aria-label': 'Editar', onclick: () => { editing = { id: c.id }; drawPanel(); } }, '✎') : null]),
+          !isReply && mine(x) ? h('button', { class: 'rv-x', title: 'Editar', 'aria-label': 'Editar', onclick: () => { editing = { id: c.id }; focusNext = 'edit:' + c.id; drawPanel(); } }, '✎') : null]),
         h('div', { class: 'rv-text' }, x.text)
       ]);
     };
@@ -288,15 +314,14 @@
     c.replies.forEach((r) => el.append(msg(r, true)));
     if (c.resolved) el.append(h('div', { class: 'rv-sub', style: { margin: '4px 0 0' } }, `Resolvido por ${c.resolvedBy || '—'} · ${ago(c.resolvedAt)}`));
     if (replyTo === c.id) {
-      const ta = h('textarea', { class: 'inp', rows: 2, maxlength: 4000, placeholder: 'Responder… (Ctrl+Enter envia)', oninput: (e) => (replyText = e.target.value) });
+      const ta = h('textarea', { class: 'inp', rows: 2, maxlength: 4000, 'data-k': 'reply:' + c.id, 'aria-label': 'Resposta', placeholder: 'Responder… (Ctrl+Enter envia)', oninput: (e) => (replyText = e.target.value) });
       ta.value = replyText;
       const send = async () => { if (!ta.value.trim()) return ta.focus(); if (await act({ op: 'reply', id: c.id, text: ta.value })) { replyTo = null; replyText = ''; drawPanel(); } };
       ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); send(); } if (e.key === 'Escape') { e.stopPropagation(); replyTo = null; drawPanel(); } });
-      setTimeout(() => ta.focus(), 20);
       el.append(h('div', { class: 'rv-reply' }, [ta, h('div', { class: 'rv-row' }, [h('span', { class: 'spacer' }), h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { replyTo = null; drawPanel(); } }, 'Cancelar'), h('button', { class: 'btn btn-primary btn-xs', onclick: send }, 'Responder')])]));
     } else {
       el.append(h('div', { class: 'rv-acts' }, [
-        h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { replyTo = c.id; replyText = ''; drawPanel(); } }, '↩ Responder'),
+        h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { replyTo = c.id; replyText = ''; focusNext = 'reply:' + c.id; drawPanel(); } }, '↩ Responder'),
         c.resolved ? h('button', { class: 'btn btn-ghost btn-xs', onclick: () => act({ op: 'reopen', id: c.id }) }, 'Reabrir')
           : h('button', { class: 'btn btn-sec btn-xs', onclick: () => act({ op: 'resolve', id: c.id }) }, '✓ Resolver')
       ]));
@@ -322,15 +347,23 @@
     if (!doc || docKey !== key()) return null;
     const n = openItems().length, st = doc.status;
     if (!n && st !== 'review') return null;
-    const txt = n ? `Há ${n} comentário(s) de revisão aberto(s) neste book.` : 'Este book está "Em revisão".';
-    return h('div', { class: 'rv-export' }, [h('span', {}, '💬 ' + txt + ' Eles não aparecem no arquivo exportado.'),
-      h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { closeExport && closeExport(); scope = 'all'; show = 'open'; openPanel(); } }, 'Ver comentários')]);
+    const txt = n ? `Há ${n} comentário(s) de revisão aberto(s) neste book. Eles não aparecem no arquivo exportado.`
+      : 'Este book ainda está "Em revisão" (sem comentários abertos). Se a revisão terminou, marque-o como "Aprovado".';
+    return h('div', { class: 'rv-export' }, [h('span', {}, '💬 ' + txt),
+      h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { closeExport && closeExport(); scope = 'all'; show = 'open'; openPanel(); } }, n ? 'Ver comentários' : 'Abrir revisão')]);
   }
 
   // book aberto/trocado: lê os comentários; mudou a seção: redesenha o painel
-  BT.on('session:opened', () => { draft = null; replyTo = null; editing = null; load(true); });
-  BT.on('route', () => { draft = null; if (open_) drawPanel(); setTimeout(decorate, 0); });
-  BT.on('store:structure', () => setTimeout(decorate, 0));
+  BT.on('session:opened', () => {
+    draft = null; replyTo = null; editing = null; replyText = '';
+    load(true);
+    if (!poll) poll = setInterval(tick, 15000);
+  });
+  // rascunho vazio some ao trocar de seção; com texto escrito, fica (dá para mandar ou trocar o alvo no seletor)
+  BT.on('route', () => { if (draft && !String(draft.text || '').trim()) draft = null; if (open_) drawPanel(); setTimeout(decorate, 0); });
+  // book fechado (excluído na tela de books): some o painel e o número do book anterior
+  BT.on('store:structure', () => { if (!key() && (docKey || open_)) load(true); setTimeout(decorate, 0); });
+  if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tick(30000); });
 
   BT.editor.review = { open: openPanel, close: closePanel, toggle, compose, blockButton, sectionButton, decorate, exportNote, authorName, load, get doc() { return doc; } };
 })(window.BT);

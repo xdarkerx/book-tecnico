@@ -908,6 +908,8 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     assert.deepStrictEqual(J(d.items.find((x) => x.what === 'Indicadores').details), ['VMs: 2 → 3']);
     assert.deepStrictEqual(J(d.items.find((x) => x.what === 'Seção').details), ['nome: "Servidores" → "Servidores (VMs)"']);
     assert.strictEqual(D.diff(v1, J(v1)).total, 0); ok('comparar versões: capa, seção excluída, bloco novo, texto palavra a palavra, linhas da planilha e indicadores');
+    const bad = { meta: null, groups: [null, { id: 'g1', sections: [{ id: 's1', blocks: [null, { id: 'b2', type: 'table', data: { columns: 'x', rows: {} } }, { id: 'b3', type: 'kpi', data: { items: [null, 'a'] } }] }, 7] }] };
+    assert.ok(D.diff(bad, v1).total > 0 && D.diff(v1, bad).total > 0 && W.bookHistory.summary(bad).blocks === 3); ok('comparar versões: um campo fora do formato (versão antiga/importada) não quebra a comparação');
 
     // desfazer / refazer
     const S = W.store, H = W.history;
@@ -930,6 +932,17 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     H.undo(); assert.ok(H.info().canRedo);
     S.state.meta.time = 'NOC'; S.commit(null, 'edit');
     assert.strictEqual(H.info().canRedo, false); ok('desfazer: mudança nova depois de desfazer limpa o refazer');
+    // um bloco que completa o próprio conteúdo ao aparecer (sem touch) não pode apagar o refazer
+    S.state.groups[0].sections[0].title = 'Y'; S.commit(null, 'rename');
+    H.undo(); assert.ok(H.info().canRedo);
+    S.state.groups[0].sections[0].blocks[0].data.extra = 1;
+    assert.ok(H.redo() && S.state.groups[0].sections[0].title === 'Y', 'refazer perdido');
+    const emit0 = W.emit; // o redesenho depois de desfazer também ajusta (na hora): a foto inclui o ajuste
+    W.emit = (n) => { if (n === 'store:structure' && S.state) S.state.groups[0].sections[0].blocks.forEach((b) => { b.data.norm = 1; }); };
+    S.state.groups[0].sections[0].title = 'Z'; S.commit(null, 'rename');
+    H.undo(); S.touch(); H.flush();
+    W.emit = emit0;
+    assert.ok(H.info().canRedo && H.redo() && S.state.groups[0].sections[0].title === 'Z'); ok('desfazer: ajustes que os blocos fazem ao redesenhar não apagam o refazer');
     // blocos que não mudam são reaproveitados entre os passos (memória)
     const a1 = H._snap(null); const a2 = H._snap(a1);
     assert.ok(a1.blocks.every((x, i) => x === a2.blocks[i]) && H._same(a1, a2)); ok('desfazer: blocos iguais são guardados uma vez só');

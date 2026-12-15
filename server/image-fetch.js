@@ -10,15 +10,26 @@ const net = require('net');
 const MAX = 2 * 1024 * 1024;
 const TYPES = { png: 'image/png', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml' };
 
+/** IPv4 dentro de um IPv6: ::ffff:7f00:1 (é assim que o navegador e o Node escrevem [::ffff:127.0.0.1]),
+ *  ::ffff:0:…, 64:ff9b::… (NAT64) e ::… (antigo). A conexão vai para esse IPv4: é ele que precisa ser conferido. */
+function embeddedV4(s) {
+  const m = /^(?:::ffff:(?:0:)?|64:ff9b::|::)(?:(\d{1,3}(?:\.\d{1,3}){3})|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/i.exec(s);
+  if (!m) return '';
+  if (m[1]) return m[1];
+  const hi = parseInt(m[2], 16), lo = parseInt(m[3], 16);
+  return `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`;
+}
+
 function blockedIp(ip) {
   if (net.isIPv4(ip)) {
     const [a, b] = ip.split('.').map(Number);
     return a === 0 || a === 10 || a === 127 || a >= 224 || (a === 100 && b >= 64 && b <= 127) || (a === 169 && b === 254)
       || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 192 && b === 0) || (a === 198 && (b === 18 || b === 19));
   }
-  const s = ip.toLowerCase();
-  if (s.startsWith('::ffff:')) return blockedIp(s.slice(7));
-  return s === '::' || s === '::1' || /^f[cd]/.test(s) || /^fe[89ab]/.test(s) || s.startsWith('ff');
+  const s = String(ip).toLowerCase();
+  const v4 = embeddedV4(s);
+  if (v4) return blockedIp(v4);
+  return s === '::' || s === '::1' || /^f[cd]/.test(s) || /^fe[89a-f]/.test(s) || s.startsWith('ff');
 }
 
 /** Tipo da imagem pelos primeiros bytes (não confia no Content-Type do site). */

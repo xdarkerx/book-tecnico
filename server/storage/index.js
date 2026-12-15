@@ -24,7 +24,7 @@ const envStorage = () => normalize(process.env.BOOK_STORAGE);
 const currentKind = () => envStorage() || normalize(readFileSettings().storage) || 'sqlite';
 /** Toda gravação passa por aqui e vira uma linha do log "db" (operação, alvo, banco, tempo, erro). */
 const WRITES = new Set(['saveBook', 'deleteBook', 'deleteClient', 'deleteYear', 'saveTemplate', 'deleteTemplate', 'saveConnections', 'saveDefaults', 'kvSet', 'kvDel', 'drop']);
-const QUIET = new Set(['locks', 'auth_sessions']); // sinais de vida e sessões: barulho demais
+const QUIET = new Set(['locks', 'auth_sessions', 'book_version_blobs']); // sinais de vida, sessões e as imagens das versões (a versão em si já aparece): barulho demais
 function describe(op, a) {
   if (op === 'kvSet' || op === 'kvDel') return `${a[0]}/${a[1]}`;
   const p = a[0];
@@ -58,7 +58,7 @@ const applyMongoConfig = () => mongo().configure(readFileSettings().mongo || {})
 applyMongoConfig();
 
 /** Coleções simples copiadas na troca de banco e no backup (além de users). Cada item tem _id. */
-const KV_COPY = ['trash', 'trash_books', 'entities', 'book_css', 'book_versions', 'book_version_data', 'book_review'];
+const KV_COPY = ['trash', 'trash_books', 'entities', 'book_css', 'book_versions', 'book_version_data', 'book_version_blobs', 'book_review'];
 /** Copia books, templates, conexões e sessões de um armazenamento para outro. */
 async function migrate(from, to) {
   let books = 0, templates = 0, conns = 0, sessions = 0;

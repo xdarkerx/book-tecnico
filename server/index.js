@@ -330,7 +330,8 @@ async function api(req, res, url) {
     case 'GET /api/book': return send(res, 200, await storage.api.getBook(q));
     case 'PUT /api/book': {
       const body = await readBody(req); await locks.assertCanSave(q, me);
-      await bookHistory.beforeSave(q, me);
+      // a cópia para o histórico nunca impede de gravar o book
+      try { await bookHistory.beforeSave(q, me); } catch (e) { logs.app('warn', 'Histórico de versões: não foi possível guardar a cópia automática: ' + e.message); }
       const r = await storage.api.saveBook(q, body);
       if (LOCAL) logs.edit(`${(body.meta && body.meta.cliente) || q.cliente} · ${q.mes}/${q.ano} · ${(body.meta && body.meta.area) || q.area}`);
       return send(res, 200, r);
@@ -470,7 +471,11 @@ function start({ port = PORT, host = LOCAL ? '127.0.0.1' : HOST } = {}) {
     automation.start(() => server.address().port); // geração automática dos books (agenda por cliente)
     auth.startGraphScheduler();
   }
-  const housekeeping = () => { trash.purgeExpired().then((n) => n && logs.app('info', `Lixeira: ${n} item(ns) apagado(s) por prazo`)).catch(() => {}); logs.prune().catch(() => {}); logs.pruneEdits().catch(() => {}); };
+  const housekeeping = () => {
+    trash.purgeExpired().then((n) => n && logs.app('info', `Lixeira: ${n} item(ns) apagado(s) por prazo`)).catch(() => {});
+    bookHistory.sweep().then((n) => n && logs.app('info', `Histórico de versões: ${n} cópia(s) automática(s) com mais de ${require('../js/core/book-history').KEEP_AUTO_DAYS} dias apagada(s)`)).catch(() => {});
+    logs.prune().catch(() => {}); logs.pruneEdits().catch(() => {});
+  };
   setTimeout(housekeeping, 30000).unref(); setInterval(housekeeping, 6 * 3600000).unref();
   ['SIGINT', 'SIGTERM'].forEach((s) => process.on(s, () => shutdown(s)));
   process.on('unhandledRejection', (e) => console.error('  ✖ Erro não tratado:', e));
