@@ -206,28 +206,55 @@
   const VISUAL = {
     chart(b, section, ctx) {
       const C = BT.blocks.get('chart'); const s = C && C.chartSvg ? C.chartSvg(b.data, ctx.state, 720) : '';
-      return svgSrc(s) ? [{ kind: 'figure', title: b.data.title || section.title, src: svgSrc(s) }] : [];
+      return svgSrc(s) ? [{ kind: 'figure', group: 'charts', title: b.data.title || section.title, src: svgSrc(s) }] : [];
     },
     topology(b, section) {
       const s = BT.blocks.topologySvg ? BT.blocks.topologySvg(b.data, 1400) : '';
-      return drawn(s) ? [{ kind: 'figure', title: b.data.title || section.title, src: svgSrc(s) }] : [];
+      return drawn(s) ? [{ kind: 'figure', group: 'topology', title: b.data.title || section.title, src: svgSrc(s) }] : [];
     },
     image(b, section) {
       const images = (b.data.images || []).map((im) => ({ src: BT.safeSrc(im.src), caption: im.caption || '' })).filter((x) => x.src);
-      return images.length ? [{ kind: 'images', title: b.data.title || section.title, images }] : [];
+      return images.length ? [{ kind: 'images', group: 'images', title: b.data.title || section.title, images }] : [];
     }
   };
   VISUAL.diagram = VISUAL.topology;
-  /** Gráficos, topologias e imagens dos blocos da seção (também os que estão dentro de uma grade). */
-  function visualsOf(section, blocks, ctx) {
+  /** Que tipo de desenho cada bloco vira (para o filtro "Gráficos / Topologias / Imagens" da exportação). */
+  const VGROUP = { chart: 'charts', topology: 'topology', diagram: 'topology', image: 'images' };
+
+  // ── opções da apresentação (diálogo de exportação) ──
+  //   summary: slides de resumo das seções · executive: resumo executivo · agenda
+  //   charts / topology / images: slides dos desenhos · skip: ids de blocos que o usuário desmarcou um a um
+  const DEFAULTS = { summary: true, executive: true, agenda: true, charts: true, topology: true, images: true, skip: [] };
+  const optsOf = (o) => { const r = Object.assign({}, DEFAULTS, o || {}); r.skip = new Set(r.skip || []); return r; };
+
+  /** Gráficos, topologias e imagens dos blocos da seção (também os que estão dentro de uma grade).
+   *  Cada desenho traz o id do bloco (id) — é o que o diálogo usa para "escolher um a um". */
+  function visualsOf(section, blocks, ctx, opts) {
+    const o = optsOf(opts);
     const out = [];
     const walk = (list) => list.forEach((b) => {
       if (!b || b.include === false || BT.blocks.isEmpty(b)) return;
       if (b.type === 'grid') return walk(BT.blocks.gridChildren ? BT.blocks.gridChildren(b) : []);
-      const fn = VISUAL[b.type]; if (!fn) return;
-      try { out.push(...fn(b, section, ctx)); } catch (e) { console.warn('apresentação: desenho do bloco', b.type, e); }
+      const fn = VISUAL[b.type]; if (!fn || !o[VGROUP[b.type]] || o.skip.has(b.id)) return;
+      try { out.push(...fn(b, section, ctx).map((v) => Object.assign(v, { id: b.id }))); } catch (e) { console.warn('apresentação: desenho do bloco', b.type, e); }
     });
     walk(blocks);
+    return out;
+  }
+  /** Lista dos desenhos das seções escolhidas, sem montar as imagens: [{ id, group, title, where }] (para o diálogo). */
+  function visualList(state, selection) {
+    const out = [];
+    BT.book.collect(state, selection).forEach(({ group, sections }) => sections.forEach(({ section, blocks }) => {
+      const walk = (list) => list.forEach((b) => {
+        if (!b || b.include === false || BT.blocks.isEmpty(b)) return;
+        if (b.type === 'grid') return walk(BT.blocks.gridChildren ? BT.blocks.gridChildren(b) : []);
+        if (!VGROUP[b.type]) return;
+        const n = b.type === 'image' ? (b.data.images || []).filter((im) => BT.safeSrc(im.src)).length : 0;
+        out.push({ id: b.id, group: VGROUP[b.type], title: (b.data.title || '').trim() || (BT.blocks.get(b.type) || {}).label || b.type, extra: n > 1 ? `${n} imagens` : '',
+          where: group.title === section.title ? section.title : `${group.title} › ${section.title}` });
+      });
+      walk(blocks);
+    }));
     return out;
   }
 
@@ -346,7 +373,8 @@
     <footer class="cover-footer">inventCloud — Confidencial · Copyright © ${new Date().getFullYear()} inventCloud</footer></section>`;
 
   /** Slides (HTML das <section>) a partir do book. img = { mark, client } em data URI. */
-  function slides(state, selection, img) {
+  function slides(state, selection, img, opts) {
+    const o = optsOf(opts);
     const parts = BT.book.collect(state, selection);
     const M = BT.book.meta(state, parts);
     const ctx = { target: 'web', state };
@@ -354,9 +382,10 @@
     AG = `${M.nome} · ${M.mesRef}`;
     const all = [];
     parts.forEach(({ group, sections }) => sections.forEach(({ section, blocks }) => {
-      const m = summarize(section, blocks, ctx);
-      const vis = visualsOf(section, blocks, ctx);
-      if (hasContent(m) || vis.length) all.push({ group, section, m, vis });
+      const m = summarize(section, blocks, ctx); // o resumo executivo usa os números mesmo sem os slides de resumo
+      const vis = visualsOf(section, blocks, ctx, o);
+      const sum = hasContent(m) && (o.summary || o.executive);
+      if (sum || vis.length) all.push({ group, section, m, vis, sum });
     }));
     const usedParts = parts.map((p) => Object.assign({}, p, { sections: p.sections.filter((s) => all.some((x) => x.section === s.section)) })).filter((p) => p.sections.length);
     // seções leves seguidas do mesmo menu: até 3 por slide; as demais, um slide cada
@@ -364,7 +393,7 @@
     let seq = 0; const n = () => ++seq; // número de cada slide (ids únicos: s1, v2, s3…)
     const flush = () => { if (pend.length) body.push(lightSlide(pend[0].group, pend, M, n())); pend = []; };
     all.forEach((x) => {
-      if (hasContent(x.m)) {
+      if (o.summary && hasContent(x.m)) {
         if (isLight(x.m) && !x.vis.length) { if (pend.length && (pend[0].group !== x.group || pend.length === 3)) flush(); pend.push(x); return; }
         flush(); body.push(sectionSlide(x.group, x.section, x.m, M, n()));
       }
@@ -372,7 +401,8 @@
       x.vis.forEach((v) => visualSlides(x.group, x.section, v, M, n).forEach((sl) => body.push(sl)));
     });
     flush();
-    return { M, count: all.length, html: [cover(M, img), usedParts.length ? agenda(usedParts) : '', all.length ? executive(M, all) : '', ...body, thanks(img)].join('\n') };
+    const withSummary = all.filter((x) => x.sum);
+    return { M, count: all.length, html: [cover(M, img), o.agenda && usedParts.length ? agenda(usedParts) : '', o.executive && withSummary.length ? executive(M, withSummary) : '', ...body, thanks(img)].join('\n') };
   }
 
   // ── arquivo único: CSS, scripts e imagens embutidos ──
@@ -401,10 +431,10 @@
   const safeStyle = (s) => String(s).replace(/<\/style/gi, '<\\/style');
 
   /** HTML completo da apresentação (texto) e o nome do arquivo. */
-  async function build(state, selection) {
+  async function build(state, selection, opts) {
     const A = await assets();
     const client = BT.safeSrc(state.meta.logoCliente) || '';
-    const S = slides(state, selection, { mark: A.mark, logo: BT.data.LOGO_WHITE, client });
+    const S = slides(state, selection, { mark: A.mark, logo: BT.data.LOGO_WHITE, client }, opts);
     const title = `Book Técnico — ${S.M.nome} — ${S.M.mesRef}`;
     const html = `<!DOCTYPE html>
 <html lang="pt-BR"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -436,15 +466,15 @@ ${A.js.map((j) => `<script>${safeScript(j)}</script>`).join('\n')}
   }
 
   /** Baixa a apresentação em HTML (abre no navegador; dentro dela: Gerar PDF e Gerar PPTX). */
-  BT.exporters.deckHtml = async function (state, selection) {
-    const r = await build(state, selection);
+  BT.exporters.deckHtml = async function (state, selection, opts) {
+    const r = await build(state, selection, opts);
     U.download(r.html, r.name + '.html', 'text/html;charset=utf-8');
     return r;
   };
 
   /** Baixa a apresentação em PowerPoint: monta o HTML num quadro invisível de 1600×900 e usa o gerador do template. */
-  BT.exporters.deckPptx = async function (state, selection) {
-    const r = await build(state, selection);
+  BT.exporters.deckPptx = async function (state, selection, opts) {
+    const r = await build(state, selection, opts);
     const frame = document.createElement('iframe');
     frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
     Object.assign(frame.style, { position: 'fixed', left: '-20000px', top: '0', width: '1600px', height: '900px', border: '0', visibility: 'visible' });
@@ -464,5 +494,5 @@ ${A.js.map((j) => `<script>${safeScript(j)}</script>`).join('\n')}
     } finally { frame.remove(); }
   };
 
-  BT.exporters.deck = { build, slides, summarize, visualsOf };
+  BT.exporters.deck = { build, slides, summarize, visualsOf, visualList, DEFAULTS };
 })(window.BT);

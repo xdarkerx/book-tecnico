@@ -976,6 +976,11 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     assert.deepStrictEqual(JSON.parse(JSON.stringify(v.map((x) => [x.kind, x.title]))), [['figure', 'Custos'], ['images', 'Prints']]);
     assert.ok(/^data:image\/svg\+xml/.test(v[0].src)); assert.strictEqual(v[1].images.length, 1);
     ok('apresentação: gráfico vira figura, imagens da grade entram (sem endereço inseguro)');
+    const J2 = (x) => JSON.parse(JSON.stringify(x));
+    blocks[0].id = 'c1'; blocks[1].data.cells[0][0].id = 'i1';
+    assert.deepStrictEqual(J2(D.visualsOf(sec, blocks, { state: { groups: [] } }, { images: false }).map((x) => x.id)), ['c1']);
+    assert.deepStrictEqual(J2(D.visualsOf(sec, blocks, { state: { groups: [] } }, { skip: ['c1'] }).map((x) => x.id)), ['i1']);
+    ok('apresentação: dá para tirar um tipo inteiro (imagens) ou um desenho específico');
   }
   // ── Histórico: comparar versões e desfazer no editor inteiro ──
   {
