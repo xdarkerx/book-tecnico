@@ -121,7 +121,7 @@
       // sem token: o login é feito no próprio GLPI, em outra aba (SSO, MFA…), e um favorito traz os chamados de lá (server/cloud/glpi-browser.js)
       modes: [['', '🔑 Token da API'], ['browser', '🌐 Login no navegador (SSO/MFA)']],
       userMode: 'browser',
-      userHelp: 'Para quando o GLPI não tem a API liberada ou o login é por SSO/MFA. <b>No app local:</b> clique em <b>Entrar no GLPI</b>: abre uma janela só do GLPI, você entra normalmente e ela fecha sozinha; o Book Técnico traz os chamados dos últimos 13 meses (e os ainda abertos) e guarda a sessão no servidor, para as próximas sincronizações. <b>No servidor:</b> use o favorito <b>Book Técnico ← GLPI</b> numa aba do GLPI já logada. A senha do GLPI nunca passa pelo Book Técnico.',
+      userHelp: 'Para quando o GLPI não tem a API liberada ou o login é por SSO/MFA. <b>Como no glpi2people:</b> entre no GLPI no seu navegador, copie o <b>Cookie</b> da sessão (F12 › Rede) e cole abaixo: o Book Técnico testa, traz os chamados dos últimos 13 meses (e os ainda abertos) e guarda a sessão no servidor para as próximas sincronizações. <b>No app local</b> também dá para clicar em <b>Entrar no GLPI</b>, que abre uma janela e pega a sessão sozinho. A senha do GLPI nunca passa pelo Book Técnico.',
       userFields: [['url', 'URL do GLPI', 'https://glpi.empresa.com (como aparece na barra de endereço)'], ['entity', 'Entidade (filtra pelo nome, opcional)', 'Nome da entidade']]
     },
     wazuh: {
@@ -281,10 +281,10 @@
       };
       const drawSess = (sess, info) => sessLine.replaceChildren(sess
         ? h('div', { class: 'cx-ms-row' }, [h('span', { class: 'cx-ms-on' }, ['🔐 Sessão do GLPI guardada em ', when(sess.at), h('span', { class: 'muted' }, ' · cada sincronização busca os chamados de novo com ela')]),
-          h('button', { class: 'btn btn-ghost btn-xs', title: 'Apaga a sessão guardada e o perfil da janela de login (sai do GLPI e do SSO nela)', onclick: async () => {
+          h('button', { class: 'btn btn-ghost btn-xs', title: 'Apaga a sessão guardada (e, no app local, o perfil da janela de login)', onclick: async () => {
             try { await BT.api.glpiLogout(clienteSlug, key); drawSess(null, info); BT.ui.toast('Sessão do GLPI apagada.', { type: 'ok' }); } catch (e) { BT.ui.toast(e.message, { type: 'err' }); }
           } }, 'Esquecer sessão')])
-        : info && info.ok ? h('div', { class: 'muted' }, 'Nenhuma sessão guardada. Depois do login, as sincronizações usam a sessão até ela expirar; aí é só entrar de novo.') : '');
+        : info && info.ok ? h('div', { class: 'muted' }, 'Nenhuma sessão guardada. Depois do login, as sincronizações usam a sessão até ela expirar; aí é só entrar de novo.') : h('div', { class: 'muted' }, 'Nenhuma sessão guardada.'));
       const bookmarkletPart = (r) => {
         const link = h('a', { class: 'btn btn-sec btn-sm cx-bookmarklet', href: r.code, title: 'Arraste para a barra de favoritos', onclick: (e) => { e.preventDefault(); BT.ui.toast('Arraste este botão para a barra de favoritos e clique nele na aba do GLPI.', { ms: 5000 }); } }, `📥 Book Técnico ← GLPI (${data.nome})`);
         return [
@@ -295,6 +295,31 @@
             h('li', {}, 'Volte aqui e sincronize (📥 Importar › 🔄 Sincronizar).')]),
           h('div', { class: 'cx-ms-row' }, [h('button', { class: 'btn btn-ghost btn-xs', onclick: () => navigator.clipboard.writeText(r.code).then(() => BT.ui.toast('Código do favorito copiado ✓ — crie um favorito e cole no endereço (URL).', { type: 'ok', ms: 6000 }), () => {}) }, '📋 Copiar código do favorito')]),
           h('div', { class: 'cx-help', style: { margin: '4px 0 0' } }, '🔒 O favorito só funciona para este cliente e esta conexão. A janelinha só aceita dados vindos do endereço do GLPI acima. Se o GLPI abrir por outro endereço, corrija a URL e arraste o favorito de novo.')];
+      };
+      /** Como no glpi2people: o valor do cabeçalho Cookie copiado do F12 (inclui os cookies HttpOnly), validado exportando os chamados. */
+      const cookiePart = (r) => {
+        const ta = h('textarea', { class: 'inp cx-cookie', rows: 3, placeholder: 'cole aqui o valor de Cookie (ex.: glpi_8ac3…=abc123; …)', autocomplete: 'off', spellcheck: 'false' });
+        const msg = h('div');
+        const go = h('button', { class: 'btn btn-primary btn-sm', onclick: async () => {
+          go.disabled = true; msg.replaceChildren(h('div', { class: 'cx-result' }, '⏳ Testando a sessão e exportando os chamados…'));
+          try {
+            if (!cfg.url) throw new Error('Informe a URL do GLPI acima.');
+            touch(); await save();
+            const x = await BT.api.glpiCookie(clienteSlug, key, ta.value);
+            ta.value = '';
+            msg.replaceChildren(h('div', { class: 'cx-result ok' }, `✓ Sessão aceita: ${x.count} chamado(s) recebidos.`));
+            const y = await BT.api.glpiBookmarklet(clienteSlug, key); drawLast(y.last); drawSess(y.session, y.window);
+          } catch (e) { msg.replaceChildren(h('div', { class: 'cx-result err' }, '✕ ' + e.message)); }
+          finally { go.disabled = false; }
+        } }, '🍪 Usar esta sessão');
+        const glpi = /^https?:\/\//i.test(cfg.url || '') ? cfg.url : r.glpi;
+        return [
+          h('ol', { class: 'cx-steps' }, [
+            h('li', {}, ['Abra o GLPI logado: ', h('a', { class: 'cx-link', href: glpi, target: '_blank', rel: 'noopener noreferrer' }, glpi), ' e aperte ', h('kbd', {}, 'F12'), ' › aba ', h('b', {}, 'Rede'), ' (Network).']),
+            h('li', {}, ['Recarregue a página (', h('kbd', {}, 'F5'), ') e clique na primeira requisição do endereço do GLPI.']),
+            h('li', {}, ['Em ', h('b', {}, 'Cabeçalhos de solicitação'), ' (Request Headers), copie o valor inteiro de ', h('b', {}, 'Cookie'), ' e cole aqui:'])]),
+          ta, h('div', { class: 'cx-ms-row' }, [go]), msg,
+          h('div', { class: 'cx-help', style: { margin: '4px 0 0' } }, '🔒 A sessão fica só no servidor (fora dos backups) e nunca volta para o navegador. Ela vale até o GLPI encerrar a sessão; aí a sincronização avisa e é só colar de novo.')];
       };
       const login = async (btn) => {
         btn.disabled = true;
@@ -318,15 +343,17 @@
           return;
         }
         drawLast(r.last); drawLogin(r.login); drawSess(r.session, r.window);
-        if (r.window && r.window.ok) {
+        const more = (label, parts) => h('details', { class: 'cx-more' }, [h('summary', {}, label), ...parts]);
+        if (r.window && r.window.ok) { // app local: a janela dedicada; colar o cookie e o favorito como alternativas
           const btn = h('button', { class: 'btn btn-primary btn-sm', onclick: () => login(btn) }, r.session ? '🔐 Entrar no GLPI de novo' : '🔐 Entrar no GLPI');
           box.replaceChildren(
             h('div', { class: 'cx-ms-row' }, [btn, h('span', { class: 'muted' }, 'Abre uma janela só do GLPI. Entre normalmente (SSO, MFA…): ela fecha sozinha e os chamados chegam aqui.')]),
             loginLine, sessLine, status,
-            h('details', { class: 'cx-more' }, [h('summary', {}, 'Outra forma: favorito numa aba do navegador'), ...bookmarkletPart(r)]));
-        } else {
-          box.replaceChildren(...bookmarkletPart(r), status,
-            r.window && r.window.reason ? h('div', { class: 'cx-help', style: { margin: '4px 0 0' } }, 'ℹ️ ' + r.window.reason) : '');
+            more('Outra forma: colar o cookie da sessão', cookiePart(r)),
+            more('Outra forma: favorito numa aba do navegador', bookmarkletPart(r)));
+        } else { // servidor: colar o cookie (como no glpi2people); o favorito fica como alternativa
+          box.replaceChildren(h('div', { class: 'cx-glpi-hd' }, '🍪 Sessão do GLPI (cookie)'), ...cookiePart(r), sessLine, status,
+            more('Outra forma: favorito numa aba do navegador', bookmarkletPart(r)));
         }
         glpiPoll = setTimeout(tick, 4000);
       };

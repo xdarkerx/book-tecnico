@@ -325,6 +325,27 @@ async function main() {
     const ck = GL.cookieHeader([{ name: 'glpi_a', value: '1', domain: 'glpi.acme.com' }, { name: 'sso', value: '2', domain: '.acme.com', expires: 2e9 }, { name: 'x', value: '3', domain: 'outro.com' }, { name: 'y', value: '4', domain: 'evilacme.com' }], 'glpi.acme.com');
     assert.deepStrictEqual([ck.header, ck.count], ['glpi_a=1; sso=2', 2]); ok('GLPI janela: só os cookies do domínio do GLPI (e domínios pai) vão para a sessão');
     assert.throws(() => require('../server/cloud/glpi-browser').csvTickets('<html>login</html>'), /página em vez do CSV/); ok('GLPI: página de login no lugar do CSV vira erro claro (sessão expirada)');
+    // sessão colada (como no glpi2people): um GLPI falso que só exporta com o cookie certo
+    const http = require('http'); let seen = '';
+    const fake = http.createServer((rq, rs) => { seen = rq.url; if (/glpi_s=OK/.test(rq.headers.cookie || '') && rq.url.startsWith('/glpi/front/report.dynamic.php')) { rs.writeHead(200, { 'content-type': 'text/csv' }); return rs.end('ID;Título;Status;Data de abertura\n"9";"Impressora";"Novo";"2026-11-05 08:00"\n'); } rs.writeHead(200, { 'content-type': 'text/html' }); rs.end('<html>login</html>'); });
+    await new Promise((r) => fake.listen(0, '127.0.0.1', r));
+    const gurl = `http://127.0.0.1:${fake.address().port}/glpi/front/central.php`;
+    assert.strictEqual((await call('PUT', '/api/connections?cliente=acme', { providers: { glpi: { authMode: 'browser', url: gurl } } }, ana)).status, 200);
+    assert.strictEqual((await call('POST', '/api/cloud/glpi/cookie?cliente=acme&provider=glpi', { cookie: 'isso não é cookie' }, ana)).status, 400); ok('GLPI cookie colado: texto que não é cookie recusado');
+    const bad = await call('POST', '/api/cloud/glpi/cookie?cliente=acme&provider=glpi', { cookie: 'glpi_s=VELHO' }, ana);
+    assert.ok(bad.status === 400 && /não abriu o GLPI/.test(bad.data.error)); ok('GLPI cookie colado: sessão expirada recusada com explicação');
+    assert.strictEqual((await call('POST', '/api/cloud/glpi/cookie?cliente=acme&provider=glpi', { cookie: 'glpi_s=OK' })).status, 401); ok('GLPI cookie colado: exige o login do app');
+    const good = await call('POST', '/api/cloud/glpi/cookie?cliente=acme&provider=glpi', { cookie: 'Cookie: glpi_s=OK; outro=1\n' }, ana);
+    assert.ok(good.status === 200 && good.data.count === 1 && seen.startsWith('/glpi/front/report.dynamic.php?')); ok('GLPI cookie colado: valida exportando os chamados (endereço-base tirado da URL)');
+    const bm4 = (await call('GET', '/api/cloud/glpi/bookmarklet?cliente=acme&provider=glpi&origin=' + encodeURIComponent('http://localhost:8090'), null, ana)).data;
+    const conn4 = (await call('GET', '/api/connections?cliente=acme', null, ana)).data;
+    assert.ok(bm4.session && !JSON.stringify(bm4).includes('glpi_s=OK') && !JSON.stringify(conn4).includes('glpi_s=OK')); ok('GLPI cookie colado: a sessão fica no servidor e não volta ao navegador');
+    const gp2 = (await call('POST', '/api/cloud/pull?cliente=acme', { provider: 'glpi', from: '2026-11-01', to: '2026-11-30' }, ana)).data;
+    assert.strictEqual(gp2.results[0].summary.total, 1); ok('GLPI cookie colado: a sincronização exporta de novo com a sessão');
+    assert.ok((await call('POST', '/api/cloud/glpi/logout?cliente=acme&provider=glpi', {}, ana)).data.ok);
+    assert.strictEqual((await call('GET', '/api/cloud/glpi/bookmarklet?cliente=acme&provider=glpi&origin=' + encodeURIComponent('http://localhost:8090'), null, ana)).data.session, null); ok('GLPI: esquecer sessão apaga a sessão guardada');
+    fake.close();
+    await call('PUT', '/api/connections?cliente=acme', { providers: { glpi: { authMode: 'browser', url: 'https://glpi.acme.com/glpi' } } }, ana);
   }
   const dropBody = { since: '2025-09-01 00:00:00', tickets: [{ id: 5, name: 'Link caiu', date: '2026-09-03 10:00:00', solvedate: '2026-09-03 12:00:00', status: 5, priority: 4, type: 1, itilcategories_id: 'Rede', evil: '<x>' },
     { id: 6, name: 'x'.repeat(500), date: '2026-09-04 10:00:00', status: 2, priority: 9, type: 2 }, { id: 7, date: 'ontem' }] };

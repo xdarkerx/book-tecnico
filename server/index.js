@@ -417,6 +417,16 @@ async function api(req, res, url) {
         return d;
       } }));
     }
+    case 'POST /api/cloud/glpi/cookie': { // sessão colada (F12 › Rede › Cookie), como no glpi2people: vale se exportar os chamados
+      const cfg = await glpiConn(q); const body = await readBody(req);
+      const sess = { at: Date.now(), cookie: glpiLogin.pastedCookie(body.cookie), ua: String(req.headers['user-agent'] || '').slice(0, 300), root: glpiLogin.rootFromUrl(cfg.url) };
+      let got;
+      try { got = await glpiLogin.exportWithSession(sess, cfg); }
+      catch (e) { throw httpError(400, e.expired ? 'Esse cookie não abriu o GLPI (sessão expirada ou cookie incompleto). Copie de novo o valor inteiro de Cookie, com o GLPI logado.' : 'Não deu para exportar os chamados com esse cookie: ' + e.message); }
+      const d = await saveGlpiDrop(q.cliente, q.provider, got, 'cookie colado');
+      await storage.api.kvSet('glpi_sessions', glpiDropId(q.cliente, q.provider), sess);
+      return send(res, 200, { count: d.count, at: d.at });
+    }
     case 'GET /api/cloud/glpi/login': await glpiConn(q); return send(res, 200, glpiLogin.status(q.cliente, q.provider) || { state: 'idle' });
     case 'POST /api/cloud/glpi/logout': {
       await glpiConn(q);

@@ -1,7 +1,7 @@
-/* ═══ 👤 Janela do cliente: Conexões, Book automático, CSS do cliente e Histórico de versões em abas ═══
+/* ═══ 👤 Janela do cliente: Conexões, Book automático, Transferir books, CSS do cliente e Histórico de versões em abas ═══
  * Cada aba é a janela que já existia (cloud-sync.js › connections, automation-ui.js › open,
  * admin-book-css.js › renderClient); aqui só a barra de abas e a troca entre elas.
- * Abre pelo botão 👤 Cliente do topo, por Importar › Conexões do cliente e pelo "🧰 Mais" da tela de clientes.
+ * Abre pelo botão 👤 Cliente do topo e pelo "🧰 Mais › Configurações do cliente" da tela de clientes.
  * A aba 🕘 Histórico liga ou desliga o histórico de versões dos books do cliente (padrão: desligado).
  * Os dados da capa continuam na barra lateral (Capa & Cliente), porque parte deles é de cada book.
  */
@@ -14,6 +14,7 @@
     return [
       server ? ['conn', '🔑 Conexões'] : null,
       server && !BT.api.local ? ['auto', '🤖 Book automático'] : null,
+      BT.editor.transfer ? ['transfer', '⇅ Transferir books'] : null,
       server && BT.auth.isAdmin ? ['css', '🎨 CSS do cliente'] : null,
       ['hist', '🕘 Histórico'] // também sem servidor (cada navegador guarda o seu)
     ].filter(Boolean);
@@ -40,8 +41,20 @@
     const t = list.some(([v]) => v === tab) ? tab : list[0][0];
     if (t === 'auto') return BT.editor.automation.open(client);
     if (t === 'css') return openCss(client);
+    if (t === 'transfer') return openTransfer(client);
     if (t === 'hist') return openHistory(client);
     return BT.importer.cloud.connections(client.slug, client.nome);
+  }
+
+  /** ⇅ Transferir books: exportar os books escolhidos num arquivo ou importar um arquivo de books para este cliente. */
+  function openTransfer(client) {
+    const T = BT.editor.transfer;
+    const m = BT.ui.modal.open({ title: title(client), size: 'md', body: [bar(client, 'transfer'),
+      h('p', { class: 'muted', style: { lineHeight: '1.55', margin: '0 0 12px' } }, 'Leve books de um lugar para outro (ex.: do app no jump server para o site): exporte os books escolhidos num arquivo e importe esse arquivo do outro lado.'),
+      h('div', { class: 'cl-transfer' }, [
+        h('button', { class: 'btn btn-sec', title: 'Gera um arquivo com os books escolhidos', onclick: () => { m.close(); T.exportDialog(client); } }, '⬇ Exportar books (escolher quais)…'),
+        h('button', { class: 'btn btn-sec', onclick: () => { m.close(); T.importChooser(client, { onDone: (t) => BT.editor.nav.show({ cliente: t.slug }) }); } }, '⬆ Importar arquivo de books…')])],
+      footer: [h('span', { class: 'spacer' }), h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Fechar')] });
   }
 
   function openCss(client) {

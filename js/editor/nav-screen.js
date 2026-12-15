@@ -173,26 +173,12 @@
   }
 
   // ── Nível 1: cliente → anos → books ─────────────────────
-  /** "⋯ Mais" do cliente: configurações (janela do cliente: conexões, book automático, CSS e histórico),
-   *  conexões, transferir books e book automático (este só no site; no app desktop não existe). */
-  function moreMenu(client, ano) {
-    const server = BT.api.mode === 'server';
-    const T = BT.editor.transfer;
-    const done = async (t) => { clientsCache = await BT.api.listClients(); show({ cliente: t.slug, ano }); };
-    const items = [
-      h('button', { title: 'Janela do cliente: conexões, book automático, CSS do cliente e histórico de versões', onclick: () => BT.editor.client.open(client) }, '⚙️ Configurações do cliente'),
-      server ? h('button', { onclick: () => BT.editor.client.open(client, 'conn') }, '🔑 Conexões (clouds · Zabbix · GLPI)') : null,
-      T ? h('hr') : null,
-      T ? h('div', { class: 'dd-label' }, '⇅ Transferir books') : null,
-      T ? h('button', { title: 'Gera um arquivo com os books escolhidos (ex.: do app no jump server para o site)', onclick: () => T.exportDialog(client) }, '⬇ Exportar books (escolher quais)…') : null,
-      T ? h('button', { onclick: () => T.importChooser(client, { onDone: done }) }, '⬆ Importar arquivo de books…') : null,
-      server && !BT.api.local ? h('hr') : null,
-      server && !BT.api.local ? h('button', { title: 'Gerar o book todo mês, salvar na pasta da rede e enviar por e-mail', onclick: () => BT.editor.client.open(client, 'auto') }, '🤖 Book automático') : null
-    ].filter(Boolean);
-    while (items[0] && items[0].tagName === 'HR') items.shift(); // sem servidor: começa direto no Transferir
+  /** "🧰 Mais" do cliente: só a janela do cliente (conexões, book automático, transferir books, CSS e histórico ficam nas abas dela). */
+  function moreMenu(client) {
     return h('div', { class: 'dropdown' }, [
-      h('button', { class: 'btn btn-ghost btn-sm', 'data-dd-toggle': '', 'aria-haspopup': 'menu', title: 'Configurações do cliente, conexões, transferir books e book automático' }, '🧰 Mais ▾'),
-      h('div', { class: 'dropdown-menu dd-wide', role: 'menu' }, items)
+      h('button', { class: 'btn btn-ghost btn-sm', 'data-dd-toggle': '', 'aria-haspopup': 'menu', title: 'Configurações do cliente' }, '🧰 Mais ▾'),
+      h('div', { class: 'dropdown-menu dd-wide', role: 'menu' }, [
+        h('button', { title: 'Janela do cliente: conexões, book automático, transferir books, CSS do cliente e histórico de versões', onclick: () => BT.editor.client.open(client) }, '⚙️ Configurações do cliente')])
     ]);
   }
 
@@ -243,7 +229,7 @@
         h('div', { style: { flex: 1, minWidth: '180px' } }, [h('h1', { class: 'st-title' }, client.nome), h('div', { class: 'st-sub' }, `${all.length} book${all.length === 1 ? '' : 's'} técnico${all.length === 1 ? '' : 's'}${client.areas && client.areas.length ? ' · ' + client.areas.join(', ') : ''}`), client.guid ? h('div', { class: 'nv-guid mono', title: 'Identificador único do cliente' }, 'GUID ' + client.guid) : null]),
         // ações juntas (no celular descem todas para a mesma linha, em vez de "Mais" ficar ao lado do nome)
         h('div', { class: 'nv-client-actions' }, [
-          moreMenu(client, ano),
+          moreMenu(client),
           h('button', { class: 'btn btn-ghost btn-sm nv-danger', title: 'Excluir o cliente com todos os anos e books', onclick: () => deleteClient(Object.assign({}, client, { books: all.length, anos: [...new Set(all.map((b) => b.ano))] })) }, '🗑 Excluir cliente'),
           h('button', { class: 'btn btn-primary btn-sm', onclick: () => newBook({ cliente: client.nome, ano }, all) }, '＋ Novo book')
         ])

@@ -7,6 +7,8 @@
  *      (o mesmo CSV do favorito, glpi-browser.js), lê os cookies do domínio do GLPI e fecha a janela;
  *   4. os chamados viram a entrega do GLPI (kv "glpi_drops") e a sessão fica no servidor (kv "glpi_sessions",
  *      fora dos backups): as próximas sincronizações exportam de novo com ela, até a sessão expirar.
+ * Sem janela (servidor/Podman), a sessão também pode ser colada, como no glpi2people: o valor do cabeçalho Cookie
+ * copiado do F12 › Rede (pastedCookie); vale se exportar os chamados (rota POST /api/cloud/glpi/cookie).
  * O perfil da janela é mantido, então o SSO costuma lembrar a conta e o próximo login é rápido.
  * Só existe onde o servidor roda na máquina da pessoa (app local, BOOK_LOCAL=1, ou BOOK_GLPI_WINDOW=1).
  */
@@ -174,10 +176,26 @@ async function exportWithSession(sess, cfg) {
   return { tickets: GB.csvTickets(txt), since, root: sess.root, method: 'sessão' };
 }
 
+/** Endereço-base do GLPI a partir da URL da conexão (tira /front/..., /index.php e a barra do fim). */
+function rootFromUrl(url) {
+  const o = GB.originOf(url); if (!o) return '';
+  let p = ''; try { p = new URL(/^https?:\/\//i.test(url) ? url : 'https://' + url).pathname; } catch (e) { /* só a origem */ }
+  return o + p.replace(/\/(front|ajax|plugins|marketplace|src)\/.*$/, '').replace(/\/[^/]*\.php$/, '').replace(/\/+$/, '');
+}
+/** Cookie colado (como no glpi2people: F12 › Rede › Cookie): uma linha, sem "Cookie:", só pares nome=valor. */
+function pastedCookie(txt) {
+  let c = String(txt || '').trim().replace(/^cookie\s*:\s*/i, '').replace(/[\r\n]+/g, ' ').trim();
+  if (!c) throw Object.assign(new Error('Cole o valor do cabeçalho Cookie.'), { status: 400 });
+  if (c.length > 16000) throw Object.assign(new Error('Cookie grande demais.'), { status: 400 });
+  const pairs = c.split(';').map((x) => x.trim()).filter(Boolean);
+  if (!pairs.length || pairs.some((x) => !/^[^=\s;,]+=[^;]*$/.test(x))) throw Object.assign(new Error('Isso não parece um cabeçalho Cookie (nome=valor; nome2=valor2).'), { status: 400 });
+  return pairs.join('; ');
+}
+
 /** Apaga o perfil da janela (sai de vez do GLPI e do SSO nela). */
 function forget(cliente, provider) {
   jobs.delete(cliente + '/' + provider);
   try { fs.rmSync(profileDir(cliente, provider), { recursive: true, force: true }); } catch (e) { /* arquivo em uso: fica */ }
 }
 
-module.exports = { available, start, status, exportWithSession, forget, cookieHeader, browserPath, profileDir };
+module.exports = { available, start, status, exportWithSession, forget, cookieHeader, browserPath, profileDir, rootFromUrl, pastedCookie };
