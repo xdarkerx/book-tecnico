@@ -474,6 +474,23 @@ como vDS, vSwitch, DRG e Transit Gateway desenhados como equipamentos, e as rede
 **Compacto** (cartões com etiquetas) e **✋ Livre (arrastar)**, para editar como no draw.io. No editor dá para trocar o
 estilo, esconder redes e ligar/desligar subnets e gateways; a escolha feita no editor continua na próxima sincronização.
 
+**Editar também no Detalhado e no Compacto.** A barra de edição (＋ Equipamento, Área, Ligar a…, Remover, desfazer,
+zoom e Reorganizar) aparece nos três estilos. No Detalhado e no Compacto, o desenho automático continua até você mexer:
+ao arrastar algo ou criar uma área, as posições passam a ficar guardadas **para aquele estilo** (cada estilo tem as
+suas), o estilo fica fixo no bloco e as linhas do Detalhado continuam em ângulo reto. *↺ Reorganizar* volta ao desenho
+automático do estilo (as áreas ficam). Tudo o que está descrito no modo livre abaixo vale também nesses dois estilos.
+
+**🧩 Topologia livre (backup, VMs…).** Bloco à parte, sem redes da cloud: um desenho de arrastar para mostrar o fluxo
+de backup, as VMs de um host, uma aplicação… Tem, além dos equipamentos da topologia de rede, **VM**, **host /
+hypervisor**, **servidor de backup**, **repositório de backup**, **fita / LTO**, **bucket / storage em cloud** e **banco
+de dados**, e as ligações **💾 Backup** e **🔁 Replicação / cópia**. Usa o mesmo editor (áreas, ligar puxando, desfazer,
+zoom, ícones próprios).
+
+**Copiar o book para o mês seguinte.** Copiando tudo, as topologias vêm exatamente como estão. Copiando *só a
+estrutura*, a topologia de rede vem sem as redes (elas voltam na próxima sincronização), mas com os equipamentos,
+ligações, áreas, redes escondidas e posições arrastadas, que se aplicam de novo às mesmas redes. A topologia livre não
+depende da sincronização e vem igual nos dois casos.
+
 **✋ Modo livre.** Escolha *Livre (arrastar)* e o desenho vira uma área de edição parecida com a do draw.io, com o
 desenho automático como ponto de partida:
 - **Arraste** a cloud, os hubs, as redes e os equipamentos. Eles se alinham numa grade de 10 px e as ligações

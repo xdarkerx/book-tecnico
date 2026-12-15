@@ -8,6 +8,10 @@
  *   }
  * }
  *   extra: { items, links, icons }  ← itens, ligações e ícones adicionados à mão (ver "Itens e ligações manuais")
+ *   layout, areas                   ← posições e áreas do estilo Livre
+ *   views: { tree: { layout, areas }, compact: { layout, areas } }  ← o mesmo para o Detalhado e o Compacto, quando o
+ *                                      usuário arrasta ou acrescenta algo neles (sem isso, o desenho é o automático)
+ * kind: 'diagram' = bloco "Topologia livre" (sem redes da cloud: equipamentos, VMs, backup… desenhados à mão).
  * O desenho é SVG: aparece igual no editor, no HTML, no PDF e (como imagem) no Word.
  */
 (function (BT) {
@@ -19,12 +23,12 @@
   const cut = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
   /** Sem redes para desenhar: aviso no lugar do desenho. */
-  const emptySvg = (width) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="60" viewBox="0 0 ${W} 60"><text x="${W / 2}" y="34" font-size="12" text-anchor="middle" fill="#9098b8" font-family="${FONT}">Sem redes para desenhar — sincronize "🌐 Redes" desta cloud</text></svg>`;
+  const emptySvg = (width, d) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="60" viewBox="0 0 ${W} 60"><text x="${W / 2}" y="34" font-size="12" text-anchor="middle" fill="#9098b8" font-family="${FONT}">${d && d.kind === 'diagram' ? 'Desenho vazio — use “＋ Equipamento…” para começar' : 'Sem redes para desenhar — sincronize "🌐 Redes" desta cloud'}</text></svg>`;
 
   // ── Estilo compacto: cartões pequenos com a conectividade em etiquetas; linhas só entre hub e externos ──
   const SHORT = { 'Internet GW': 'IGW', 'NAT GW': 'NAT', 'Service GW': 'SGW', 'VPN GW': 'VGW', 'VPN / ExpressRoute GW': 'VPN GW', 'Azure Firewall': 'Firewall', 'Cloud NAT': 'NAT', 'Cloud VPN': 'VPN', 'Route Server': 'Route Server', 'Bastion': 'Bastion' };
   const TAG = { internet: ['#eef0f6', '#4b5170'], hub: ['#f0ecff', '#5E3FE1'], peering: ['#e6f7f2', '#00845f'], vpn: ['#fdf0f4', '#c23b6c'], dedicated: ['#fff6e0', '#8a6408'], gw: ['#f4f5fa', '#6b7194'] };
-  function compact(d, pos) {
+  function compact(d, pos, frag = { edges: [] }) {
     const m = d.model || {};
     const hidden = new Set(d.hidden || []);
     const all = (m.networks || []).filter((n) => !hidden.has(n.id));
@@ -70,7 +74,7 @@
             <text x="${x + 12}" y="${y + 31}" font-size="9.5" fill="#6b7194">${n} rede${n !== 1 ? 's' : ''} anexada${n !== 1 ? 's' : ''}${tags.length ? ' · on-premises:' : ''}</text>`;
           let tx = 12;
           tags.forEach(([k, t]) => { const [bg, fg] = TAG[k]; const w = 12 + t.length * 5.4; if (tx + w > hw - 8) return; s += `<rect x="${x + tx}" y="${y + 38}" width="${w}" height="15" rx="7.5" fill="${bg}"/><text x="${x + tx + w / 2}" y="${y + 48.8}" font-size="9" font-weight="600" text-anchor="middle" fill="${fg}">${esc(t)}</text>`; tx += w + 4; });
-          parts.push(s);
+          parts.push(s); frag[hb.id] = s;
         });
         y += hh + gap;
       }
@@ -113,7 +117,7 @@
           yy += 4;
         }
         layout(n).forEach((r) => { r.forEach(({ k, s: t, x: tx, w }) => { const [bg, fg] = TAG[k]; s += `<rect x="${x + tx}" y="${yy}" width="${w}" height="15" rx="7.5" fill="${bg}"/><text x="${x + tx + w / 2}" y="${yy + 10.8}" font-size="9" font-weight="600" text-anchor="middle" fill="${fg}">${esc(t)}</text>`; }); yy += 18; });
-        parts.push(s);
+        parts.push(s); frag[n.id] = s;
       });
       y += rh + gap;
     }
@@ -353,7 +357,30 @@
     storage: ['🗄️ Storage / NAS', '#6d8aa6', (x, y, s, c) => ICON.storage(x + 2, y + 2, s - 4, c).replace(/stroke-width="1.6"/g, 'stroke-width="2.2"')],
     internet: ['🌐 Internet', '#4b5170', (x, y, s, c) => ICON.globe(x + 2, y + 2, s - 4, c).replace(/stroke-width="1.6"/g, 'stroke-width="2.2"')],
     saas: ['☁️ SaaS / outra cloud', '#86a9ef', (x, y, s, c) => ICON.cloud(x - s * 0.02, y + s * 0.18, s * 1.04, c)],
-    pc: ['💻 Estação', '#5a6280', (x, y, s, c) => ICON.desktop(x + 2, y + 2, s - 4, c).replace(/stroke-width="1.6"/g, 'stroke-width="2.4"')]
+    pc: ['💻 Estação', '#5a6280', (x, y, s, c) => ICON.desktop(x + 2, y + 2, s - 4, c).replace(/stroke-width="1.6"/g, 'stroke-width="2.4"')],
+    // backup e virtualização (bloco "Topologia livre": desenho de backup, de VMs…)
+    vm: ['🧊 VM', '#5E3FE1', (x, y, s, c) => {
+      const f = s * 0.08;
+      return `<rect x="${x + f}" y="${y + s * 0.14}" width="${s - 2 * f}" height="${s * 0.62}" rx="4" fill="none" stroke="${c}" stroke-width="2.4"/>`
+        + `<rect x="${x + s * 0.26}" y="${y + s * 0.28}" width="${s * 0.48}" height="${s * 0.34}" rx="2" fill="${c}" opacity=".85"/>`
+        + `<text x="${x + s / 2}" y="${y + s * 0.51}" font-size="${s * 0.2}" font-weight="800" text-anchor="middle" fill="#fff">VM</text>`
+        + `<line x1="${x + s * 0.3}" y1="${y + s * 0.9}" x2="${x + s * 0.7}" y2="${y + s * 0.9}" stroke="${c}" stroke-width="2.4" stroke-linecap="round"/><line x1="${x + s / 2}" y1="${y + s * 0.76}" x2="${x + s / 2}" y2="${y + s * 0.9}" stroke="${c}" stroke-width="2.4"/>`;
+    }],
+    host: ['🧩 Host / hypervisor', '#0b6fa4', (x, y, s, c) => {
+      let p = `<rect x="${x + 2}" y="${y + s * 0.08}" width="${s - 4}" height="${s * 0.84}" rx="4" fill="${c}"/>`;
+      for (let i = 0; i < 3; i++) p += `<rect x="${x + s * 0.16}" y="${y + s * (0.18 + i * 0.24)}" width="${s * 0.68}" height="${s * 0.16}" rx="2" fill="${shade(c, 55)}"/><circle cx="${x + s * 0.74}" cy="${y + s * (0.26 + i * 0.24)}" r="${s * 0.035}" fill="#7CFFB2"/>`;
+      return p;
+    }],
+    backup: ['💾 Servidor de backup', '#00845f', (x, y, s, c) => {
+      const cx = x + s / 2, cy = y + s / 2, r = s * 0.4;
+      return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${c}" stroke-width="${s * 0.09}" stroke-dasharray="${r * 4.6} ${r * 1.7}" transform="rotate(-40 ${cx} ${cy})"/>`
+        + `<path d="M${cx + r * 0.62},${cy - r * 1.08} l${s * 0.16},${s * 0.1} l-${s * 0.17},${s * 0.08} Z" fill="${c}"/>`
+        + `<rect x="${cx - s * 0.17}" y="${cy - s * 0.14}" width="${s * 0.34}" height="${s * 0.28}" rx="2" fill="${c}"/><rect x="${cx - s * 0.1}" y="${cy - s * 0.14}" width="${s * 0.2}" height="${s * 0.1}" fill="#fff"/>`;
+    }],
+    repo: ['🗃️ Repositório de backup', '#6d8aa6', (x, y, s, c) => ICON.db(x + 3, y + 2, s - 6, c).replace(/stroke-width="1.7"/g, 'stroke-width="2.6"')],
+    tape: ['📼 Fita / LTO', '#8a6408', (x, y, s, c) => `<rect x="${x + 1}" y="${y + s * 0.2}" width="${s - 2}" height="${s * 0.6}" rx="4" fill="${c}"/><circle cx="${x + s * 0.3}" cy="${y + s / 2}" r="${s * 0.13}" fill="#fff"/><circle cx="${x + s * 0.7}" cy="${y + s / 2}" r="${s * 0.13}" fill="#fff"/><rect x="${x + s * 0.3}" y="${y + s * 0.62}" width="${s * 0.4}" height="${s * 0.1}" fill="${shade(c, 50)}"/>`],
+    bucket: ['🪣 Bucket / storage em cloud', '#c74634', (x, y, s, c) => `<path d="M${x + s * 0.12},${y + s * 0.22} L${x + s * 0.24},${y + s * 0.9} L${x + s * 0.76},${y + s * 0.9} L${x + s * 0.88},${y + s * 0.22} Z" fill="${c}"/><ellipse cx="${x + s / 2}" cy="${y + s * 0.22}" rx="${s * 0.38}" ry="${s * 0.1}" fill="${shade(c, 40)}"/>`],
+    database: ['🛢️ Banco de dados', '#322490', (x, y, s, c) => ICON.db(x + 3, y + 2, s - 6, c).replace(/stroke-width="1.7"/g, 'stroke-width="2.6"')]
   };
   const LINK = {
     auto: ['Ligação', '#9aa3c7', '', 1.8], // árvore da topologia (cloud → hub → rede) no modo livre
@@ -362,7 +389,9 @@
     mpls: ['🛰️ MPLS', '#8a6408', '', 2.6],
     dedicated: ['⚡ Link dedicado', '#00845f', '', 2.6],
     internet: ['🌐 Internet', '#4b5170', '2 4', 2],
-    lan: ['🔗 LAN / cabo', '#7d86ab', '', 1.8]
+    lan: ['🔗 LAN / cabo', '#7d86ab', '', 1.8],
+    backup: ['💾 Backup', '#00845f', '7 3', 2.2],
+    replica: ['🔁 Replicação / cópia', '#5E3FE1', '10 4', 2.2]
   };
   const IW = 132, IH = 88, IS = 40, ARC = 30; // ARC: quanto o arco entre dois itens da mesma linha desce // tamanho fixo de cada item (o ícone sempre em 40×40)
   const ICON_SRC = /^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,][^"'<>\s]*$/i; // só imagens guardadas no book
@@ -408,7 +437,7 @@
   }
   /** Ligações. Uma acima da outra: de baixo de uma para cima da outra. Lado a lado (modo livre): pela lateral.
    *  Na mesma altura (faixa de itens): arco por baixo. Os rótulos não ficam um em cima do outro. */
-  function linksSvg(links, pos, free, hit, selLink) {
+  function linksSvg(links, pos, free, hit, selLink, elbow) {
     const ok = links.filter((l) => pos[l.a] && pos[l.b] && l.a !== l.b);
     if (!ok.length) return { body: '', used: [] };
     const slots = {}; const slot = (id, side) => { const k = id + side; slots[k] = (slots[k] || 0) + 1; return slots[k] - 1; };
@@ -429,7 +458,11 @@
       const [, c, dash, sw] = LINK[l.type] || LINK.lan;
       const P = pos[p], Q = pos[q];
       let d, mx, my;
-      if (mode === 'v') {
+      if (mode === 'v' && elbow && l.type === 'auto') {
+        // detalhado editado: linhas em ângulo reto, como na árvore (as redes da mesma linha dividem a barra de cima)
+        const x1 = P.x + P.w / 2, y1 = P.y + P.h, x2 = Q.x + Q.w / 2, y2 = Q.y, ym = y2 - y1 > 40 ? y2 - 16 : (y1 + y2) / 2;
+        d = `M${x1},${y1} L${x1},${ym} L${x2},${ym} L${x2},${y2}`; mx = (x1 + x2) / 2; my = ym;
+      } else if (mode === 'v') {
         const x1 = along(p, 'b', sp), y1 = P.y + P.h, x2 = along(q, 't', sq), y2 = Q.y, k = Math.max(24, (y2 - y1) / 2);
         d = `M${x1},${y1} C${x1},${y1 + k} ${x2},${y2 - k} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + y2) / 2;
       } else if (mode === 'h') {
@@ -441,7 +474,7 @@
       }
       d = d.replace(/-?\d+(\.\d+)?/g, (v) => r(Number(v)));
       const on = selLink && l.id === selLink;
-      lines += `<path d="${d}" fill="none" stroke="${on ? '#d9d1ff' : '#fff'}" stroke-width="${sw + (on ? 8 : 4)}" stroke-linecap="round" opacity=".9"/><path d="${d}" fill="none" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linecap="round"/>`;
+      lines += `<path d="${d}" fill="none" stroke="${on ? '#d9d1ff' : '#fff'}" stroke-width="${sw + (on ? 8 : 4)}" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><path d="${d}" fill="none" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
       // no editor: faixa invisível mais larga para clicar na ligação (abre a edição de tipo e rótulo)
       if (hit && l.id) hits += `<path d="${d}" fill="none" stroke="transparent" stroke-width="14" data-link="${esc(l.id)}" style="cursor:pointer"/>`;
       const t = l.type === 'auto' ? '' : String(l.label || (LINK[l.type] || LINK.lan)[0].replace(/^\S+\s/, ''));
@@ -494,85 +527,129 @@
   /** Modo livre (arrastar): cada equipamento, rede, hub e a cloud no lugar escolhido; as ligações acompanham.
    *  opt: viewBox (congela a área no arraste), selected (ids; áreas como "area:<id>"), selLink, editor (marca os nós),
    *  zoom (multiplica a largura). */
+  // ── posições e áreas de cada estilo: Livre guarda em d.layout/d.areas; Detalhado e Compacto em d.views[estilo] ──
+  const viewRead = (d, style) => (style === 'free' ? d : (d.views && d.views[style]) || {});
+  const viewOf = (d, style) => {
+    if (style === 'free') return d;
+    if (!d.views || typeof d.views !== 'object') d.views = {};
+    return d.views[style] || (d.views[style] = {});
+  };
+  /** O usuário mexeu no desenho deste estilo (arrastou, criou área…)? Sem isso, sai o desenho automático. */
+  const edited = (d, style) => { const v = viewRead(d, style); return !!((v.layout && Object.keys(v.layout).length) || areasOf(v).length); };
+  /** Onde cada nó está no desenho automático do estilo. Livre: árvore + faixas de itens; Detalhado/Compacto: as mesmas
+   *  posições do desenho final (assim, ao começar a editar, nada pula de lugar). */
+  const layoutFor = (d, style) => (style === 'free' ? autoLayout(d) : composeLayout(d, style));
+
+  /** Moldura de edição de um nó: área de toque, contorno de seleção e as alças para puxar ligação. */
+  function nodeDecor(id, lx, ly, a, sel, editor) {
+    if (!editor) return ['', '', ''];
+    const on = sel.has(id);
+    const ring = on ? `<rect x="${lx - 5}" y="${ly - 5}" width="${a.w + 10}" height="${a.h + 10}" rx="12" fill="none" stroke="#5E3FE1" stroke-width="2" stroke-dasharray="5 4"/>` : '';
+    // alças de ligação (como no draw.io): aparecem no item selecionado, quando só ele está selecionado
+    const handles = on && sel.size === 1 ? [[a.w / 2, -5], [a.w + 5, a.h / 2], [a.w / 2, a.h + 5], [-5, a.h / 2]].map(([hx, hy]) => `<circle data-handle="${esc(id)}" cx="${lx + hx}" cy="${ly + hy}" r="6" fill="#5E3FE1" stroke="#fff" stroke-width="2" style="cursor:crosshair"/>`).join('') : '';
+    // área de toque transparente do tamanho do nó (o arraste pega em qualquer ponto, não só no desenho)
+    return [`<rect x="${lx}" y="${ly}" width="${a.w}" height="${a.h}" fill="transparent"/>`, ring, handles];
+  }
+
+  /** Desenho com posições livres (estilo Livre, ou Detalhado/Compacto depois de editados): cada equipamento, rede,
+   *  hub e a cloud no lugar escolhido; as ligações acompanham.
+   *  opt: style, viewBox (congela a área no arraste), selected (ids; áreas como "area:<id>"), selLink, editor (marca os nós),
+   *  zoom (multiplica a largura). */
   function free(d, width, opt = {}) {
-    const { ex, pos, frag } = autoLayout(d);
+    const style = opt.style || styleOf(d);
+    const L0 = layoutFor(d, style) || { ex: extraOf(d), pos: {}, frag: { edges: [] }, base: null };
+    const { ex, pos, frag } = L0;
+    const V = viewRead(d, style);
     const nodes = Object.keys(pos);
-    const areas = areasOf(d);
-    if (!nodes.length && !areas.length) return emptySvg(width);
-    const lay = d.layout || {};
+    const shown = nodes.filter((id) => pos[id].h > 0); // o compacto não desenha a "cloud" (só serve de ponta de ligação)
+    const areas = areasOf(V);
+    if (!shown.length && !areas.length) return emptySvg(width, d);
+    const lay = V.layout || {};
     const sel = new Set([].concat(opt.selected || []));
     const P = {};
     nodes.forEach((id) => { const a = pos[id], L = lay[id]; P[id] = L && isFinite(L.x) && isFinite(L.y) ? { x: Number(L.x), y: Number(L.y), w: a.w, h: a.h } : { x: a.x, y: a.y, w: a.w, h: a.h }; });
     let body = '';
-    nodes.forEach((id) => {
+    shown.forEach((id) => {
       const a = pos[id], dx = P[id].x - a.x + (a.dx || 0), dy = P[id].y - a.y + (a.dy || 0);
       const lx = a.x - (a.dx || 0), ly = a.y - (a.dy || 0);
-      const inner = frag[id] || '';
-      const on = opt.editor && sel.has(id);
-      const ring = on ? `<rect x="${lx - 5}" y="${ly - 5}" width="${a.w + 10}" height="${a.h + 10}" rx="12" fill="none" stroke="#5E3FE1" stroke-width="2" stroke-dasharray="5 4"/>` : '';
-      // alças de ligação (como no draw.io): aparecem no item selecionado, quando só ele está selecionado
-      const handles = on && sel.size === 1 ? [[a.w / 2, -5], [a.w + 5, a.h / 2], [a.w / 2, a.h + 5], [-5, a.h / 2]].map(([hx, hy]) => `<circle data-handle="${esc(id)}" cx="${lx + hx}" cy="${ly + hy}" r="6" fill="#5E3FE1" stroke="#fff" stroke-width="2" style="cursor:crosshair"/>`).join('') : '';
-      // área de toque transparente do tamanho do nó (o arraste pega em qualquer ponto, não só no desenho)
-      const hitR = opt.editor ? `<rect x="${lx}" y="${ly}" width="${a.w}" height="${a.h}" fill="transparent"/>` : '';
-      body += `<g${opt.editor ? ` data-node="${esc(id)}" style="cursor:move"` : ''} transform="translate(${Math.round(dx * 10) / 10},${Math.round(dy * 10) / 10})">${hitR}${inner}${ring}${handles}</g>`;
+      const [hitR, ring, handles] = nodeDecor(id, lx, ly, a, sel, opt.editor);
+      body += `<g${opt.editor ? ` data-node="${esc(id)}" style="cursor:move"` : ''} transform="translate(${Math.round(dx * 10) / 10},${Math.round(dy * 10) / 10})">${hitR}${frag[id] || ''}${ring}${handles}</g>`;
     });
     const auto = frag.edges.map(([a, b, t]) => ({ a, b, type: t === 'peering' ? 'peering' : 'auto' }));
-    const Lb = linksSvg(auto, P, true), Lm = linksSvg(ex.links, P, true, opt.editor, opt.selLink);
+    const Lb = linksSvg(auto, P, true, false, null, style === 'tree'), Lm = linksSvg(ex.links, P, true, opt.editor, opt.selLink);
     const areaBody = areas.map((a) => areaSvg(a, opt.editor, sel.has('area:' + a.id))).join('');
     // a cloud tem o nome mais largo que o ícone: entra na área do desenho
-    const boxes = nodes.map((id) => (id === 'root' ? { x: P[id].x - 70, y: P[id].y, w: P[id].w + 140, h: P[id].h } : P[id])).concat(areas.map((a) => ({ x: a.x, y: a.y - 12, w: a.w, h: a.h + 12 })));
+    const boxes = shown.map((id) => (id === 'root' ? { x: P[id].x - 70, y: P[id].y, w: P[id].w + 140, h: P[id].h } : P[id])).concat(areas.map((a) => ({ x: a.x, y: a.y - 12, w: a.w, h: a.h + 12 })));
+    // detalhado/compacto editados: a legenda do estilo (switch/rede, etiquetas) vai embaixo
+    const bl = style !== 'free' && L0.base ? L0.base : null;
     const x0 = Math.min(...boxes.map((b) => b.x)) - PAD, y0 = Math.min(...boxes.map((b) => b.y)) - PAD;
-    const x1 = Math.max(...boxes.map((b) => b.x + b.w)) + PAD, y1 = Math.max(...boxes.map((b) => b.y + b.h)) + PAD + (Lm.used.length ? 34 : 0);
+    const x1 = Math.max(...boxes.map((b) => b.x + b.w)) + PAD, y1 = Math.max(...boxes.map((b) => b.y + b.h)) + PAD + (Lm.used.length ? 34 : 0) + (bl ? 26 : 0);
     let vb = opt.viewBox || [x0, y0, Math.max(640, x1 - x0), y1 - y0];
     vb = vb.map((v) => Math.round(v));
     const leg = Lm.used.length ? linkLegend(Lm.used, vb[1] + vb[3] - 14).replace(/x(\d?)="(\d+(\.\d+)?)"/g, (m0, k, v) => `x${k}="${Number(v) + vb[0]}"`) : '';
+    const baseLeg = bl ? `<g transform="translate(${vb[0]},${vb[1] + vb[3] - (Lm.used.length ? 34 : 0) - 22 - bl.legY})">${bl.legend}</g>` : '';
     const wpx = Math.round(width * (opt.zoom || 1));
-    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${wpx}" height="${Math.round(vb[3] * wpx / vb[2])}" viewBox="${vb.join(' ')}" font-family="${FONT}">${areaBody}${Lb.body}${body}${Lm.body}${leg}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${wpx}" height="${Math.round(vb[3] * wpx / vb[2])}" viewBox="${vb.join(' ')}" font-family="${FONT}">${areaBody}${Lb.body}${body}${Lm.body}${baseLeg}${leg}</svg>`;
   }
 
-  /** Posição atual de cada nó no modo livre (a gravada pelo arraste ou a automática). */
-  function positions(d) {
-    const { pos } = autoLayout(d); const lay = d.layout || {}; const out = {};
+  /** Posição atual de cada nó (a gravada pelo arraste ou a automática) no estilo. */
+  function positions(d, style = styleOf(d)) {
+    const L0 = layoutFor(d, style); if (!L0) return {};
+    const { pos } = L0; const lay = viewRead(d, style).layout || {}; const out = {};
     Object.keys(pos).forEach((id) => { const L = lay[id]; out[id] = L && isFinite(L.x) && isFinite(L.y) ? { x: Number(L.x), y: Number(L.y), w: pos[id].w, h: pos[id].h } : { x: pos[id].x, y: pos[id].y, w: pos[id].w, h: pos[id].h }; });
     return out;
   }
-  /** Congela as posições atuais (ao entrar no modo livre e depois de "Reorganizar"). */
-  const freeze = (d) => { const P = positions(d); d.layout = Object.fromEntries(Object.entries(P).map(([k, v]) => [k, { x: Math.round(v.x), y: Math.round(v.y) }])); };
+  /** Congela as posições atuais (ao começar a editar e depois de "Reorganizar"). */
+  const freeze = (d, style = styleOf(d)) => { const P = positions(d, style); viewOf(d, style).layout = Object.fromEntries(Object.entries(P).map(([k, v]) => [k, { x: Math.round(v.x), y: Math.round(v.y) }])); };
 
-  /** Desenho final: itens de cima → topologia sincronizada → itens de baixo → legendas; as ligações por cima de tudo. */
-  function compose(d, width) {
+  /** Desenho final (Detalhado/Compacto): itens de cima → topologia sincronizada → itens de baixo → legendas.
+   *  Devolve as posições de tudo (pos) e o desenho de cada nó (frag), usados também para editar o estilo. */
+  function composeLayout(d, style) {
     const ex = extraOf(d);
-    const pos = {};
-    const base = styleOf(d) === 'compact' ? compact(d, pos) : tree(d, pos);
-    if (!base && !ex.items.length) return emptySvg(width);
+    const pos = {}, frag = { edges: [] };
+    const base = style === 'compact' ? compact(d, pos, frag) : tree(d, pos, frag);
+    if (!base && !ex.items.length) return null;
     const ids = new Set(ex.items.map((i) => i.id));
     const top = base ? ex.items.filter((i) => i.place !== 'bottom') : ex.items, bot = base ? ex.items.filter((i) => i.place === 'bottom') : [];
     const Wt = Math.max(base ? base.W : 640, rowW(top.length), rowW(bot.length));
     // ligações entre itens da mesma faixa descem em arco: reserva espaço abaixo de cada linha
     const sameBand = (set) => ex.links.some((l) => set.some((i) => i.id === l.a) && set.some((i) => i.id === l.b));
     const gapT = sameBand(top) ? 22 + ARC + 40 : 22, gapB = sameBand(bot) ? 22 + ARC + 40 : 22;
-    const T = itemsRow(top, ex.icons, Wt, PAD, pos, gapT);
+    const T = itemsRow(top, ex.icons, Wt, PAD, pos, gapT, frag);
     let y = T.h ? PAD + T.h + (gapT > 22 ? gapT : 26) : 0;
     let baseBody = '', legend = '';
     if (base) {
       const dx = (Wt - base.W) / 2, dy = y;
-      Object.keys(pos).forEach((k) => { if (!ids.has(k)) pos[k] = { x: pos[k].x + dx, y: pos[k].y + dy, w: pos[k].w, h: pos[k].h }; });
+      Object.keys(pos).forEach((k) => { if (!ids.has(k)) pos[k] = { x: pos[k].x + dx, y: pos[k].y + dy, w: pos[k].w, h: pos[k].h, dx, dy }; });
       baseBody = `<g transform="translate(${dx},${dy})">${base.body}</g>`;
       legend = `<g transform="translate(${dx},${dy})">${base.legend}</g>`;
       y += base.legY;
       const legY = base.legY + dy;
       if (bot.length) { y += 34; }
-      const B = itemsRow(bot, ex.icons, Wt, y, pos, gapB);
+      const B = itemsRow(bot, ex.icons, Wt, y, pos, gapB, frag);
       baseBody += B.body;
       if (B.h) y += B.h + (gapB > 22 ? gapB : 12);
       legend = `<g transform="translate(0,${y - legY})">${legend}</g>`;
       y += base.H - base.legY;
     } else y += 8;
-    const L = linksSvg(ex.links, pos);
+    return { ex, pos, frag, base, Wt, y, top: T.body, baseBody, legend };
+  }
+  function compose(d, width, opt = {}) {
+    const C = composeLayout(d, styleOf(d));
+    if (!C) return emptySvg(width, d);
+    let y = C.y;
+    const L = linksSvg(C.ex.links, C.pos, false, opt.editor, opt.selLink);
     let leg = '';
     if (L.used.length) { leg = linkLegend(L.used, y + 8); y += 22; }
     const H = Math.ceil(y);
-    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${width}" height="${Math.round(H * width / Wt)}" viewBox="0 0 ${Wt} ${H}" font-family="${FONT}">${T.body}${baseBody}${L.body}${legend}${leg}</svg>`;
+    // no editor, ainda sem nada mexido: o desenho automático com áreas de toque por cima (o 1º arraste passa a guardar posições)
+    let over = '';
+    if (opt.editor) {
+      const sel = new Set([].concat(opt.selected || []));
+      Object.entries(C.pos).forEach(([id, a]) => { if (a.h > 0) { const [hitR, ring, handles] = nodeDecor(id, a.x, a.y, a, sel, true); over += `<g data-node="${esc(id)}" style="cursor:move">${hitR}${ring}${handles}</g>`; } });
+    }
+    const wpx = Math.round(width * (opt.zoom || 1));
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${wpx}" height="${Math.round(H * wpx / C.Wt)}" viewBox="0 0 ${C.Wt} ${H}" font-family="${FONT}">${C.top}${C.baseBody}${L.body}${C.legend}${leg}${over}</svg>`;
   }
 
   /** Editor dos itens e ligações manuais e dos ícones próprios. */
@@ -617,7 +694,7 @@
           sel(kindOpts, cur, (v) => { if (v.startsWith('icon:')) { it.kind = 'custom'; it.icon = v.slice(5); } else { it.kind = v; delete it.icon; } }, 'Tipo do item'),
           inp(it.name, 'Nome (ex.: FortiGate 100F)', (v) => { it.name = v; }),
           inp(it.sub, 'Detalhe (ex.: Matriz · 10.0.0.1)', (v) => { it.sub = v; }),
-          sel([['top', '⬆️ Acima'], ['bottom', '⬇️ Abaixo']], it.place === 'bottom' ? 'bottom' : 'top', (v) => { it.place = v; }, 'Posição'),
+          d.kind === 'diagram' ? null : sel([['top', '⬆️ Acima'], ['bottom', '⬇️ Abaixo']], it.place === 'bottom' ? 'bottom' : 'top', (v) => { it.place = v; }, 'Posição'), // no desenho livre a posição é a do arraste
           h('button', { class: 'mini-btn', title: 'Remover item (e as ligações dele)', onclick: () => { e.items.splice(i, 1); e.links = e.links.filter((l) => l.a !== it.id && l.b !== it.id); draw(); save(); } }, '✕')
         ]));
       });
@@ -666,18 +743,22 @@
 
   /** Estilo em uso: o escolhido no editor; sem escolha, o padrão da equipe. Dois estilos: detalhado (árvore) e compacto.
    *  "detailed" e "tree" gravados por versões anteriores são o detalhado de hoje. */
-  const styleOf = (d) => { const s = (d.styleByUser && d.style) || (BT.data && BT.data.defaults && BT.data.defaults.blocks().topologyStyle) || d.style; return s === 'compact' || s === 'free' ? s : 'tree'; };
-  const svg = (d, width = W, opt) => (styleOf(d) === 'free' ? free(d, width, opt) : compose(d, width));
+  const styleOf = (d) => { if (d.kind === 'diagram') return 'free'; const s = (d.styleByUser && d.style) || (BT.data && BT.data.defaults && BT.data.defaults.blocks().topologyStyle) || d.style; return s === 'compact' || s === 'free' ? s : 'tree'; };
+  /** Livre, ou Detalhado/Compacto já editados: posições livres. Senão, o desenho automático do estilo. */
+  const svg = (d, width = W, opt = {}) => { const st = styleOf(d); return st === 'free' || edited(d, st) ? free(d, width, Object.assign({}, opt, { style: st })) : compose(d, width, opt); };
 
-  const count = (d) => ((d.model && d.model.networks) || []).filter((n) => !(d.hidden || []).includes(n.id)).length;
+  const count = (d) => (d.kind === 'diagram' ? 0 : ((d.model && d.model.networks) || []).filter((n) => !(d.hidden || []).includes(n.id)).length);
 
-  BT.blocks.register('topology', {
+  const TOPO = {
     label: 'Topologia de rede', icon: '🗺️', desc: 'Desenho das redes da cloud (pela sincronização), com equipamentos, ícones próprios e ligações manuais', order: 47,
     create: () => ({ title: 'Topologia de rede', provider: '', style: 'tree', hidden: [], model: { networks: [], hubs: [], links: [] } }),
-    isEmpty: (b) => !count(b.data) && !extraOf(b.data).items.length && !(styleOf(b.data) === 'free' && areasOf(b.data).length),
+    isEmpty: (b) => !count(b.data) && !extraOf(b.data).items.length && !areasOf(viewRead(b.data, styleOf(b.data))).length,
     svg,
     editor(block, ctx) {
       const d = block.data;
+      const diagram = d.kind === 'diagram';
+      // posições e áreas do estilo aberto (Livre: d.layout/d.areas; Detalhado/Compacto: d.views[estilo])
+      const V = () => viewOf(d, styleOf(d));
       const preview = h('div', { class: 'chart-preview topo-canvas', tabindex: '0', 'aria-label': 'Desenho da topologia' });
       const list = h('div', { class: 'cprow', style: { maxHeight: '160px', overflowY: 'auto' } });
       // ── modo livre (como no draw.io): arrastar, seleção múltipla, áreas, ligar puxando, zoom e desfazer ──
@@ -689,11 +770,11 @@
       const pop = h('div', { class: 'topo-pop', style: { display: 'none' } });
       wrap.appendChild(pop);
       const redraw = () => {
-        preview.classList.toggle('free', isFree()); preview.classList.toggle('linking', linking); preview.classList.toggle('zoomed', zoom !== 1);
-        preview.innerHTML = isFree() ? svg(d, 760, { editor: true, selected: [...sel], selLink, viewBox: dragVB, zoom }) : svg(d, 760);
+        preview.classList.add('free'); preview.classList.toggle('linking', linking); preview.classList.toggle('zoomed', zoom !== 1);
+        preview.innerHTML = svg(d, 760, { editor: true, selected: [...sel], selLink, viewBox: dragVB, zoom });
       };
       // desfazer / refazer: fotografia do que o desenho guarda (posições, itens, ligações, áreas, redes ocultas)
-      const snapState = () => JSON.stringify({ layout: d.layout || {}, extra: d.extra || null, areas: d.areas || [], hidden: d.hidden || [] });
+      const snapState = () => JSON.stringify({ layout: d.layout || {}, views: d.views || {}, extra: d.extra || null, areas: d.areas || [], hidden: d.hidden || [], style: d.style, styleByUser: !!d.styleByUser });
       let undoS = [], redoS = [], lastSnap = snapState(), lastPush = 0, lastGroup = false;
       function track(group) {
         const now = snapState(); if (now === lastSnap) return;
@@ -705,22 +786,27 @@
       const save = (group) => { ctx.save(); track(group); redraw(); drawTools(); };
       function restore(js) {
         const o = JSON.parse(js);
-        d.layout = o.layout; if (o.extra) d.extra = o.extra; else delete d.extra; d.areas = o.areas; d.hidden = o.hidden;
+        d.layout = o.layout; d.views = o.views; if (o.extra) d.extra = o.extra; else delete d.extra; d.areas = o.areas; d.hidden = o.hidden;
+        if (!diagram && (o.style !== d.style || o.styleByUser !== !!d.styleByUser)) { d.style = o.style; d.styleByUser = o.styleByUser; if (styleRadio) styleRadio.sync(); }
         lastSnap = snapState(); lastGroup = false; sel.clear(); selLink = null; closePop();
         extraBox && extraBox.refresh(); drawList(); ctx.save(); redraw(); drawTools();
       }
       const undo = () => { if (!undoS.length) return; redoS.push(snapState()); restore(undoS.pop()); };
       const redo = () => { if (!redoS.length) return; undoS.push(snapState()); restore(redoS.pop()); };
-      let extraBox = null;
+      let extraBox = null, styleRadio = null;
       const svgEl = () => preview.querySelector('svg');
       const toSvg = (ev) => { const m = svgEl().getScreenCTM(); return new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse()); };
       const snap = (v) => Math.round(v / SNAP) * SNAP;
       const ensureEx = () => (d.extra = Object.assign({ items: [], links: [], icons: [] }, d.extra || {}));
       const isItem = (id) => extraOf(d).items.some((i) => i.id === id);
       const isNet = (id) => ((d.model && d.model.networks) || []).some((n) => n.id === id);
-      const areaById = (id) => (d.areas || []).find((a) => a.id === id);
+      const areaById = (id) => (V().areas || []).find((a) => a.id === id);
       const nameOf = (id) => { if (id.startsWith('area:')) { const a = areaById(id.slice(5)); return a ? 'Área ' + (a.title || '') : 'Área'; } if (id === 'root') return PROV_NAME[d.provider] || 'Cloud'; const it = extraOf(d).items.find((i) => i.id === id); if (it) return itemName(it); const m = d.model || {}; const x = (m.networks || []).concat(m.hubs || []).find((n) => n.id === id); return x ? x.name : id; };
-      const ensureLayout = () => { if (!d.layout || !Object.keys(d.layout).length) freeze(d); };
+      const ensureLayout = () => {
+        const v = V(); if (v.layout && Object.keys(v.layout).length) return;
+        if (!isFree()) { d.style = styleOf(d); d.styleByUser = true; } // editou o detalhado/compacto: o estilo fica fixo neste bloco
+        freeze(d);
+      };
       // ── balão de edição (ligação ou área), aberto no ponto do clique ──
       function closePop() { pop.style.display = 'none'; pop.innerHTML = ''; }
       function openPop(ev, title, kids) {
@@ -748,7 +834,7 @@
         openPop(ev, 'Área', [
           h('label', { class: 'topo-pop-f' }, [h('span', {}, 'Título'), h('input', { class: 'inp inp-sm', value: a.title || '', placeholder: 'ex.: Matriz SP, DMZ, Região sa-saopaulo-1', oninput: (e) => { a.title = e.target.value; save(true); }, onkeydown: (e) => { if (e.key === 'Enter') closePop(); } })]),
           h('label', { class: 'topo-pop-f' }, [h('span', {}, 'Cor'), h('select', { class: 'inp inp-sm', onchange: (e) => { a.color = e.target.value; save(); } }, Object.keys(AREA_COLOR).map((k) => h('option', { value: k, selected: k === (a.color || 'roxo') }, k[0].toUpperCase() + k.slice(1))))]),
-          h('div', { class: 'topo-pop-act' }, [h('button', { class: 'btn btn-ghost btn-xs', title: 'Os itens de dentro continuam no desenho', onclick: () => { d.areas = (d.areas || []).filter((x) => x.id !== id); sel.delete('area:' + id); closePop(); save(); } }, '🗑️ Excluir área')])
+          h('div', { class: 'topo-pop-act' }, [h('button', { class: 'btn btn-ghost btn-xs', title: 'Os itens de dentro continuam no desenho', onclick: () => { V().areas = (V().areas || []).filter((x) => x.id !== id); sel.delete('area:' + id); closePop(); save(); } }, '🗑️ Excluir área')])
         ]);
       }
       // ── o que move junto: nós selecionados + o conteúdo das áreas selecionadas ──
@@ -758,12 +844,12 @@
         [...areas].forEach((aid) => {
           const a = areaById(aid); if (!a) return;
           Object.entries(P).forEach(([k, p]) => { const cx = p.x + p.w / 2, cy = p.y + p.h / 2; if (cx > a.x && cx < a.x + a.w && cy > a.y && cy < a.y + a.h) nodes.add(k); });
-          (d.areas || []).forEach((b) => { if (b !== a && b.x >= a.x && b.y >= a.y && b.x + b.w <= a.x + a.w && b.y + b.h <= a.y + a.h) areas.add(b.id); });
+          (V().areas || []).forEach((b) => { if (b !== a && b.x >= a.x && b.y >= a.y && b.x + b.w <= a.x + a.w && b.y + b.h <= a.y + a.h) areas.add(b.id); });
         });
         return { nodes: [...nodes].map((k) => [k, { x: P[k].x, y: P[k].y }]), areas: [...areas].map((k) => [k, Object.assign({}, areaById(k))]) };
       }
       function applyMove(ms, dx, dy) {
-        ms.nodes.forEach(([k, p]) => { d.layout[k] = { x: Math.round(p.x + dx), y: Math.round(p.y + dy) }; });
+        const lay = V().layout; ms.nodes.forEach(([k, p]) => { lay[k] = { x: Math.round(p.x + dx), y: Math.round(p.y + dy) }; });
         ms.areas.forEach(([k, a]) => { const t = areaById(k); if (t) { t.x = Math.round(a.x + dx); t.y = Math.round(a.y + dy); } });
       }
       function addArea() {
@@ -779,7 +865,7 @@
         }
         ensureLayout();
         a = Object.assign({ id: BT.uid('area'), title: 'Nova área', color: 'roxo' }, a);
-        d.areas = (d.areas || []).concat(a);
+        V().areas = (V().areas || []).concat(a);
         sel.clear(); sel.add('area:' + a.id); save();
         return a;
       }
@@ -789,9 +875,9 @@
         const ids = [...sel]; let hid = 0;
         const ex = ensureEx();
         ids.forEach((k) => {
-          if (k.startsWith('area:')) d.areas = (d.areas || []).filter((a) => a.id !== k.slice(5));
+          if (k.startsWith('area:')) V().areas = (V().areas || []).filter((a) => a.id !== k.slice(5));
           else if (isNet(k)) { d.hidden = [...new Set([...(d.hidden || []), k])]; hid++; }
-          else if (isItem(k)) { ex.items = ex.items.filter((i) => i.id !== k); ex.links = ex.links.filter((l) => l.a !== k && l.b !== k); if (d.layout) delete d.layout[k]; }
+          else if (isItem(k)) { ex.items = ex.items.filter((i) => i.id !== k); ex.links = ex.links.filter((l) => l.a !== k && l.b !== k); [d.layout, ...Object.values(d.views || {}).map((v) => v && v.layout)].forEach((L) => { if (L) delete L[k]; }); }
         });
         sel.clear(); linking = false; closePop(); extraBox && extraBox.refresh(); drawList(); save();
         if (hid) BT.ui.toast(`${hid > 1 ? hid + ' redes escondidas' : 'Rede escondida'} do desenho — volte a mostrar em “Redes no desenho” (ou Ctrl+Z).`);
@@ -800,8 +886,6 @@
       const tools = h('div', { class: 'topo-tools' });
       function drawTools() {
         tools.innerHTML = '';
-        tools.style.display = isFree() ? '' : 'none';
-        if (!isFree()) return;
         const B = (txt, title, on, attrs = {}) => h('button', Object.assign({ class: 'btn btn-ghost btn-xs', title, onclick: on }, attrs), txt);
         const addSel = h('select', { class: 'inp inp-sm', 'aria-label': 'Adicionar equipamento', onchange: (e) => {
           const v = e.target.value; e.target.value = ''; if (!v) return;
@@ -809,7 +893,7 @@
           const it = v.startsWith('icon:') ? { id: BT.uid('itm'), kind: 'custom', icon: v.slice(5), name: '', sub: '' } : { id: BT.uid('itm'), kind: v, name: '', sub: '' };
           ex.items.push(it);
           const vb = (svgEl().getAttribute('viewBox') || '0 0 760 400').split(' ').map(Number);
-          ensureLayout(); d.layout[it.id] = { x: snap(vb[0] + vb[2] / 2 - IW / 2), y: snap(vb[1] + 20) };
+          ensureLayout(); V().layout[it.id] = { x: snap(vb[0] + vb[2] / 2 - IW / 2), y: snap(vb[1] + 20) };
           sel.clear(); sel.add(it.id); extraBox && extraBox.refresh(); save();
         } }, [h('option', { value: '' }, '＋ Equipamento…'), ...Object.entries(EQ).map(([k, v]) => h('option', { value: k }, v[0])), ...extraOf(d).icons.map((i) => h('option', { value: 'icon:' + i.id }, '🖼️ ' + i.name))]);
         const one = sel.size === 1 ? [...sel][0] : null;
@@ -825,7 +909,7 @@
           B(Math.round(zoom * 100) + '%', 'Voltar para 100%', () => setZoom(1)),
           B('+', 'Aumentar zoom (Ctrl + roda do mouse)', () => setZoom(zoom * 1.25), { 'aria-label': 'Aumentar zoom' }),
           h('span', { class: 'topo-sep' }),
-          B('↺ Reorganizar', 'Volta todos para a posição automática (dá para desfazer)', () => { d.layout = {}; freeze(d); sel.clear(); save(); }),
+          B('↺ Reorganizar', isFree() ? 'Volta todos para a posição automática (dá para desfazer)' : 'Volta ao desenho automático do estilo (as áreas continuam; dá para desfazer)', () => { if (isFree()) { d.layout = {}; freeze(d); } else V().layout = {}; sel.clear(); save(); }),
           h('span', { class: 'topo-hint' }, linking ? `Clique no destino da ligação de “${cut(nameOf(one || ''), 24)}”.`
             : sel.size > 1 ? `${sel.size} selecionados · arraste qualquer um para mover todos`
               : one ? `${cut(nameOf(one), 26)} · puxe as bolinhas para ligar · duplo clique ${one.startsWith('area:') ? 'edita' : 'pega os filhos'}`
@@ -833,7 +917,7 @@
       }
       const newLink = (a, b) => { const l = { id: BT.uid('lnk'), a, b, type: 'vpn', label: '' }; ensureEx().links.push(l); return l; };
       preview.addEventListener('pointerdown', (e) => {
-        if (!isFree() || e.button) return;
+        if (e.button) return;
         if (!svgEl()) return;
         preview.focus({ preventScroll: true });
         const t = e.target;
@@ -882,7 +966,7 @@
           // No hub/cloud seleciona também as redes dele (para mover o grupo); na área, abre a edição.
           const now = Date.now(), dbl = key === lastDown.key && now - lastDown.t < 450; lastDown = { key, t: dbl ? 0 : now };
           if (dbl && !add && !linking) {
-            if (node) { const { frag } = autoLayout(d); sel.clear(); sel.add(key); frag.edges.forEach(([a1, b1, t1]) => { if (a1 === key && t1 !== 'peering') sel.add(b1); }); redraw(); drawTools(); }
+            if (node) { const { frag } = layoutFor(d, styleOf(d)) || { frag: { edges: [] } }; sel.clear(); sel.add(key); frag.edges.forEach(([a1, b1, t1]) => { if (a1 === key && t1 !== 'peering') sel.add(b1); }); redraw(); drawTools(); }
             else areaPop(e, key.slice(5));
             return;
           }
@@ -929,20 +1013,20 @@
           band.remove();
           if (last && (last.w > 4 || last.h > 4)) {
             Object.entries(positions(d)).forEach(([k, p]) => { if (p.x < last.x + last.w && p.x + p.w > last.x && p.y < last.y + last.h && p.y + p.h > last.y) sel.add(k); });
-            (d.areas || []).forEach((a) => { if (a.x >= last.x && a.y >= last.y && a.x + a.w <= last.x + last.w && a.y + a.h <= last.y + last.h) sel.add('area:' + a.id); });
+            (V().areas || []).forEach((a) => { if (a.x >= last.x && a.y >= last.y && a.x + a.w <= last.x + last.w && a.y + a.h <= last.y + last.h) sel.add('area:' + a.id); });
           }
           redraw(); drawTools();
         };
         preview.addEventListener('pointermove', mv); preview.addEventListener('pointerup', upB); preview.addEventListener('pointercancel', upB);
       });
-      preview.addEventListener('wheel', (e) => { if (!isFree() || !(e.ctrlKey || e.metaKey)) return; e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+      preview.addEventListener('wheel', (e) => { if (!(e.ctrlKey || e.metaKey)) return; e.preventDefault(); setZoom(zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
       const onKey = (e) => {
         if (/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName) || e.target.isContentEditable) return; // Ctrl+Z dentro de um campo é do campo
         const mod = e.ctrlKey || e.metaKey;
         // sem nada para desfazer no desenho, a tecla segue para o desfazer do editor inteiro (js/core/history.js)
         if (mod && e.key.toLowerCase() === 'z') { if (e.shiftKey ? !redoS.length : !undoS.length) return; e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
         if (mod && e.key.toLowerCase() === 'y') { if (!redoS.length) return; e.preventDefault(); redo(); return; }
-        if (!isFree() || e.currentTarget !== preview) return;
+        if (e.currentTarget !== preview) return;
         if (mod && e.key.toLowerCase() === 'a') { e.preventDefault(); sel.clear(); Object.keys(positions(d)).forEach((k) => sel.add(k)); redraw(); drawTools(); return; }
         const step = e.shiftKey ? 50 : SNAP; const k = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
         if (k && sel.size) { e.preventDefault(); ensureLayout(); applyMove(moveSet([...sel]), k[0], k[1]); save(); }
@@ -960,7 +1044,9 @@
       // a lista de subnets só existe no compacto: no detalhado a opção some (não faria nada)
       const subLbl = BT.ui.opt.check(subOn(), '🔀 Mostrar subnets', (on) => { d.style = styleOf(d); d.styleByUser = true; d.showSubnets = on; save(); });
       const showSub = () => { subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; subLbl.input.checked = subOn(); };
-      const styleRow = BT.ui.opt.group('Estilo do desenho', BT.ui.opt.radios([['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto'], ['free', '✋ Livre (arrastar)']], styleOf(d), (k) => { d.style = k; d.styleByUser = true; if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); }));
+      const radios = BT.ui.opt.radios([['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto'], ['free', '✋ Livre (arrastar)']], styleOf(d), (k) => { d.style = k; d.styleByUser = true; if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); });
+      const styleRow = BT.ui.opt.group('Estilo do desenho', radios);
+      styleRadio = { sync: () => { const at = ['tree', 'compact', 'free'].indexOf(styleOf(d)); radios.forEach((r, j) => { const i = r.input || r.querySelector('input'); if (i) i.checked = j === at; }); showSub(); } };
       showSub();
       drawTools();
       redraw();
@@ -970,7 +1056,12 @@
         [h('option', { value: '' }, '— qualquer cloud —'), ...clouds.map((p) => h('option', { value: p.key, selected: d.provider === p.key }, p.label))]);
       const syncRow = BT.ui.opt.group('Cloud do desenho', [provSel,
         h('button', { class: 'btn btn-ghost btn-xs', title: 'Busca só as Redes dessa cloud e atualiza este desenho (as redes ocultas e o estilo continuam)', onclick: () => BT.importer.cloud.sync({ providers: d.provider ? [d.provider] : [], kinds: ['network'] }) }, '🔄 Atualizar pela sincronização')]);
-      const root = h('div', {}, [
+      const root = h('div', {}, diagram ? [
+        BT.blocks.titleInput(block, ctx),
+        h('div', { class: 'muted', style: { margin: '0 0 8px', fontSize: '12px' } }, 'Desenho livre (backup, VMs, aplicações…): adicione pelo “＋ Equipamento…”, arraste, ligue puxando as bolinhas e agrupe em áreas. Vem igual quando o book é copiado para o mês seguinte.'),
+        tools, wrap,
+        BT.ui.opt.section('Itens, ligações e ícones', [(extraBox = extraEditor(d, () => save(true)))])
+      ] : [
         BT.blocks.titleInput(block, ctx),
         syncRow,
         nets.length ? null : h('div', { class: 'muted', style: { margin: '6px 0' } }, 'Preenchido ao sincronizar "🌐 Redes" desta cloud (Sincronizar dados).'),
@@ -986,6 +1077,15 @@
     },
     render: (b, ctx) => BT.blocks.titleHtml(b, ctx) + `<div class="bchart btopo">${svg(b.data, 680)}</div>`,
     word: (b, ctx) => BT.blocks.titleHtml(b, ctx) + `<p style="margin:4pt 0 8pt"><img src="${BT.charts.dataUri(svg(b.data, 640))}" width="620"></p>`
-  });
+  };
+  BT.blocks.register('topology', TOPO);
+  // Topologia livre: o mesmo editor de arrastar, sem redes da cloud (desenho de backup, de VMs, de aplicações…)
+  BT.blocks.register('diagram', Object.assign({}, TOPO, {
+    label: 'Topologia livre (backup, VMs…)', icon: '🧩', order: 48,
+    desc: 'Desenho de arrastar sem depender da sincronização: VMs, hosts, servidor e repositório de backup, fita, bucket, áreas e ligações',
+    create: () => ({ title: 'Topologia de backup', kind: 'diagram', style: 'free', styleByUser: true, extra: { items: [], links: [], icons: [] }, areas: [], layout: {} }),
+    isEmpty: (b) => !extraOf(b.data).items.length && !areasOf(b.data).length,
+    editor(block, ctx) { block.data.kind = 'diagram'; return TOPO.editor(block, ctx); }
+  }));
   BT.blocks.topologySvg = svg;
 })(window.BT);
