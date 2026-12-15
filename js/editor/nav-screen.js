@@ -173,23 +173,25 @@
   }
 
   // ── Nível 1: cliente → anos → books ─────────────────────
-  /** "⋯ Mais" do cliente: conexões, transferir books e book automático (este só no site; no app desktop não existe). */
+  /** "⋯ Mais" do cliente: configurações (janela do cliente: conexões, book automático, CSS e histórico),
+   *  conexões, transferir books e book automático (este só no site; no app desktop não existe). */
   function moreMenu(client, ano) {
     const server = BT.api.mode === 'server';
     const T = BT.editor.transfer;
     const done = async (t) => { clientsCache = await BT.api.listClients(); show({ cliente: t.slug, ano }); };
     const items = [
-      server ? h('button', { onclick: () => BT.importer.cloud.connections(client.slug, client.nome) }, '🔑 Conexões (clouds · Zabbix · GLPI)') : null,
+      h('button', { title: 'Janela do cliente: conexões, book automático, CSS do cliente e histórico de versões', onclick: () => BT.editor.client.open(client) }, '⚙️ Configurações do cliente'),
+      server ? h('button', { onclick: () => BT.editor.client.open(client, 'conn') }, '🔑 Conexões (clouds · Zabbix · GLPI)') : null,
       T ? h('hr') : null,
       T ? h('div', { class: 'dd-label' }, '⇅ Transferir books') : null,
       T ? h('button', { title: 'Gera um arquivo com os books escolhidos (ex.: do app no jump server para o site)', onclick: () => T.exportDialog(client) }, '⬇ Exportar books (escolher quais)…') : null,
       T ? h('button', { onclick: () => T.importChooser(client, { onDone: done }) }, '⬆ Importar arquivo de books…') : null,
       server && !BT.api.local ? h('hr') : null,
-      server && !BT.api.local ? h('button', { title: 'Gerar o book todo mês, salvar na pasta da rede e enviar por e-mail', onclick: () => BT.editor.automation.open(client) }, '🤖 Book automático') : null
+      server && !BT.api.local ? h('button', { title: 'Gerar o book todo mês, salvar na pasta da rede e enviar por e-mail', onclick: () => BT.editor.client.open(client, 'auto') }, '🤖 Book automático') : null
     ].filter(Boolean);
     while (items[0] && items[0].tagName === 'HR') items.shift(); // sem servidor: começa direto no Transferir
     return h('div', { class: 'dropdown' }, [
-      h('button', { class: 'btn btn-ghost btn-sm', 'data-dd-toggle': '', 'aria-haspopup': 'menu', title: 'Conexões, transferir books e book automático' }, '🧰 Mais ▾'),
+      h('button', { class: 'btn btn-ghost btn-sm', 'data-dd-toggle': '', 'aria-haspopup': 'menu', title: 'Configurações do cliente, conexões, transferir books e book automático' }, '🧰 Mais ▾'),
       h('div', { class: 'dropdown-menu dd-wide', role: 'menu' }, items)
     ]);
   }

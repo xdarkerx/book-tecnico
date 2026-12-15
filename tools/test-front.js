@@ -540,6 +540,41 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     assert.ok(!T.isEmpty({ data: { style: 'free', styleByUser: true, model: { networks: [] }, areas: [{ id: 'z', x: 0, y: 0, w: 100, h: 100 }] } }));
     ok('topologia livre: áreas com título e cor (no book e no editor), ligação clicável, alças de ligação e zoom');
   }
+  // detalhado e compacto editáveis: sem mexer, o desenho automático; no editor, áreas de toque nos nós; depois de
+  // arrastar, posições guardadas por estilo (d.views) e as linhas da árvore em ângulo reto
+  {
+    const base = JSON.parse(JSON.stringify(Object.assign({}, d, { hidden: [], extra: { items: [{ id: 'fw', kind: 'firewall', name: 'FW' }], links: [], icons: [] } })));
+    for (const st of ['tree', 'compact']) {
+      const td = Object.assign(JSON.parse(JSON.stringify(base)), { style: st, styleByUser: true });
+      const auto = T.svg(td, 900);
+      assert.ok(!/data-node/.test(auto) && /vpc-prd/.test(auto), st + ': automático sem marcação');
+      const ed = T.svg(td, 900, { editor: true, selected: ['fw'] });
+      ['a', 'b', 'tgw', 'fw'].forEach((id) => assert.ok(ed.includes(`data-node="${id}"`), st + ': nó ' + id));
+      assert.strictEqual((ed.match(/data-handle="fw"/g) || []).length, 4, st + ': alças no editor antes de editar');
+      assert.ok(ed.replace(/<g data-node[\s\S]*?<\/g>/g, '').length > 0 && ed.includes(auto.slice(auto.indexOf('>') + 1, auto.indexOf('>') + 200)), st + ': o editor mostra o mesmo desenho do book');
+      td.views = { [st]: { layout: { a: { x: 1200, y: 700 } } } };
+      const moved = T.svg(td, 900);
+      assert.ok(/translate\(/.test(moved) && /vpc-prd/.test(moved) && />FW</.test(moved) && !/data-node|NaN|undefined/.test(moved), st + ': editado sai com as posições livres');
+      const vb = moved.match(/viewBox="(-?\d+) (-?\d+) (\d+) (\d+)"/).slice(1).map(Number);
+      assert.ok(vb[0] + vb[2] >= 1200 + 150, st + ': área cresce até a rede arrastada');
+      assert.ok(st === 'tree' ? / L[\d.]+,[\d.]+ L[\d.]+,[\d.]+ L/.test(moved) && /Switch \/ hub/.test(moved) : /Anexada ao hub/.test(moved), st + ': linhas em ângulo reto (detalhado) e a legenda do estilo');
+      // outro estilo continua automático; Livre não é afetado
+      assert.strictEqual(T.svg(Object.assign({}, td, { style: st === 'tree' ? 'compact' : 'tree' }), 900), T.svg(Object.assign({}, base, { style: st === 'tree' ? 'compact' : 'tree', styleByUser: true }), 900), st + ': o outro estilo segue automático');
+    }
+    ok('topologia: detalhado e compacto editáveis (mesmas posições do automático, posições por estilo, ângulo reto e legenda)');
+  }
+  // topologia livre (bloco à parte, sem redes da cloud): backup, VMs…
+  {
+    const G = BT.blocks.get('diagram');
+    const dd = G.create();
+    assert.ok(G.isEmpty({ data: dd }) && /Desenho vazio/.test(G.svg(dd, 600)), 'novo: vazio');
+    dd.extra.items.push({ id: 'v1', kind: 'vm', name: 'SRV-APP' }, { id: 'b1', kind: 'backup', name: 'Veeam' }, { id: 't1', kind: 'tape', name: 'LTO-8' });
+    dd.extra.links.push({ id: 'k1', a: 'v1', b: 'b1', type: 'backup', label: 'Job diário' }, { id: 'k2', a: 'b1', b: 't1', type: 'replica', label: '' });
+    const sv = G.svg(dd, 600);
+    assert.ok(!G.isEmpty({ data: dd }) && />SRV-APP</.test(sv) && />Veeam</.test(sv) && />Job diário</.test(sv) && /Replicação/.test(sv) && !/NaN|undefined|data-node/.test(sv), 'desenha itens e ligações de backup');
+    assert.ok(G.svg(Object.assign({}, dd, { style: 'tree' }), 600).includes('SRV-APP') && !/Sem redes/.test(G.svg(dd, 600)), 'sempre livre');
+    ok('topologia livre (backup/VMs): bloco próprio de arrastar, ligações de backup e replicação');
+  }
 }
 
 // padrões da equipe: book novo recebe as opções; bloco com opção gravada (book copiado/antigo) fica como estava
@@ -766,14 +801,16 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
       const blk = (type, data) => ({ id: BT.uid('b'), type, include: true, data });
       const src = { meta: {}, groups: [{ id: 'g', title: 'AWS', sections: [{ id: 's', title: 'S', autoText: true, blocks: [
         blk('vm-panel', { title: 'VMs', show: { so: false }, vms: [{ n: 1 }] }), blk('backup-panel', { policies: [1], jobs: [2], resumo: 'meu' }), blk('object-storage', { buckets: [1] }), blk('storage-health', { devices: [1] }),
-        blk('monitor', { z: { a: 1 }, show: {} }), blk('topology', { title: 't', hidden: ['x'], model: { networks: [1], hubs: [], links: [] } }),
+        blk('monitor', { z: { a: 1 }, show: {} }), blk('topology', { title: 't', hidden: ['x'], model: { networks: [1], hubs: [], links: [] }, extra: { items: [{ id: 'fw', kind: 'firewall' }], links: [], icons: [] }, views: { tree: { layout: { fw: { x: 1, y: 2 } }, areas: [{ id: 'z' }] } } }),
         blk('score', { items: [{ label: 'Score', value: '80', detail: 'd' }], recs: { columns: ['a'], rows: [['x']] }, alerts: { columns: ['a'], rows: [['y']] }, history: [{ mes: '2026-10' }] }),
         blk('chart', { source: 'manual', labels: ['a'], series: [{ name: 'n', values: [5] }] }),
-        blk('text', { html: '<p>Há 5 VMs.</p>', auto: '<p>Há 5  VMs.</p>' }), blk('text', { html: '<p>Escrito</p>' }), blk('text', { html: '<p>Mexido</p>', auto: '<p>Auto</p>' })] }] }] };
+        blk('text', { html: '<p>Há 5 VMs.</p>', auto: '<p>Há 5  VMs.</p>' }), blk('text', { html: '<p>Escrito</p>' }), blk('text', { html: '<p>Mexido</p>', auto: '<p>Auto</p>' }),
+        blk('diagram', { kind: 'diagram', extra: { items: [{ id: 'v', kind: 'vm', name: 'SRV' }], links: [], icons: [] }, layout: { v: { x: 5, y: 6 } } })] }] }] };
       const out = J(BT.session.copyState(src, 'structure')); const s = out.groups[0].sections[0]; const d = s.blocks.map((b) => b.data);
       assert.deepStrictEqual([d[0].vms, d[0].title, d[0].show, d[1].policies, d[1].jobs, d[1].resumo, d[2].buckets, d[3].devices, d[4].z], [[], 'VMs', { so: false }, [], [], 'meu', [], [], null]);
       assert.deepStrictEqual([d[5].model.networks, d[5].hidden, d[6].items[0].value, d[6].items[0].label, d[6].recs.rows, d[6].alerts.rows, d[6].history, d[7].series[0].values], [[], ['x'], '', 'Score', [], [], undefined, ['']]);
       assert.deepStrictEqual([d[8].html, d[9].html, d[10].html, s.autoText], ['', '<p>Escrito</p>', '<p>Mexido</p>', undefined]);
+      assert.deepStrictEqual([d[5].extra.items.length, d[5].views.tree.layout.fw, d[5].views.tree.areas.length, d[11].extra.items[0].name, d[11].layout.v], [1, { x: 1, y: 2 }, 1, 'SRV', { x: 5, y: 6 }]); // desenho feito à mão vem igual
       const all = J(BT.session.copyState(src, 'all')).groups[0].sections[0].blocks.map((b) => b.data);
       assert.deepStrictEqual([all[0].vms.length, all[8].html, all[6].items[0].value], [1, '<p>Há 5 VMs.</p>', '80']);
       ok('novo book "só a estrutura": painéis, score, topologia, gráficos e textos automáticos saem sem os dados do mês anterior');
