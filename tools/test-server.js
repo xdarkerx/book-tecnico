@@ -70,10 +70,55 @@ async function main() {
     assert.strictEqual((await j('GET', '/api/book/version' + hq + '&vid=nada')).status, 404); ok('versões: versão inexistente → 404');
     assert.strictEqual((await j('DELETE', '/api/book/version' + hq + '&vid=' + named.vid)).status, 200);
     assert.strictEqual((await j('GET', '/api/book/versions' + hq)).data.versions.length, 1); ok('versões: excluir uma versão');
+    // imagens: guardadas uma vez só por book, fora do estado de cada versão
+    {
+      const iq = '?cliente=Img&ano=2026&mes=11&area=Network';
+      const pic = 'data:image/png;base64,' + 'iVBORw0KGgoAAAANSUhEUg'.repeat(600);
+      const withPic = (t, c = 'Img') => ({ meta: { cliente: c, area: 'Network', logoCliente: pic }, groups: [{ id: 'g1', title: 'Book', sections: [{ id: 's1', title: 'Fotos', blocks: [{ id: 'b1', type: 'image', data: { images: [{ src: pic, caption: t }] } }] }] }] });
+      const kvOf = async (c, pre) => (await storage.api.kvList(c)).filter((x) => String(x._id).startsWith(pre));
+      await j('PUT', '/api/book' + iq, withPic('a'));
+      await j('PUT', '/api/book' + iq, withPic('b'));                      // cópia automática (book com "a")
+      const nv = (await j('POST', '/api/book/versions' + iq, { label: 'Enviado' })).data; // com nome (book com "b")
+      const list = (await j('GET', '/api/book/versions' + iq)).data.versions;
+      assert.strictEqual(list.length, 2);
+      assert.strictEqual((await kvOf('book_version_blobs', 'img/')).length, 1);
+      assert.ok((await kvOf('book_version_data', 'img/')).every((x) => !JSON.stringify(x).includes(pic)));
+      assert.ok(list.every((v) => !('blobs' in v)) && !('blobs' in nv));
+      const auto = list.find((v) => v.kind === 'auto');
+      const got = (await j('GET', '/api/book/version' + iq + '&vid=' + auto.vid)).data;
+      assert.deepStrictEqual([got.state.meta.logoCliente === pic, got.state.groups[0].sections[0].blocks[0].data.images[0].src === pic, got.state.groups[0].sections[0].blocks[0].data.images[0].caption], [true, true, 'a']);
+      ok('versões: cada imagem fica guardada uma vez só por book (e volta inteira ao abrir a versão)');
+      // automática com mais de 90 dias: a limpeza periódica tira; a imagem fica enquanto outra versão usar
+      const idx = await storage.api.kvGet('book_versions', 'img/2026/11/network');
+      idx.list.find((v) => v.vid === auto.vid).at = Date.now() - 100 * 86400000;
+      await storage.api.kvSet('book_versions', idx._id, idx);
+      assert.strictEqual(await require('../server/book-history').sweep(), 1);
+      assert.deepStrictEqual([(await j('GET', '/api/book/versions' + iq)).data.versions.map((v) => v.label), (await kvOf('book_version_blobs', 'img/')).length], [['Enviado'], 1]);
+      ok('versões: cópias automáticas com mais de 90 dias saem na limpeza periódica');
+      await j('DELETE', '/api/book/version' + iq + '&vid=' + nv.vid);
+      assert.deepStrictEqual([(await kvOf('book_version_blobs', 'img/')).length, (await kvOf('book_version_data', 'img/')).length], [0, 0]);
+      ok('versões: a imagem sai do banco quando nenhuma versão usa mais');
+      // falha ao guardar a cópia não impede de gravar o book (nem deixa imagem solta)
+      const fq = '?cliente=Falha&ano=2026&mes=11&area=Network';
+      await j('PUT', '/api/book' + fq, withPic('a', 'Falha'));
+      const sq = require('../server/storage/sqlite'), kv0 = sq.kvSet;
+      sq.kvSet = function (c, ...a) { if (c === 'book_version_data') throw new Error('disco cheio'); return kv0.call(this, c, ...a); };
+      let r;
+      try { r = await j('PUT', '/api/book' + fq, withPic('b', 'Falha')); } finally { sq.kvSet = kv0; }
+      assert.deepStrictEqual([r.status, (await j('GET', '/api/book' + fq)).data.groups[0].sections[0].blocks[0].data.images[0].caption, (await kvOf('book_version_blobs', 'falha/')).length], [200, 'b', 0]);
+      ok('versões: falha ao guardar a cópia automática não impede de gravar o book');
+      await j('PUT', '/api/book' + fq, withPic('c', 'Falha'));             // agora guarda (o book com "b")
+      assert.strictEqual((await kvOf('book_version_blobs', 'falha/')).length, 1);
+      for (const x of [iq, fq]) await j('DELETE', '/api/trash?tid=' + (await j('DELETE', '/api/book' + x)).data.trash);
+      assert.deepStrictEqual([(await kvOf('book_version_blobs', 'falha/')).length, (await kvOf('book_versions', 'falha/')).length, (await kvOf('book_version_data', 'falha/')).length], [0, 0, 0]);
+      ok('versões: excluir o book de vez apaga também as imagens do histórico');
+    }
     const H = require('../js/core/book-history');
     const many = Array.from({ length: 45 }, (_, i) => ({ vid: 'a' + i, at: i, kind: 'auto' })).concat(Array.from({ length: 35 }, (_, i) => ({ vid: 'm' + i, at: 100 + i, kind: 'manual' })));
-    const pr = H.prune(many);
+    const pr = H.prune(many, 1000);
     assert.deepStrictEqual([pr.keep.length, pr.drop.length, pr.drop.every((x) => x.at < 15 || (x.at >= 100 && x.at < 105))], [60, 20, true]); ok('versões: ficam as 30 automáticas e as 30 com nome mais novas');
+    const D = 86400000, now = 400 * D;
+    assert.deepStrictEqual(H.prune([{ vid: 'v', at: now - 91 * D, kind: 'auto' }, { vid: 'n', at: now - 89 * D, kind: 'auto' }, { vid: 'm', at: now - 300 * D, kind: 'manual' }], now).drop.map((x) => x.vid), ['v']); ok('versões: automáticas com mais de 90 dias saem (as com nome ficam)');
     assert.deepStrictEqual([H.due([], 0), H.due([{ kind: 'auto', at: 0 }], 599999), H.due([{ kind: 'auto', at: 0 }], 600000), H.due([{ kind: 'auto', at: 0 }], 600000, 500000)], [true, false, true, false]); ok('versões: regra dos 10 minutos (e conferência sem mudança adia a próxima)');
     assert.strictEqual(H.fingerprint(Object.assign(mk('a'), { savedAt: 1, ui: { route: 'x' } })), H.fingerprint(Object.assign(mk('a'), { savedAt: 2 }))); assert.notStrictEqual(H.fingerprint(mk('a')), H.fingerprint(mk('b'))); ok('versões: impressão digital ignora hora de gravação e tela aberta');
 
@@ -96,12 +141,25 @@ async function main() {
     const book = (await j('GET', '/api/book' + hq)).data;
     assert.ok(!JSON.stringify(book).includes('Conferir este número')); ok('revisão: comentários ficam fora do book (não vão para o PDF/Word/HTML)');
     assert.strictEqual((await j('GET', '/api/book/review' + hq)).data.items.length, 1); ok('revisão: ler os comentários');
-    assert.ok(storage.KV_COPY.includes('book_versions') && storage.KV_COPY.includes('book_version_data') && storage.KV_COPY.includes('book_review')); ok('versões e comentários entram no backup e na troca de banco');
+    assert.ok(['book_versions', 'book_version_data', 'book_version_blobs', 'book_review'].every((c) => storage.KV_COPY.includes(c))); ok('versões (com as imagens) e comentários entram no backup e na troca de banco');
     // excluir e esvaziar a lixeira leva o histórico junto
     const del = (await j('DELETE', '/api/book' + hq)).data;
     assert.strictEqual((await j('GET', '/api/book/versions' + hq)).data.versions.length, 1); ok('versões: book na lixeira mantém o histórico (restaurar traz de volta)');
     await j('DELETE', '/api/trash?tid=' + del.trash);
     assert.deepStrictEqual([(await j('GET', '/api/book/versions' + hq)).data.versions.length, (await j('GET', '/api/book/review' + hq)).data.items.length], [0, 0]); ok('versões: excluir de vez (lixeira) apaga o histórico e os comentários');
+    { // o mesmo book excluído duas vezes: esvaziar o item mais antigo não apaga o histórico que o outro ainda guarda
+      const dq = '?cliente=Dup&ano=2026&mes=11&area=Network';
+      const mkd = (t) => Object.assign(mk(t), { meta: { cliente: 'Dup', area: 'Network' } });
+      await j('PUT', '/api/book' + dq, mkd('a')); await j('PUT', '/api/book' + dq, mkd('b'));
+      const t1 = (await j('DELETE', '/api/book' + dq)).data.trash;
+      await j('PUT', '/api/book' + dq, mkd('c'));
+      const t2 = (await j('DELETE', '/api/book' + dq)).data.trash;
+      await j('DELETE', '/api/trash?tid=' + t1);
+      const left = (await j('GET', '/api/book/versions' + dq)).data.versions.length;
+      await j('DELETE', '/api/trash?tid=' + t2);
+      assert.deepStrictEqual([left, (await j('GET', '/api/book/versions' + dq)).data.versions.length], [1, 0]);
+      ok('versões: book excluído duas vezes — esvaziar um item da lixeira não apaga o histórico que o outro ainda guarda');
+    }
   }
   assert.strictEqual((await j('PUT', '/api/book?cliente=../../etc&ano=2026&mes=13&area=x', st)).status, 400); ok('rejeita identificação inválida/traversal');
   await j('PUT', '/api/connections?cliente=acme-logistica', { providers: { aws: { accessKeyId: 'AK', secretAccessKey: 'SEGREDO', regions: 'sa-east-1' } } });
@@ -158,8 +216,21 @@ async function main() {
   await j('PUT', '/api/book?cliente=Beta&ano=2025&mes=12&area=Network', { meta: { cliente: 'Beta', area: 'Network' }, groups: [] });
   assert.strictEqual((await j('GET', '/api/clients')).data.find((c) => c.slug === 'beta').anos.join(), '2026,2025'); ok('books e anos listados do MongoDB');
   assert.strictEqual((await j('GET', '/api/settings/storage')).data.counts.books, 3); ok('status do MongoDB (contagens)');
+  { // histórico de versões e revisão também no MongoDB (imagem guardada à parte)
+    const bq = '?cliente=Beta&ano=2025&mes=12&area=Network';
+    const pic = 'data:image/jpeg;base64,' + '/9j/4AAQSkZJRgABAQ'.repeat(700);
+    const bk = (t) => ({ meta: { cliente: 'Beta', area: 'Network' }, groups: [{ id: 'g', title: 'B', sections: [{ id: 's', title: 'S', blocks: [{ id: 'b', type: 'image', data: { images: [{ src: pic, caption: t }] } }] }] }] });
+    await j('PUT', '/api/book' + bq, bk('x'));
+    const v = (await j('POST', '/api/book/versions' + bq, { label: 'No Mongo' })).data;
+    assert.strictEqual(fm.collection('book_version_blobs').docs.size, 1);
+    assert.strictEqual((await j('GET', '/api/book/version' + bq + '&vid=' + v.vid)).data.state.groups[0].sections[0].blocks[0].data.images[0].src, pic);
+    assert.strictEqual((await j('POST', '/api/book/review' + bq, { op: 'add', sec: 's', blk: 'b', text: 'ok?', author: 'Ana' })).data.items.length, 1);
+    assert.strictEqual((await j('GET', '/api/book/versions' + bq)).data.versions.length, 2);
+    ok('MongoDB: histórico de versões (imagem guardada à parte) e revisão');
+  }
   const back = (await j('POST', '/api/settings/storage', { storage: 'sqlite', migrate: true })).data;
   assert.deepStrictEqual([back.storage, back.migrated.books], ['sqlite', 3]); assert.strictEqual(storage.api.listBooks({ cliente: 'beta' }).length, 2); ok('volta para SQLite com migração (MongoDB → SQLite)');
+  assert.ok(storage.api.kvList('book_version_blobs').some((x) => x._id.startsWith('beta/2025/12/network|')) && storage.api.kvList('book_review').some((x) => x._id === 'beta/2025/12/network')); ok('troca de banco leva junto o histórico (com as imagens) e os comentários');
   await j('POST', '/api/settings/storage', { storage: 'mongo', migrate: false });
   assert.strictEqual((await j('DELETE', '/api/year?cliente=beta&ano=2026')).data.books, 1);
   assert.strictEqual((await j('GET', '/api/books?cliente=beta')).data.length, 1); ok('excluir ano remove todos os books do ano');
@@ -1372,11 +1443,13 @@ async function main() {
   {
     const IF = require('../server/image-fetch');
     ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.0.10', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1'].forEach((ip) => assert.ok(IF.blockedIp(ip), ip));
-    ['8.8.8.8', '151.101.1.69', '2606:4700::1111'].forEach((ip) => assert.ok(!IF.blockedIp(ip), ip));
-    for (const u of ['http://127.0.0.1/x.png', 'http://169.254.169.254/latest/meta-data', 'http://[::1]/a.png', 'ftp://example.com/a.png', 'file:///etc/passwd', 'http://u:p@example.com/a.png', 'nada'])
+    ['8.8.8.8', '151.101.1.69', '2606:4700::1111', '::ffff:8.8.8.8', '64:ff9b::808:808'].forEach((ip) => assert.ok(!IF.blockedIp(ip), ip));
+    // IPv4 interno escrito como IPv6 (o Node escreve [::ffff:127.0.0.1] como ::ffff:7f00:1)
+    ['::ffff:7f00:1', '::ffff:a00:1', '::ffff:0:a9fe:a9fe', '64:ff9b::a00:1', '::7f00:1', '::127.0.0.1', 'fec0::1'].forEach((ip) => assert.ok(IF.blockedIp(ip), ip));
+    for (const u of ['http://127.0.0.1/x.png', 'http://169.254.169.254/latest/meta-data', 'http://[::1]/a.png', 'http://[::ffff:127.0.0.1]/a.png', 'http://[::ffff:169.254.169.254]/', 'http://[64:ff9b::10.0.0.1]/a.png', 'ftp://example.com/a.png', 'file:///etc/passwd', 'http://u:p@example.com/a.png', 'nada'])
       await assert.rejects(IF.fetchImage(u, { resolve: async () => [{ address: '93.184.216.34' }] }), /interno|http|senha|inválido/i, u);
     await assert.rejects(IF.fetchImage('http://intranet.local/a.png', { resolve: async () => [{ address: '10.0.0.5' }] }), /interno/);
-    ok('ícone por link: recusa localhost, redes privadas, metadados da cloud, outros protocolos e link com senha');
+    ok('ícone por link: recusa localhost, redes privadas (também escritas como IPv6), metadados da cloud, outros protocolos e link com senha');
     const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a3c1c8a90000000049454e44ae426082', 'hex');
     const http = require('http');
     const srv = http.createServer((req, res) => {

@@ -124,44 +124,76 @@
   // ── Navegador (IndexedDB) ──────────────────────────────
   const IDX = 'books-index';
   const entry = (k, st) => ({ key: k.id, clienteSlug: k.cliente, ano: k.ano, mes: k.mes, areaSlug: k.area, cliente: st.meta.cliente || k.cliente, area: st.meta.area || k.area, template: st.template || '', updatedAt: st.savedAt || Date.now(), createdAt: st.createdAt || Date.now() });
-  /** Histórico de versões sem servidor (IndexedDB): mesmas regras do servidor (js/core/book-history.js). */
+  /** Histórico de versões sem servidor (IndexedDB): mesmas regras do servidor (js/core/book-history.js).
+   *  Chaves: versions:<book> (índice), version:<book>|<vid> (estado sem as imagens), vblob:<book>|<id> (cada
+   *  imagem uma vez só), review:<book>. Tudo do mesmo book passa por uma fila (uma gravação de cada vez). */
+  let lserial = null;
+  const queue = (id, fn) => (lserial || (lserial = BT.bookHistory.serializer()))(id, fn);
   const localHistory = {
     idx: async (id) => (await P.get('versions:' + id)) || { list: [] },
     async store(id, idx, st, meta) {
-      const H = BT.bookHistory, v = H.entry(st, meta);
-      await P.set(`version:${id}|${v.vid}`, st);
+      const H = BT.bookHistory, { v, state, blobs } = H.prepare(st, meta);
+      const have = H.blobRefs(idx.list), added = [];
+      try {
+        for (const [b, data] of blobs) if (!have.has(b)) { await P.set(`vblob:${id}|${b}`, data); added.push(b); }
+        await P.set(`version:${id}|${v.vid}`, state);
+      } catch (e) { for (const b of added) { try { await P.del(`vblob:${id}|${b}`); } catch (x) { /* sem espaço */ } } throw e; }
       const { keep, drop } = H.prune([v, ...idx.list]);
       idx.list = keep; await P.set('versions:' + id, idx);
+      await localHistory.discard(id, keep, drop);
+      return H.pub(v);
+    },
+    /** Apaga as versões de drop e as imagens que só elas usavam. */
+    async discard(id, keep, drop) {
+      const H = BT.bookHistory, live = H.blobRefs(keep);
       for (const x of drop) await P.del(`version:${id}|${x.vid}`);
-      return v;
+      for (const b of H.blobRefs(drop)) if (!live.has(b)) await P.del(`vblob:${id}|${b}`);
     },
-    async beforeSave(k) {
-      const H = BT.bookHistory, idx = await localHistory.idx(k.id), now = Date.now();
-      if (!H.due(idx.list, now, idx.checkedAt)) return;
-      const prev = await P.get('book:' + k.id); if (!prev) return;
-      if (idx.list[0] && idx.list[0].fp === H.fingerprint(prev)) { idx.checkedAt = now; await P.set('versions:' + k.id, idx); return; }
-      await localHistory.store(k.id, idx, prev, { kind: 'auto' });
+    beforeSave(k) {
+      return queue(k.id, async () => {
+        const H = BT.bookHistory, idx = await localHistory.idx(k.id), now = Date.now();
+        if (!H.due(idx.list, now, idx.checkedAt)) return;
+        const prev = await P.get('book:' + k.id); if (!prev) return;
+        if (idx.list[0] && idx.list[0].fp === H.fingerprint(prev)) { idx.checkedAt = now; await P.set('versions:' + k.id, idx); return; }
+        await localHistory.store(k.id, idx, prev, { kind: 'auto' });
+      });
     },
-    async snapshot(k, body) {
-      const st = await P.get('book:' + k.id); if (!st) throw new Error('Book não encontrado.');
-      const kind = body.kind === 'restore' ? 'restore' : 'manual';
-      return localHistory.store(k.id, await localHistory.idx(k.id), st, { kind, label: String(body.label || '').trim() || (kind === 'restore' ? 'Antes de restaurar' : 'Versão salva'), by: body.author || '' });
+    snapshot(k, body) {
+      return queue(k.id, async () => {
+        const st = await P.get('book:' + k.id); if (!st) throw new Error('Book não encontrado.');
+        const kind = body.kind === 'restore' ? 'restore' : 'manual';
+        return localHistory.store(k.id, await localHistory.idx(k.id), st, { kind, label: String(body.label || '').trim() || (kind === 'restore' ? 'Antes de restaurar' : 'Versão salva'), by: body.author || '' });
+      });
     },
-    async list(k) {
-      const st = await P.get('book:' + k.id), H = BT.bookHistory;
-      return { current: st ? Object.assign({ fp: H.fingerprint(st), savedAt: st.savedAt || 0 }, H.summary(st)) : null, versions: (await localHistory.idx(k.id)).list };
+    list(k) {
+      // sem servidor não há limpeza periódica: as automáticas com mais de 90 dias saem quando o histórico é aberto
+      return queue(k.id, async () => {
+        const H = BT.bookHistory, st = await P.get('book:' + k.id), idx = await localHistory.idx(k.id);
+        const { keep, drop } = H.prune(idx.list);
+        if (drop.length) { idx.list = keep; await P.set('versions:' + k.id, idx); await localHistory.discard(k.id, keep, drop); }
+        return { current: st ? Object.assign({ fp: H.fingerprint(st), savedAt: st.savedAt || 0 }, H.summary(st)) : null, versions: idx.list.map(H.pub) };
+      });
     },
     async get(k, vid) {
-      const st = await P.get(`version:${k.id}|${vid}`); if (!st) throw new Error('Versão não encontrada (pode ter saído do histórico).');
-      return { vid, state: st, info: (await localHistory.idx(k.id)).list.find((x) => x.vid === vid) || null };
+      const H = BT.bookHistory, st = await P.get(`version:${k.id}|${vid}`); if (!st) throw new Error('Versão não encontrada (pode ter saído do histórico).');
+      const blobs = new Map();
+      for (const b of H.blobIds(st)) { const data = await P.get(`vblob:${k.id}|${b}`); if (typeof data === 'string') blobs.set(b, data); }
+      const info = (await localHistory.idx(k.id)).list.find((x) => x.vid === vid);
+      return { vid, state: H.unpack(st, blobs), info: info ? H.pub(info) : null };
     },
-    async remove(k, vid) {
-      const idx = await localHistory.idx(k.id); idx.list = idx.list.filter((x) => x.vid !== vid);
-      await P.set('versions:' + k.id, idx); await P.del(`version:${k.id}|${vid}`); return { ok: true };
+    remove(k, vid) {
+      return queue(k.id, async () => {
+        const idx = await localHistory.idx(k.id), gone = idx.list.filter((x) => x.vid === vid);
+        idx.list = idx.list.filter((x) => x.vid !== vid);
+        await P.set('versions:' + k.id, idx); await localHistory.discard(k.id, idx.list, gone);
+        return { ok: true };
+      });
     },
-    async forget(id) {
-      for (const v of (await localHistory.idx(id)).list) await P.del(`version:${id}|${v.vid}`);
-      await P.del('versions:' + id); await P.del('review:' + id);
+    forget(id) {
+      return queue(id, async () => {
+        await localHistory.discard(id, [], (await localHistory.idx(id)).list);
+        await P.del('versions:' + id); await P.del('review:' + id);
+      });
     }
   };
   const noCloud = () => { throw new Error('Conexões de cloud exigem o servidor: rode "npm run dev" e acesse http://localhost:5173'); };
@@ -179,7 +211,7 @@
     async getBook(k) { return (await P.get('book:' + keyOf(k).id)) || null; },
     async saveBook(k, st) {
       k = keyOf(k); st.savedAt = Date.now(); st.createdAt = st.createdAt || st.savedAt;
-      await localHistory.beforeSave(k);
+      try { await localHistory.beforeSave(k); } catch (e) { console.warn('Histórico de versões: não foi possível guardar a cópia automática', e); } // nunca impede de gravar o book
       await P.set('book:' + k.id, st);
       const idx = ((await P.get(IDX)) || []).filter((e) => e.key !== k.id); idx.push(entry(k, st)); await P.set(IDX, idx);
       return { savedAt: st.savedAt };
@@ -203,12 +235,14 @@
     saveVersion: (k, body) => localHistory.snapshot(keyOf(k), body || {}),
     deleteVersion: (k, vid) => localHistory.remove(keyOf(k), vid),
     async getReview(k) { return BT.bookHistory.normReview(await P.get('review:' + keyOf(k).id)); },
-    async reviewOp(k, op) {
+    reviewOp(k, op) {
       const id = keyOf(k).id;
-      const d = BT.bookHistory.applyReview(await P.get('review:' + id), op, { id: '', name: op.author || 'Anônimo', admin: true });
-      const last = d.last; delete d.last;
-      await P.set('review:' + id, d);
-      return Object.assign({}, d, { last });
+      return queue('r:' + id, async () => {
+        const d = BT.bookHistory.applyReview(await P.get('review:' + id), op, { id: '', name: op.author || 'Anônimo', admin: true });
+        const last = d.last; delete d.last;
+        await P.set('review:' + id, d);
+        return Object.assign({}, d, { last });
+      });
     },
     async getSession() { return null; },
     async saveSession() {},

@@ -308,7 +308,12 @@ async function api(req, res, url) {
     case 'GET /api/clients': return send(res, 200, await trash.decorateClients(await storage.api.listClients()));
     case 'GET /api/books': return send(res, 200, await storage.api.listBooks(q));
     case 'GET /api/book': return send(res, 200, await storage.api.getBook(q));
-    case 'PUT /api/book': { const body = await readBody(req); await locks.assertCanSave(q, me); await bookHistory.beforeSave(q, me); return send(res, 200, await storage.api.saveBook(q, body)); }
+    case 'PUT /api/book': {
+      const body = await readBody(req); await locks.assertCanSave(q, me);
+      // a cópia para o histórico nunca impede de gravar o book
+      try { await bookHistory.beforeSave(q, me); } catch (e) { logs.app('warn', 'Histórico de versões: não foi possível guardar a cópia automática: ' + e.message); }
+      return send(res, 200, await storage.api.saveBook(q, body));
+    }
     case 'GET /api/book/versions': return send(res, 200, await bookHistory.list(q));
     case 'POST /api/book/versions': return send(res, 200, await bookHistory.snapshot(q, await readBody(req), me));
     case 'GET /api/book/version': return send(res, 200, await bookHistory.get(q, q.vid));
@@ -440,7 +445,11 @@ if (require.main === module) {
   backup.startScheduler();
   automation.start(() => server.address().port); // geração automática dos books (agenda por cliente)
   auth.startGraphScheduler();
-  const housekeeping = () => { trash.purgeExpired().then((n) => n && logs.app('info', `Lixeira: ${n} item(ns) apagado(s) por prazo`)).catch(() => {}); logs.prune().catch(() => {}); };
+  const housekeeping = () => {
+    trash.purgeExpired().then((n) => n && logs.app('info', `Lixeira: ${n} item(ns) apagado(s) por prazo`)).catch(() => {});
+    bookHistory.sweep().then((n) => n && logs.app('info', `Histórico de versões: ${n} cópia(s) automática(s) com mais de ${require('../js/core/book-history').KEEP_AUTO_DAYS} dias apagada(s)`)).catch(() => {});
+    logs.prune().catch(() => {});
+  };
   setTimeout(housekeeping, 30000).unref(); setInterval(housekeeping, 6 * 3600000).unref();
   server.listen(PORT, HOST, () => {
     const info = storage.info();

@@ -200,10 +200,14 @@ async function removeItem(item) {
   for (const b of item.books) await db().kvDel('trash_books', `${item.tid}|${b.key}`);
   await db().kvDel('trash', item.tid);
 }
-/** Excluído de vez: some também o histórico de versões e os comentários (se não há outro book com a mesma chave). */
+/** Excluído de vez: some também o histórico de versões e os comentários — se não há um book com a mesma chave
+ *  em uso nem em outro item da lixeira (o mesmo book excluído duas vezes: o histórico volta com o que for restaurado). */
 async function forgetHistory(item) {
+  let rest = null;
   for (const b of item.books || []) {
     try { await db().getBook(split(b.key)); continue; } catch (e) { if (e.status !== 404) continue; }
+    rest = rest || await db().kvList('trash');
+    if (rest.some((t) => t && t.tid !== item.tid && (t.books || []).some((x) => x.key === b.key))) continue;
     await require('./book-history').forget(b.key);
   }
 }

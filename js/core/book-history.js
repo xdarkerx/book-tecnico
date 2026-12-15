@@ -5,7 +5,9 @@
  * Versões: o servidor guarda sozinho uma cópia do book antes de gravar por cima, no máximo uma a cada
  * 10 minutos (AUTO_EVERY). Assim sempre dá para voltar ao book como estava antes de uma rodada de edição.
  * Também dá para salvar uma versão com nome ("Enviado ao cliente"). Ficam as 30 automáticas mais novas
- * e as 30 com nome mais novas.
+ * (de até 90 dias) e as 30 com nome mais novas.
+ * Imagens e textos grandes (pack/unpack) são guardados uma vez só por book, à parte, e cada versão só
+ * aponta para eles: 60 versões de um book com fotos não viram 60 cópias das fotos no banco e no backup.
  *
  * Revisão: comentários presos a uma seção ou a um bloco, com trecho citado, respostas e "resolvido";
  * e a situação do book (rascunho, em revisão, aprovado). Ficam fora do book: comentar não muda o book,
@@ -18,6 +20,10 @@
 })(typeof self !== 'undefined' ? self : this, function () {
   const AUTO_EVERY = 10 * 60 * 1000;
   const KEEP_AUTO = 30, KEEP_NAMED = 30;
+  const KEEP_AUTO_DAYS = 90;                         // cópias automáticas mais velhas que isso saem do histórico
+  const BLOB_MIN = 8192;                             // a partir deste tamanho o texto (imagem) fica guardado à parte
+  const BLOB_TAG = '\u0001bt-blob:';
+  const BLOB_RE = /^\u0001bt-blob:([0-9a-z]+-[0-9a-z]+)$/;
   const MAX_TEXT = 4000, MAX_QUOTE = 400, MAX_COMMENTS = 500, MAX_REPLIES = 100;
   const STATUS = { draft: 'Rascunho', review: 'Em revisão', approved: 'Aprovado' };
 
@@ -27,9 +33,8 @@
     Object.keys(st || {}).sort().forEach((k) => { if (k !== 'savedAt' && k !== 'ui') o[k] = st[k]; });
     return JSON.stringify(o);
   }
-  /** Impressão digital do conteúdo: dois FNV-1a de 32 bits + tamanho (só para saber se mudou). */
-  function fingerprint(st) {
-    const s = content(st);
+  /** Dois hashes FNV-1a de 32 bits + tamanho: só serve para saber se mudou / achar o igual (não é segurança). */
+  function hash(s) {
     let a = 0x811c9dc5, b = 0x01000193 ^ s.length;
     for (let i = 0; i < s.length; i++) {
       const c = s.charCodeAt(i);
@@ -38,9 +43,12 @@
     }
     return a.toString(36) + b.toString(36) + '-' + s.length.toString(36);
   }
+  /** Impressão digital do conteúdo do book. */
+  const fingerprint = (st) => hash(content(st));
   function summary(st) {
+    const arr = (x) => (Array.isArray(x) ? x : []);
     let sections = 0, blocks = 0;
-    for (const g of (st && st.groups) || []) for (const s of g.sections || []) { sections++; blocks += (s.blocks || []).length; }
+    for (const g of arr(st && st.groups)) for (const s of arr(g && g.sections)) { sections++; blocks += arr(s && s.blocks).length; }
     return { sections, blocks, size: content(st).length };
   }
   const isAuto = (v) => v.kind === 'auto';
@@ -50,16 +58,84 @@
     if (!a && !checkedAt) return true;
     return now - Math.max(a ? a.at : 0, Number(checkedAt) || 0) >= AUTO_EVERY;
   }
-  /** Ordena (mais nova primeiro) e separa o que sai: devolve { keep, drop }. */
-  function prune(list) {
+  /** Ordena (mais nova primeiro) e separa o que sai: devolve { keep, drop }.
+   *  Automáticas: as 30 mais novas, desde que tenham menos de 90 dias. Com nome: as 30 mais novas. */
+  function prune(list, now = Date.now()) {
     const sorted = (list || []).slice().sort((x, y) => y.at - x.at);
+    const old = now - KEEP_AUTO_DAYS * 86400000;
     let na = 0, nn = 0;
     const keep = [], drop = [];
     for (const v of sorted) {
-      if (isAuto(v)) (na++ < KEEP_AUTO ? keep : drop).push(v);
+      if (isAuto(v)) (v.at >= old && na++ < KEEP_AUTO ? keep : drop).push(v);
       else (nn++ < KEEP_NAMED ? keep : drop).push(v);
     }
     return { keep, drop };
+  }
+
+  // ── Imagens guardadas uma vez só ──────────────────────
+  /** Tira do estado os textos grandes (imagens em data:…): devolve { state, blobs: Map(id → texto) }.
+   *  No lugar de cada um fica BLOB_TAG + id. Um texto que já comece com BLOB_TAG também vai à parte,
+   *  para que unpack devolva exatamente o original. */
+  function pack(st) {
+    const blobs = new Map();
+    const walk = (x) => {
+      if (typeof x === 'string') {
+        if (x.length < BLOB_MIN && !x.startsWith(BLOB_TAG)) return x;
+        const id = hash(x); blobs.set(id, x); return BLOB_TAG + id;
+      }
+      if (Array.isArray(x)) return x.map(walk);
+      if (x && typeof x === 'object') { const o = {}; for (const k of Object.keys(x)) o[k] = walk(x[k]); return o; }
+      return x;
+    };
+    return { state: walk(st), blobs };
+  }
+  /** Ids das imagens que um estado guardado (pack) usa. */
+  function blobIds(packed) {
+    const out = new Set();
+    const walk = (x) => {
+      if (typeof x === 'string') { const m = BLOB_RE.exec(x); if (m) out.add(m[1]); }
+      else if (Array.isArray(x)) x.forEach(walk);
+      else if (x && typeof x === 'object') for (const k of Object.keys(x)) walk(x[k]);
+    };
+    walk(packed);
+    return out;
+  }
+  /** Devolve o estado completo. blobs: Map(id → texto); uma imagem que falte vira texto vazio. */
+  function unpack(packed, blobs) {
+    const walk = (x) => {
+      if (typeof x === 'string') { const m = BLOB_RE.exec(x); return m ? (blobs.has(m[1]) ? blobs.get(m[1]) : '') : x; }
+      if (Array.isArray(x)) return x.map(walk);
+      if (x && typeof x === 'object') { const o = {}; for (const k of Object.keys(x)) o[k] = walk(x[k]); return o; }
+      return x;
+    };
+    return walk(packed);
+  }
+  /** Imagens usadas pelas versões da lista (cada entrada do índice anota as suas em .blobs). */
+  function blobRefs(list) {
+    const out = new Set();
+    for (const v of list || []) for (const id of v.blobs || []) out.add(id);
+    return out;
+  }
+  /** Entrada do índice + estado para gravar (sem as imagens) + imagens: { v, state, blobs }. */
+  function prepare(st, meta, now = Date.now()) {
+    const v = entry(st, meta, now);
+    const p = pack(st);
+    if (p.blobs.size) v.blobs = [...p.blobs.keys()];
+    return { v, state: p.state, blobs: p.blobs };
+  }
+  /** A entrada como o navegador vê (sem a lista interna de imagens). */
+  const pub = (v) => { const o = Object.assign({}, v); delete o.blobs; return o; };
+  /** Fila por chave: as gravações do mesmo book acontecem uma de cada vez, na ordem. */
+  function serializer() {
+    const chains = new Map();
+    return function serial(key, fn) {
+      const prev = chains.get(key) || Promise.resolve();
+      const run = prev.then(fn, fn);
+      const tail = run.catch(() => {});
+      chains.set(key, tail);
+      tail.then(() => { if (chains.get(key) === tail) chains.delete(key); });
+      return run;
+    };
   }
   const newId = (p) => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const KINDS = { auto: 'Automática', manual: 'Salva com nome', restore: 'Antes de restaurar' };
@@ -147,5 +223,6 @@
   }
   const openCount = (doc) => normReview(doc).items.filter((c) => !c.resolved).length;
 
-  return { AUTO_EVERY, KEEP_AUTO, KEEP_NAMED, STATUS, KINDS, content, fingerprint, summary, due, prune, entry, emptyReview, normReview, applyReview, openCount };
+  return { AUTO_EVERY, KEEP_AUTO, KEEP_NAMED, KEEP_AUTO_DAYS, BLOB_MIN, STATUS, KINDS, content, hash, fingerprint, summary, due, prune, entry,
+    pack, unpack, blobIds, blobRefs, prepare, pub, serializer, emptyReview, normReview, applyReview, openCount };
 });

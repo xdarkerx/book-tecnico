@@ -15,6 +15,8 @@
   const key = () => S().sessionId;
   const nameOf = (v) => (v.label ? `"${v.label}"` : `versão de ${when(v.at)}`);
   const author = () => (BT.auth && BT.auth.user ? '' : BT.editor.review ? BT.editor.review.authorName() : '');
+  /** Versão guardada no formato atual do book (uma versão antiga pode ser de antes de uma mudança de formato). */
+  const current = (st) => S().migrate(JSON.parse(JSON.stringify(st)));
 
   function needBook() {
     if (key()) return true;
@@ -47,7 +49,7 @@
     const m = BT.ui.modal.open({
       title: '🕘 Histórico de versões', size: 'lg',
       body: [
-        h('p', { class: 'muted', style: { margin: '0 0 10px', lineHeight: '1.55' } }, 'Uma cópia do book é guardada sozinha antes de cada rodada de edição (no máximo a cada 10 minutos). Salve uma versão com nome em momentos importantes, como ao enviar ao cliente. Ficam as 30 automáticas e as 30 com nome mais recentes.'),
+        h('p', { class: 'muted', style: { margin: '0 0 10px', lineHeight: '1.55' } }, 'Uma cópia do book é guardada sozinha antes de cada rodada de edição (no máximo a cada 10 minutos). Salve uma versão com nome em momentos importantes, como ao enviar ao cliente. Ficam as 30 automáticas mais recentes (de até 90 dias) e as 30 com nome mais recentes.'),
         h('div', { class: 'vh-save' }, [nameIn, saveBtn]),
         listEl
       ],
@@ -98,14 +100,14 @@
       try {
         await S().saveNow();
         const old = await BT.api.getVersion(key(), v.vid);
-        showDiff(old.state, S().state, `${v.label || when(v.at)}`, 'Book atual');
+        showDiff(current(old.state), S().state, `${v.label || when(v.at)}`, 'Book atual');
       } catch (e) { BT.ui.toast(e.message, { type: 'err' }); }
     }
     async function compareTwo() {
       const [a, b] = data.versions.filter((v) => picked.has(v.vid)).sort((x, y) => x.at - y.at);
       try {
         const [va, vb] = await Promise.all([BT.api.getVersion(key(), a.vid), BT.api.getVersion(key(), b.vid)]);
-        showDiff(va.state, vb.state, a.label || when(a.at), b.label || when(b.at));
+        showDiff(current(va.state), current(vb.state), a.label || when(a.at), b.label || when(b.at));
       } catch (e) { BT.ui.toast(e.message, { type: 'err' }); }
     }
     load();
@@ -148,7 +150,7 @@
 
   /** Troca o conteúdo do book aberto (a tela aberta, o GUID e a data de criação continuam). */
   function applyState(src) {
-    const fresh = S().migrate(JSON.parse(JSON.stringify(src)));
+    const fresh = current(src);
     S().commit((st) => {
       const keep = { ui: st.ui, guid: st.guid, createdAt: st.createdAt, savedAt: st.savedAt };
       Object.keys(st).forEach((k) => delete st[k]);

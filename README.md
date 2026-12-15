@@ -712,8 +712,13 @@ O desenho da topologia tem o próprio desfazer; sem nada para desfazer no desenh
   seções e blocos (texto palavra a palavra, linhas da planilha, indicadores, imagens).
 - **↺ Restaurar** troca o conteúdo do book pela versão. O book como estava fica no histórico ("Antes de restaurar"),
   e o Ctrl+Z também desfaz.
-- Ficam as 30 automáticas e as 30 com nome mais recentes. Entram no backup e na troca de banco. Excluir o book de vez
-  (lixeira) apaga o histórico dele. Sem servidor, o histórico fica no navegador (IndexedDB).
+- Ficam as 30 automáticas mais recentes (de até 90 dias) e as 30 com nome mais recentes. As automáticas mais velhas
+  saem sozinhas, também dos books que ninguém mais editou (limpeza junto com a da lixeira).
+- Cada imagem fica guardada **uma vez só por book**, à parte: as versões apontam para ela. Assim 60 versões de um book
+  com fotos não viram 60 cópias das fotos no banco e no backup. A imagem sai quando nenhuma versão usa mais.
+- Entram no backup e na troca de banco. Excluir o book de vez (lixeira) apaga o histórico dele. Se não der para guardar a
+  cópia automática (disco cheio, por exemplo), o book é gravado mesmo assim e o aviso vai para o log do app.
+  Sem servidor, o histórico fica no navegador (IndexedDB).
 
 **💬 Revisão** (botão **Revisão** na barra de cima):
 - **💬** em cada bloco (ou no título da seção) comenta aquele trecho. Selecione um pedaço do texto antes e ele entra
