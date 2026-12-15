@@ -37,14 +37,15 @@ const when = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month:
 /** Modo "sessão do navegador": o que o favorito mandou da aba do GLPI (glpi-browser.js). */
 function dropOf(cfg) {
   const d = cfg._drop;
-  if (!d || !Array.isArray(d.tickets)) throw new Error('Ainda não chegou nada do GLPI: abra o GLPI em outra aba (já logado) e clique no favorito "Book Técnico ← GLPI" (🔑 Conexões › GLPI).');
+  if (!d || !Array.isArray(d.tickets)) throw new Error(cfg._sessionError || 'Ainda não chegou nada do GLPI: em 🔑 Conexões › GLPI, clique em "Entrar no GLPI" (app local) ou use o favorito "Book Técnico ← GLPI" numa aba do GLPI já logada.');
   return d;
 }
 
 async function test(cfg) {
   if (cfg.authMode === 'browser') {
     const d = dropOf(cfg);
-    return { message: `${d.count} chamado(s) recebidos da aba do GLPI em ${when(d.at)}${d.user ? ' (' + d.user + ')' : ''}. Para atualizar, clique de novo no favorito.` };
+    if (/sess/.test(d.method || '') && !cfg._sessionError && Date.now() - d.at < 60000) return { message: `Sessão do GLPI ativa: ${d.count} chamado(s) exportados agora.` };
+    return { message: `${d.count} chamado(s) recebidos do GLPI em ${when(d.at)}.${cfg._sessionError ? ' ⚠ ' + cfg._sessionError : ' Para atualizar, entre no GLPI de novo (ou clique no favorito).'}` };
   }
   const s = await session(cfg);
   try {
@@ -63,7 +64,8 @@ async function pull(cfg, kind, opts = {}) {
     const d = dropOf(cfg);
     const out = summarize(d.tickets, cfg, from, to);
     // o favorito traz os últimos 13 meses: avisa quando o período do book não está todo coberto
-    if (d.at < to.getTime()) out.push({ kind: 'warning', message: `GLPI: chamados coletados da aba do navegador em ${when(d.at)} — o que mudou depois disso não entrou. Para atualizar, clique de novo no favorito e sincronize.` });
+    if (cfg._sessionError) out.push({ kind: 'warning', message: `GLPI: ${cfg._sessionError} Usando os chamados coletados em ${when(d.at)}.` });
+    else if (d.at < to.getTime() && Date.now() - d.at > 60000) out.push({ kind: 'warning', message: `GLPI: chamados coletados em ${when(d.at)} — o que mudou depois disso não entrou. Para atualizar, entre no GLPI de novo (🔑 Conexões › GLPI) ou clique no favorito, e sincronize.` });
     if (d.since && from < new Date(String(d.since).replace(' ', 'T'))) out.push({ kind: 'warning', message: `GLPI: a coleta pelo navegador começa em ${new Date(String(d.since).replace(' ', 'T')).toLocaleDateString('pt-BR')}; chamados abertos antes disso não entraram.` });
     return out;
   }

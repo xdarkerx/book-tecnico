@@ -376,14 +376,25 @@ Configure-os nas mesmas **Conexões** do cliente. A sincronização usa o **per�
 | **Zabbix** (URL, API token ou usuário/senha, host groups) | **Capacidade:** relatório igual ao book original, com indicadores, resumo executivo, top 5 hosts com mais alertas (CPU/MEM/DISCO), top CPU, top memória, filesystems em alerta, gráfico de alertas por dia e de severidade. **Monitoramento:** hosts com CPU/memória médias, maior disco e alertas. **Servidores — Recomendações:** onde aumentar **CPU, RAM ou disco**, com prioridade. |
 | **GLPI** (URL, App-Token, token de usuário — ou **sessão do navegador**, abaixo) | **Incidentes:** indicadores (chamados, incidentes, requisições, resolvidos, em aberto, backlog, tempo médio), gráficos por status, categoria e dia, e a planilha de chamados |
 
-**GLPI pela sessão do navegador (sem token, para SSO/MFA ou API desligada):** em 🔑 Conexões › GLPI, escolha
-**🌐 Sessão do navegador**, informe a URL e clique em **Salvar e gerar o favorito**. Arraste o botão
-**📥 Book Técnico ← GLPI** para a barra de favoritos. Depois, entre no GLPI normalmente em outra aba e clique no favorito:
-ele exporta os chamados dos últimos 13 meses (e os ainda abertos) pela busca de chamados do próprio GLPI, com a sessão
-daquela aba, e abre uma janelinha do Book Técnico que grava os dados no servidor. O cookie e a senha do GLPI não saem do
-navegador; a janelinha só aceita dados vindos do endereço do GLPI da conexão e grava com o seu login do Book Técnico.
-A sincronização e o book automático usam a **última entrega**: clique no favorito antes de sincronizar o mês.
-Se o seu perfil do GLPI não puder exportar a busca de chamados, a janelinha mostra o erro e as colunas recebidas.
+**GLPI com login no navegador (sem token, para SSO/MFA ou API desligada):** em 🔑 Conexões › GLPI, escolha
+**🌐 Login no navegador (SSO/MFA)** e informe a URL.
+
+- **No app local (.exe): 🔐 Entrar no GLPI.** Abre uma janela só do GLPI (Edge, ou Chrome se não houver Edge), com um
+  perfil próprio do Book Técnico. Entre normalmente (SSO, MFA…). Quando a página logada aparece, o Book Técnico exporta
+  os chamados dos últimos 13 meses (e os ainda abertos) pela busca de chamados do GLPI, **guarda a sessão (cookies do
+  domínio do GLPI) no servidor** e fecha a janela. As próximas sincronizações e o book automático exportam de novo com
+  essa sessão; quando ela expira, a sincronização usa a última entrega com um aviso e é só clicar em **Entrar no GLPI de
+  novo** (o perfil da janela é mantido, então o SSO costuma lembrar a conta). **Esquecer sessão** apaga a sessão e o
+  perfil da janela. A sessão nunca vai para o navegador do Book Técnico nem para os backups; a janela usa a porta de
+  depuração do navegador só no 127.0.0.1 e só enquanto está aberta (`server/cloud/glpi-login.js`).
+- **No servidor (Podman) ou como alternativa: o favorito.** Clique em **Salvar e continuar**, arraste o botão
+  **📥 Book Técnico ← GLPI** para a barra de favoritos, entre no GLPI em outra aba e clique no favorito: ele exporta os
+  chamados com a sessão daquela aba e abre uma janelinha do Book Técnico que grava os dados no servidor. O cookie e a
+  senha do GLPI não saem do navegador; a janelinha só aceita dados vindos do endereço do GLPI da conexão e grava com o
+  seu login do Book Técnico. A sincronização usa a **última entrega**: clique no favorito antes de sincronizar o mês.
+
+Se o seu perfil do GLPI não puder exportar a busca de chamados, aparece o erro com as colunas recebidas.
+Para testar a janela fora do app local: `BOOK_GLPI_WINDOW=1` (e `BOOK_BROWSER=<caminho do navegador>` se precisar).
 
 Na sincronização do Zabbix dá para escolher as **severidades** que entram (Desastre, Alta, Média, Atenção,
 Informação, Não classificado). Também dá para **incluir ou não os servidores sem nenhum alerta** no período (planilha de Monitoramento).

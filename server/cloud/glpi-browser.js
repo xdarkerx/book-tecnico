@@ -10,26 +10,22 @@
 
 const MAX_TICKETS = 40000;
 
-/** Roda na aba do GLPI. B = endereço do Book Técnico, C = cliente, K = conexão. Sem dependências: vira um favorito. */
-function collector(B, C, K) {
-  const W = window.open(B + '/api/cloud/glpi/receber?cliente=' + encodeURIComponent(C) + '&provider=' + encodeURIComponent(K), 'bt_glpi', 'width=560,height=460');
-  if (!W) { alert('Book Técnico: o navegador bloqueou a janela. Libere pop-ups deste site e clique no favorito de novo.'); return; }
-  let ready = false; let queue = [];
-  const send = (m) => { m.type = 'bt-glpi'; if (ready) W.postMessage(m, B); else queue.push(m); };
-  window.addEventListener('message', (e) => {
-    if (e.source !== W || e.origin !== B || e.data !== 'bt-glpi-ready') return;
-    ready = true; queue.forEach((m) => W.postMessage(m, B)); queue = [];
-  });
-  const cfg = window.CFG_GLPI || {};
-  const root = location.origin + (typeof cfg.root_doc === 'string' ? cfg.root_doc : location.pathname.replace(/\/(front|ajax|plugins|marketplace|src)\/.*$/, '').replace(/\/[^/]*\.php$/, '')).replace(/\/+$/, '');
-  const d = new Date(); d.setMonth(d.getMonth() - 13); d.setDate(1);
-  const since = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01 00:00:00';
+/** Parâmetros da exportação CSV da busca de chamados (front/report.dynamic.php): abertos desde `since` OU ainda não solucionados. */
+function exportQuery(since) {
   const q = new URLSearchParams({ item_type: 'Ticket', itemtype: 'Ticket', display_type: '3', export_all: '1', is_deleted: '0',
     'criteria[0][link]': 'AND', 'criteria[0][field]': '15', 'criteria[0][searchtype]': 'morethan', 'criteria[0][value]': since,
     'criteria[1][link]': 'OR', 'criteria[1][field]': '12', 'criteria[1][searchtype]': 'equals', 'criteria[1][value]': 'notold' });
   [2, 1, 12, 3, 14, 15, 7, 17, 80].forEach((f, i) => q.set('forcedisplay[' + i + ']', String(f)));
-  send({ status: 'Exportando os chamados do GLPI…' });
-
+  return q.toString();
+}
+/** Início da coleta: dia 1 de 13 meses atrás. */
+function sinceOf(now) {
+  const d = new Date(now); d.setMonth(d.getMonth() - 13); d.setDate(1);
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-01 00:00:00';
+}
+/** CSV exportado pelo GLPI → chamados no formato da API. Sem dependências: roda na aba do GLPI (favorito), na janela de login e no servidor. */
+function csvTickets(txt) {
+  if (/^\s*</.test(txt)) throw new Error('O GLPI devolveu uma página em vez do CSV. Confira se você está logado no GLPI e se o seu perfil pode ver e exportar chamados.');
   // CSV do GLPI: ";" (ou ","), aspas duplas, BOM opcional
   const parse = (txt) => {
     txt = txt.replace(/^﻿/, '');
@@ -62,26 +58,42 @@ function collector(B, C, K) {
     const dd = Number(m[2]) > 12 ? m[2] : m[1]; const mm = Number(m[2]) > 12 ? m[1] : m[2]; // DD-MM (padrão) ou MM-DD
     return m[3] + '-' + mm + '-' + dd + ' ' + String(m[4] || '0').padStart(2, '0') + ':' + (m[5] || '00') + ':00';
   };
+  const rows = parse(txt); const head = (rows.shift() || []).map(low);
+  const at = {}; Object.keys(COLS).forEach((k) => { at[k] = head.findIndex((x) => COLS[k].test(x)); });
+  if (at.id < 0 || at.date < 0 || at.status < 0) throw new Error('A exportação do GLPI não trouxe as colunas esperadas (ID, Status, Data de abertura). Colunas recebidas: ' + head.join(', '));
+  const g = (r, k) => (at[k] >= 0 ? r[at[k]] || '' : '');
+  const tickets = rows.map((r) => ({ id: Number(String(g(r, 'id')).replace(/\D/g, '')) || 0, name: g(r, 'name'), status: status(g(r, 'status')), priority: prio(g(r, 'priority')),
+    type: type(g(r, 'type')), date: date(g(r, 'date')), solvedate: date(g(r, 'solvedate')), itilcategories_id: g(r, 'cat').replace(/\s*>\s*/g, ' > '), entities_id: g(r, 'ent') })).filter((t) => t.id && t.date);
+  return tickets;
+}
 
-  fetch(root + '/front/report.dynamic.php?' + q.toString(), { credentials: 'same-origin' })
+/** Roda na aba do GLPI. B = endereço do Book Técnico, C = cliente, K = conexão; P, Q, S = csvTickets, exportQuery, sinceOf (embutidos no favorito). */
+function collector(B, C, K, P, Q, S) {
+  const W = window.open(B + '/api/cloud/glpi/receber?cliente=' + encodeURIComponent(C) + '&provider=' + encodeURIComponent(K), 'bt_glpi', 'width=560,height=460');
+  if (!W) { alert('Book Técnico: o navegador bloqueou a janela. Libere pop-ups deste site e clique no favorito de novo.'); return; }
+  let ready = false; let queue = [];
+  const send = (m) => { m.type = 'bt-glpi'; if (ready) W.postMessage(m, B); else queue.push(m); };
+  window.addEventListener('message', (e) => {
+    if (e.source !== W || e.origin !== B || e.data !== 'bt-glpi-ready') return;
+    ready = true; queue.forEach((m) => W.postMessage(m, B)); queue = [];
+  });
+  const root = rootOf(window);
+  const since = S(Date.now());
+  send({ status: 'Exportando os chamados do GLPI…' });
+  fetch(root + '/front/report.dynamic.php?' + Q(since), { credentials: 'same-origin' })
     .then((r) => { if (!r.ok) throw new Error('O GLPI respondeu ' + r.status + ' à exportação de chamados.'); return r.text(); })
-    .then((txt) => {
-      if (/^\s*</.test(txt)) throw new Error('O GLPI devolveu uma página em vez do CSV. Confira se você está logado nesta aba e se o seu perfil pode ver e exportar chamados.');
-      const rows = parse(txt); const head = (rows.shift() || []).map(low);
-      const at = {}; Object.keys(COLS).forEach((k) => { at[k] = head.findIndex((x) => COLS[k].test(x)); });
-      if (at.id < 0 || at.date < 0 || at.status < 0) throw new Error('A exportação do GLPI não trouxe as colunas esperadas (ID, Status, Data de abertura). Colunas recebidas: ' + head.join(', '));
-      const g = (r, k) => (at[k] >= 0 ? r[at[k]] || '' : '');
-      const tickets = rows.map((r) => ({ id: Number(String(g(r, 'id')).replace(/\D/g, '')) || 0, name: g(r, 'name'), status: status(g(r, 'status')), priority: prio(g(r, 'priority')),
-        type: type(g(r, 'type')), date: date(g(r, 'date')), solvedate: date(g(r, 'solvedate')), itilcategories_id: g(r, 'cat').replace(/\s*>\s*/g, ' > '), entities_id: g(r, 'ent') })).filter((t) => t.id && t.date);
-      send({ tickets, since, root, method: 'csv' });
-    })
+    .then((txt) => send({ tickets: P(txt), since, root, method: 'csv' }))
     .catch((e) => send({ error: e.message }));
+  function rootOf(w) {
+    const cfg = w.CFG_GLPI || {};
+    return w.location.origin + (typeof cfg.root_doc === 'string' ? cfg.root_doc : w.location.pathname.replace(/\/(front|ajax|plugins|marketplace|src)\/.*$/, '').replace(/\/[^/]*\.php$/, '')).replace(/\/+$/, '');
+  }
 }
 
 /** Código do favorito: o coletor com o endereço do Book Técnico, o cliente e a conexão. */
 function bookmarklet(bookOrigin, cliente, provider) {
-  const src = collector.toString().replace(/\n\s*\/\/[^\n]*/g, '\n').replace(/\n\s+/g, '\n');
-  return 'javascript:(' + encodeURIComponent(`(${src})(${JSON.stringify(bookOrigin)},${JSON.stringify(cliente)},${JSON.stringify(provider)})`) + ')';
+  const min = (f) => f.toString().replace(/\n\s*\/\/[^\n]*/g, '\n').replace(/\n\s+/g, '\n');
+  return 'javascript:(' + encodeURIComponent(`(${min(collector)})(${JSON.stringify(bookOrigin)},${JSON.stringify(cliente)},${JSON.stringify(provider)},${min(csvTickets)},${min(exportQuery)},${min(sinceOf)})`) + ')';
 }
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -127,4 +139,4 @@ function clean(body) {
 
 const originOf = (url) => { try { return new URL(/^https?:\/\//i.test(url) ? url : 'https://' + url).origin; } catch (e) { return ''; } };
 
-module.exports = { collector, bookmarklet, receiverHtml, clean, originOf, MAX_TICKETS };
+module.exports = { collector, csvTickets, exportQuery, sinceOf, bookmarklet, receiverHtml, clean, originOf, MAX_TICKETS };

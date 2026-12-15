@@ -24,6 +24,7 @@ const cloud = require('./cloud');
 const msUser = require('./cloud/ms-user'); // Azure e Microsoft 365 com a conta da pessoa
 const imageFetch = require('./image-fetch'); // ícones da topologia por link
 const glpiBrowser = require('./cloud/glpi-browser'); // GLPI pela sessão de outra aba do navegador
+const glpiLogin = require('./cloud/glpi-login'); // GLPI: login numa janela dedicada (app local), sessão guardada no servidor
 const snmpConn = require('./cloud/snmp'); // comunidades por storage (mascarar/restaurar nas conexões)
 const pages = require('./html-include');
 const auth = require('./auth');
@@ -175,10 +176,27 @@ async function glpiConn(q) {
   return cfg;
 }
 const glpiDropId = (cliente, provider) => `${cliente}/${provider}`;
-/** Teste e sincronização: o modo navegador lê a última entrega da aba do GLPI. */
+/** Grava uma entrega do GLPI (favorito, janela de login ou sessão guardada). */
+async function saveGlpiDrop(cliente, provider, body, how) {
+  const d = glpiBrowser.clean(body);
+  await storage.api.kvSet('glpi_drops', glpiDropId(cliente, provider), d);
+  logs.audit('connections.glpi-drop', `GLPI: ${d.count} chamado(s) recebidos (${how}) para o cliente ${cliente}`);
+  return d;
+}
+/**
+ * Teste e sincronização no modo navegador: com sessão guardada (janela de login), exporta de novo agora;
+ * sem sessão, ou se ela expirou, usa a última entrega (com aviso em _sessionError).
+ */
 async function withGlpiDrop(cliente, provider, cfg) {
   if (provType(provider) !== 'glpi' || !cfg || cfg.authMode !== 'browser') return cfg;
-  return Object.assign({}, cfg, { _drop: await storage.api.kvGet('glpi_drops', glpiDropId(cliente, provider)) });
+  const id = glpiDropId(cliente, provider);
+  const sess = await storage.api.kvGet('glpi_sessions', id);
+  let sessionError = '';
+  if (sess && sess.cookie) {
+    try { await saveGlpiDrop(cliente, provider, await glpiLogin.exportWithSession(sess, cfg), 'sessão guardada'); }
+    catch (e) { sessionError = e.message; if (e.expired) await storage.api.kvDel('glpi_sessions', id); }
+  }
+  return Object.assign({}, cfg, { _drop: await storage.api.kvGet('glpi_drops', id), _sessionError: sessionError });
 }
 
 // ── login e permissões ────────────────────────────────────
@@ -381,14 +399,31 @@ async function api(req, res, url) {
       const cfg = await glpiConn(q);
       if (!/^https?:\/\/[^/\s]+$/i.test(String(q.origin || ''))) throw httpError(400, 'Endereço do Book Técnico inválido.');
       const d = await storage.api.kvGet('glpi_drops', glpiDropId(q.cliente, q.provider));
-      return send(res, 200, { code: glpiBrowser.bookmarklet(q.origin, q.cliente, q.provider), glpi: glpiBrowser.originOf(cfg.url), last: d ? { at: d.at, count: d.count, since: d.since } : null });
+      const sess = await storage.api.kvGet('glpi_sessions', glpiDropId(q.cliente, q.provider));
+      return send(res, 200, { code: glpiBrowser.bookmarklet(q.origin, q.cliente, q.provider), glpi: glpiBrowser.originOf(cfg.url), last: d ? { at: d.at, count: d.count, since: d.since, method: d.method } : null,
+        window: glpiLogin.available(), session: sess ? { at: sess.at } : null, login: glpiLogin.status(q.cliente, q.provider) });
     }
     case 'POST /api/cloud/glpi/drop': {
       await glpiConn(q);
-      const d = glpiBrowser.clean(await readBody(req));
-      await storage.api.kvSet('glpi_drops', glpiDropId(q.cliente, q.provider), d);
-      logs.audit('connections.glpi-drop', `GLPI: ${d.count} chamado(s) recebidos da aba do navegador para o cliente ${q.cliente}`);
+      const d = await saveGlpiDrop(q.cliente, q.provider, await readBody(req), 'favorito na aba do navegador');
       return send(res, 200, { count: d.count, at: d.at });
+    }
+    // ── GLPI: janela de login dedicada (app local) → chamados + sessão guardada no servidor (cloud/glpi-login.js) ──
+    case 'POST /api/cloud/glpi/login': {
+      const cfg = await glpiConn(q); const cliente = q.cliente, provider = q.provider;
+      return send(res, 200, glpiLogin.start({ cliente, provider, url: cfg.url, onDone: async (got) => {
+        const d = await saveGlpiDrop(cliente, provider, got, 'janela de login');
+        if (got.cookie) await storage.api.kvSet('glpi_sessions', glpiDropId(cliente, provider), { at: Date.now(), cookie: got.cookie, ua: String(got.ua || '').slice(0, 300), root: d.root });
+        return d;
+      } }));
+    }
+    case 'GET /api/cloud/glpi/login': await glpiConn(q); return send(res, 200, glpiLogin.status(q.cliente, q.provider) || { state: 'idle' });
+    case 'POST /api/cloud/glpi/logout': {
+      await glpiConn(q);
+      await storage.api.kvDel('glpi_sessions', glpiDropId(q.cliente, q.provider));
+      glpiLogin.forget(q.cliente, q.provider);
+      logs.audit('connections.glpi-logout', `GLPI: sessão guardada apagada para o cliente ${q.cliente}`);
+      return send(res, 200, { ok: true });
     }
     // ── Azure e Microsoft 365 com a conta da pessoa (a sessão fica no servidor, nunca no navegador nem no banco) ──
     case 'GET /api/cloud/ms/session': {
