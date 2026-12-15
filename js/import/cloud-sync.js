@@ -119,10 +119,10 @@
       fields: [['url', 'URL do GLPI', 'https://glpi.empresa.com'], ['appToken', 'App-Token (cliente da API)', '', 'secret'], ['userToken', 'Token de usuário (API token)', '', 'secret'], ['user', 'ou usuário', ''], ['password', 'senha', '', 'secret'],
         ['entity', 'Entidade (filtra pelo nome, opcional)', 'Nome da entidade'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']],
       // sem token: o login é feito no próprio GLPI, em outra aba (SSO, MFA…), e um favorito traz os chamados de lá (server/cloud/glpi-browser.js)
-      modes: [['', '🔑 Token da API'], ['browser', '🌐 Sessão do navegador (outra aba)']],
+      modes: [['', '🔑 Token da API'], ['browser', '🌐 Login no navegador (SSO/MFA)']],
       userMode: 'browser',
-      userHelp: 'Para quando o GLPI não tem a API liberada ou o login é por SSO/MFA. Você entra no GLPI normalmente em outra aba e clica no favorito <b>Book Técnico ← GLPI</b>: ele exporta os chamados dos últimos 13 meses (e os ainda abertos) com a sessão daquela aba e entrega aqui. O cookie e a senha do GLPI não saem do navegador. A sincronização e o book automático usam a última entrega.',
-      userFields: [['url', 'URL do GLPI (como aparece na barra de endereço)', 'https://glpi.empresa.com'], ['entity', 'Entidade (filtra pelo nome, opcional)', 'Nome da entidade']]
+      userHelp: 'Para quando o GLPI não tem a API liberada ou o login é por SSO/MFA. <b>No app local:</b> clique em <b>Entrar no GLPI</b>: abre uma janela só do GLPI, você entra normalmente e ela fecha sozinha; o Book Técnico traz os chamados dos últimos 13 meses (e os ainda abertos) e guarda a sessão no servidor, para as próximas sincronizações. <b>No servidor:</b> use o favorito <b>Book Técnico ← GLPI</b> numa aba do GLPI já logada. A senha do GLPI nunca passa pelo Book Técnico.',
+      userFields: [['url', 'URL do GLPI', 'https://glpi.empresa.com (como aparece na barra de endereço)'], ['entity', 'Entidade (filtra pelo nome, opcional)', 'Nome da entidade']]
     },
     wazuh: {
       help: 'Preenche <b>Vulnerabilidades</b> com os CVEs dos agentes (um por linha, com os servidores afetados), indicadores e gráfico por severidade. Use um usuário da API do manager (porta 55000) com leitura de agentes. <b>Wazuh 4.8 ou mais novo:</b> os CVEs ficam no indexer (porta 9200): informe o endereço e um usuário com leitura do índice <code>wazuh-states-vulnerabilities-*</code>.',
@@ -187,7 +187,7 @@
     let cur = typeOf(startTab || 'oci');
     let curKey = cur; // conta aberta dentro da aba
     const tabs = h('div', { class: 'cx-tabs' });
-    const form = h('div');
+    const form = h('div', { class: 'cx-form' });
     const result = h('div');
     const drawTabs = () => {
       tabs.innerHTML = '';
@@ -257,18 +257,54 @@
         asUser ? fieldsBox(F.userFields.filter(([k]) => ADV.includes(k))) : ''
       );
     };
-    /** GLPI pela sessão do navegador: o favorito (arrastar para a barra) e o que chegou por último. */
+    /**
+     * GLPI pela sessão do navegador. Duas formas:
+     *  · app local: "Entrar no GLPI" abre uma janela dedicada; o Book Técnico pega os chamados e guarda a sessão (server/cloud/glpi-login.js);
+     *  · qualquer lugar: o favorito "Book Técnico ← GLPI" clicado numa aba do GLPI já logada (server/cloud/glpi-browser.js).
+     */
     let glpiPoll = 0;
     function glpiBox(cfg, key, touch) {
       clearTimeout(glpiPoll);
-      const box = h('div', { class: 'cx-ms', 'aria-live': 'polite' });
+      const box = h('div', { class: 'cx-ms cx-glpi', 'aria-live': 'polite' });
       const when = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-      let lastAt = null;
-      const status = h('div');
+      let lastAt = null, loginAt = null;
+      const status = h('div'), loginLine = h('div'), sessLine = h('div');
       const drawLast = (last) => {
         lastAt = last ? last.at : null;
-        status.replaceChildren(last ? h('div', { class: 'cx-ms-on' }, ['✓ ', h('b', {}, `${last.count} chamado(s)`), ` recebidos em ${when(last.at)}`, h('span', { class: 'muted' }, ' · clique de novo no favorito para atualizar')])
+        status.replaceChildren(last ? h('div', { class: 'cx-ms-on' }, ['✓ ', h('b', {}, `${last.count} chamado(s)`), ` recebidos em ${when(last.at)}`])
           : h('div', {}, 'Ainda não chegou nada do GLPI.'));
+      };
+      const ICON = { waiting: '⏳', ok: '✓', error: '✕', cancelled: '✕' };
+      const drawLogin = (st) => {
+        loginAt = st ? st.at : null;
+        loginLine.replaceChildren(st && st.state && st.state !== 'idle' ? h('div', { class: 'cx-result ' + (st.state === 'ok' ? 'ok' : st.state === 'waiting' ? '' : 'err') }, `${ICON[st.state] || ''} ${st.message || ''}`) : '');
+      };
+      const drawSess = (sess, info) => sessLine.replaceChildren(sess
+        ? h('div', { class: 'cx-ms-row' }, [h('span', { class: 'cx-ms-on' }, ['🔐 Sessão do GLPI guardada em ', when(sess.at), h('span', { class: 'muted' }, ' · cada sincronização busca os chamados de novo com ela')]),
+          h('button', { class: 'btn btn-ghost btn-xs', title: 'Apaga a sessão guardada e o perfil da janela de login (sai do GLPI e do SSO nela)', onclick: async () => {
+            try { await BT.api.glpiLogout(clienteSlug, key); drawSess(null, info); BT.ui.toast('Sessão do GLPI apagada.', { type: 'ok' }); } catch (e) { BT.ui.toast(e.message, { type: 'err' }); }
+          } }, 'Esquecer sessão')])
+        : info && info.ok ? h('div', { class: 'muted' }, 'Nenhuma sessão guardada. Depois do login, as sincronizações usam a sessão até ela expirar; aí é só entrar de novo.') : '');
+      const bookmarkletPart = (r) => {
+        const link = h('a', { class: 'btn btn-sec btn-sm cx-bookmarklet', href: r.code, title: 'Arraste para a barra de favoritos', onclick: (e) => { e.preventDefault(); BT.ui.toast('Arraste este botão para a barra de favoritos e clique nele na aba do GLPI.', { ms: 5000 }); } }, `📥 Book Técnico ← GLPI (${data.nome})`);
+        return [
+          h('ol', { class: 'cx-steps' }, [
+            h('li', {}, ['Arraste o botão para a barra de favoritos (', h('kbd', {}, 'Ctrl+Shift+B'), ' mostra a barra): ', link]),
+            h('li', {}, ['Abra o GLPI e entre normalmente: ', h('a', { class: 'cx-link', href: /^https?:\/\//i.test(cfg.url || '') ? cfg.url : r.glpi, target: '_blank', rel: 'noopener noreferrer' }, cfg.url || r.glpi)]),
+            h('li', {}, 'Na aba do GLPI, clique no favorito. Uma janelinha do Book Técnico mostra quantos chamados chegaram.'),
+            h('li', {}, 'Volte aqui e sincronize (📥 Importar › 🔄 Sincronizar).')]),
+          h('div', { class: 'cx-ms-row' }, [h('button', { class: 'btn btn-ghost btn-xs', onclick: () => navigator.clipboard.writeText(r.code).then(() => BT.ui.toast('Código do favorito copiado ✓ — crie um favorito e cole no endereço (URL).', { type: 'ok', ms: 6000 }), () => {}) }, '📋 Copiar código do favorito')]),
+          h('div', { class: 'cx-help', style: { margin: '4px 0 0' } }, '🔒 O favorito só funciona para este cliente e esta conexão. A janelinha só aceita dados vindos do endereço do GLPI acima. Se o GLPI abrir por outro endereço, corrija a URL e arraste o favorito de novo.')];
+      };
+      const login = async (btn) => {
+        btn.disabled = true;
+        try {
+          if (!cfg.url) throw new Error('Informe a URL do GLPI acima.');
+          touch(); await save();
+          drawLogin(await BT.api.glpiLogin(clienteSlug, key));
+          clearTimeout(glpiPoll); glpiPoll = setTimeout(tick, 1500);
+        } catch (e) { drawLogin({ state: 'error', message: e.message, at: Date.now() }); }
+        finally { btn.disabled = false; }
       };
       // já salva neste modo: mostra direto; senão, o botão salva e gera
       const draw = async (saveFirst) => {
@@ -277,28 +313,33 @@
           if (saveFirst) { if (!cfg.url) throw new Error('Informe a URL do GLPI acima.'); touch(); await save(); }
           r = await BT.api.glpiBookmarklet(clienteSlug, key);
         } catch (e) {
-          box.replaceChildren(h('div', { class: 'cx-ms-row' }, [h('button', { class: 'btn btn-primary btn-sm', onclick: () => draw(true) }, '🔖 Salvar e gerar o favorito')]),
-            saveFirst ? h('div', { class: 'cx-result err' }, '✕ ' + e.message) : h('div', { class: 'muted' }, 'Informe a URL do GLPI e clique no botão: ele salva a conexão e mostra o favorito para a barra do navegador.'));
+          box.replaceChildren(h('div', { class: 'cx-ms-row' }, [h('button', { class: 'btn btn-primary btn-sm', onclick: () => draw(true) }, '💾 Salvar e continuar')]),
+            saveFirst ? h('div', { class: 'cx-result err' }, '✕ ' + e.message) : h('div', { class: 'muted' }, 'Informe a URL do GLPI e clique no botão: ele salva a conexão e mostra como trazer os chamados.'));
           return;
         }
-        drawLast(r.last);
-        const link = h('a', { class: 'btn btn-primary btn-sm cx-bookmarklet', href: r.code, title: 'Arraste para a barra de favoritos', onclick: (e) => { e.preventDefault(); BT.ui.toast('Arraste este botão para a barra de favoritos e clique nele na aba do GLPI.', { ms: 5000 }); } }, `📥 Book Técnico ← GLPI (${data.nome})`);
-        box.replaceChildren(
-          h('ol', { class: 'cx-steps' }, [
-            h('li', {}, ['Arraste o botão para a barra de favoritos (', h('kbd', {}, 'Ctrl+Shift+B'), ' mostra a barra): ', link]),
-            h('li', {}, ['Abra o GLPI e entre normalmente: ', h('a', { class: 'cx-link', href: /^https?:\/\//i.test(cfg.url || '') ? cfg.url : r.glpi, target: '_blank', rel: 'noopener noreferrer' }, cfg.url || r.glpi)]),
-            h('li', {}, 'Na aba do GLPI, clique no favorito. Uma janelinha do Book Técnico mostra quantos chamados chegaram.'),
-            h('li', {}, 'Volte aqui e sincronize (📥 Importar › 🔄 Sincronizar).')]),
-          h('div', { class: 'cx-ms-row' }, [h('button', { class: 'btn btn-ghost btn-xs', onclick: () => navigator.clipboard.writeText(r.code).then(() => BT.ui.toast('Código do favorito copiado ✓ — crie um favorito e cole no endereço (URL).', { type: 'ok', ms: 6000 }), () => {}) }, '📋 Copiar código do favorito')]),
-          status,
-          h('div', { class: 'cx-help', style: { margin: '8px 0 0' } }, '🔒 O favorito só funciona para este cliente e esta conexão. A janelinha só aceita dados vindos do endereço do GLPI acima. Se o GLPI abrir por outro endereço, corrija a URL e arraste o favorito de novo.'));
-        // atualiza sozinho quando a janelinha grava
-        const tick = async () => {
-          if (!box.isConnected) return;
-          try { const x = await BT.api.glpiBookmarklet(clienteSlug, key); if (x.last && x.last.at !== lastAt) { drawLast(x.last); BT.ui.toast(`GLPI: ${x.last.count} chamado(s) recebidos ✓`, { type: 'ok' }); } } catch (e) { /* tenta de novo */ }
-          glpiPoll = setTimeout(tick, 4000);
-        };
+        drawLast(r.last); drawLogin(r.login); drawSess(r.session, r.window);
+        if (r.window && r.window.ok) {
+          const btn = h('button', { class: 'btn btn-primary btn-sm', onclick: () => login(btn) }, r.session ? '🔐 Entrar no GLPI de novo' : '🔐 Entrar no GLPI');
+          box.replaceChildren(
+            h('div', { class: 'cx-ms-row' }, [btn, h('span', { class: 'muted' }, 'Abre uma janela só do GLPI. Entre normalmente (SSO, MFA…): ela fecha sozinha e os chamados chegam aqui.')]),
+            loginLine, sessLine, status,
+            h('details', { class: 'cx-more' }, [h('summary', {}, 'Outra forma: favorito numa aba do navegador'), ...bookmarkletPart(r)]));
+        } else {
+          box.replaceChildren(...bookmarkletPart(r), status,
+            r.window && r.window.reason ? h('div', { class: 'cx-help', style: { margin: '4px 0 0' } }, 'ℹ️ ' + r.window.reason) : '');
+        }
         glpiPoll = setTimeout(tick, 4000);
+      };
+      // atualiza sozinho: login em andamento (mais rápido) e entregas do favorito
+      const tick = async () => {
+        if (!box.isConnected) return;
+        let x = null;
+        try {
+          x = await BT.api.glpiBookmarklet(clienteSlug, key);
+          if (x.login && x.login.at !== loginAt) { drawLogin(x.login); if (x.login.state === 'ok') drawSess(x.session, x.window); }
+          if (x.last && x.last.at !== lastAt) { drawLast(x.last); BT.ui.toast(`GLPI: ${x.last.count} chamado(s) recebidos ✓`, { type: 'ok' }); }
+        } catch (e) { /* tenta de novo */ }
+        glpiPoll = setTimeout(tick, x && x.login && x.login.state === 'waiting' ? 1500 : 4000);
       };
       draw(false);
       return box;

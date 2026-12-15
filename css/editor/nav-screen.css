@@ -188,3 +188,10 @@ body.start-open{overflow:hidden}
 .cx-steps li{margin:4px 0}
 .cx-bookmarklet{cursor:grab;margin-left:4px;text-decoration:none}
 .cx-steps kbd{font:600 11px var(--mono,monospace);padding:1px 5px;border:1px solid var(--bd);border-radius:4px;background:var(--sf2)}
+/* conexões: rótulo longo quebra em 2 linhas — o campo fica na base, alinhado com o vizinho */
+.cx-form .fg2>.fd{justify-content:flex-end}
+/* GLPI: janela de login (app local) + favorito como alternativa */
+.cx-glpi .cx-result{margin-top:0;background:var(--sf);border:1px solid var(--bd2)}
+.cx-glpi .cx-more{border-top:1px dashed var(--bd2);padding-top:8px}
+.cx-glpi .cx-more>summary{cursor:pointer;color:var(--tx2);font-weight:600}
+.cx-glpi .cx-more[open]>summary{margin-bottom:6px}
