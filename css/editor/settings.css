@@ -17,3 +17,4 @@
 .imp-review{display:flex;flex-direction:column;gap:10px;margin-top:12px}
 .set-foot{align-items:center;flex-wrap:wrap}
 .set-foot .set-msg{flex:1;min-width:0}
+#settings:focus{outline:none}

@@ -43,6 +43,7 @@
   <link rel="stylesheet" href="css/editor/storage.css">
   <link rel="stylesheet" href="css/editor/access.css">
   <link rel="stylesheet" href="css/editor/admin.css">
+  <link rel="stylesheet" href="css/editor/review.css">
   <!-- Importação -->
   <link rel="stylesheet" href="css/import/import-wizard.css">
   <!-- Book (preview + impressão) -->
@@ -78,7 +79,7 @@
   <div class="sb-backdrop" id="sb-backdrop"></div>
 
   <div class="main">
-    <!-- ═══ html/header.html — Barra superior: título do book, status de salvamento, sessão, dados de cloud, arquivo e exportar (com pré-visualização) ═══ -->
+    <!-- ═══ html/header.html — Barra superior: título do book, status de salvamento, sessão, cliente, importar, arquivo e exportar (com pré-visualização) ═══ -->
     <header class="topbar">
       <button class="btn-icon only-mobile" id="btn-menu" title="Menu">☰</button>
       <div class="tb-title">
@@ -87,28 +88,36 @@
       </div>
       <button class="sess-chip hide-sm" id="btn-session" title="Voltar para Clientes › Ano › Books">🗂 <span id="sess-label">—</span></button>
       <div class="tb-actions">
+        <div class="tb-undo" id="tb-undo" hidden>
+          <button class="btn-icon" id="btn-undo" disabled title="Desfazer (Ctrl+Z)" aria-label="Desfazer">↶</button>
+          <button class="btn-icon" id="btn-redo" disabled title="Refazer (Ctrl+Shift+Z)" aria-label="Refazer">↷</button>
+        </div>
+        <button class="btn btn-ghost btn-sm tb-review" id="btn-review" hidden title="Revisão: comentários para um colega revisar antes de enviar ao cliente" aria-label="Revisão">💬 <span class="hide-sm">Revisão</span><span class="tb-badge" id="review-count" hidden></span></button>
+        <button class="btn btn-ghost btn-sm" id="btn-client" hidden title="Cliente: conexões, book automático e CSS" aria-label="Cliente">👤 <span class="hide-sm">Cliente</span></button>
         <div class="dropdown" id="dd-import">
-          <button class="btn btn-ghost btn-sm" data-dd-toggle title="Dados de cloud" aria-label="Dados de cloud">☁️ <span class="hide-sm">Dados de cloud</span> ▾</button>
+          <button class="btn btn-ghost btn-sm" data-dd-toggle title="Importar dados para o book" aria-label="Importar">📥 <span class="hide-sm">Importar</span> ▾</button>
           <div class="dropdown-menu">
             <button data-action="sync">🔄 Sincronizar (clouds · on-premises · ferramentas)…</button>
-            <button data-action="connections">🔑 Conexões do cliente…</button>
             <hr>
-            <button data-action="file">📄 Importar arquivo CSV/XLSX…</button>
-            <button data-action="zip">📦 Importar ZIP ou sessão do book original (.json)…</button>
+            <button data-action="file">📄 Arquivo CSV/XLSX…</button>
+            <button data-action="zip">📦 ZIP ou sessão do book original (.json)…</button>
+            <button data-action="zip-template">⬇ Baixar modelo de ZIP</button>
+            <hr>
+            <button data-action="connections">🔑 Conexões do cliente…</button>
           </div>
         </div>
         <div class="dropdown" id="dd-file">
           <button class="btn btn-ghost btn-sm" data-dd-toggle title="Arquivo" aria-label="Arquivo">📁 <span class="hide-sm">Arquivo</span> ▾</button>
           <div class="dropdown-menu">
-            <button data-action="clients">🗂 Clientes › Ano › Books</button>
+            <button data-action="clients" class="only-mobile">🗂 Clientes › Ano › Books</button>
             <button data-action="new">🆕 Novo book…</button>
+            <button data-action="history">🕘 Histórico de versões…</button>
+            <button data-action="snapshot">📌 Salvar versão com nome…</button>
+            <hr>
             <button data-action="template">⭐ Salvar como template…</button>
-            <button data-action="zip-template">⬇ Baixar modelo de ZIP</button>
             <hr>
             <button data-action="open">📂 Abrir projeto (.json)…</button>
             <button data-action="save">💾 Salvar projeto (.json)</button>
-            <hr>
-            <button data-action="settings">⚙️ Configurações</button>
           </div>
         </div>
         <div id="tb-user"></div>
@@ -121,6 +130,9 @@
             <button data-export="pdf">📄 PDF…</button>
             <button data-export="word">📝 Word (.docx)…</button>
             <button data-export="html">🌐 HTML…</button>
+            <hr>
+            <button data-export="deck">🎞️ Apresentação (PowerPoint)…</button>
+            <button data-export="deck-html">🎞️ Apresentação (HTML)…</button>
           </div>
         </div>
       </div>
@@ -132,7 +144,7 @@
         <div class="ct" id="view"><!-- render: js/editor/canvas.js ou cover-form.js --></div>
       </main>
       <!-- ═══ html/palette.html — Paleta de blocos (arrastar e soltar). Recolhida = só ícones (js/editor/panels.js).
-           Sincronizar e importar ficam no menu ☁️ Dados de cloud do topo (html/header.html). ═══ -->
+           Sincronizar e importar ficam no menu 📥 Importar do topo (html/header.html). ═══ -->
       <!-- ═══ PALETA de blocos (arrastar e soltar) ═══ -->
       <aside class="palette" id="palette">
         <button class="pl-toggle" id="pl-toggle" title="Recolher / expandir blocos"><span class="pl-tg-ic">⇥</span><span class="pl-tg-lbl">Blocos</span></button>
@@ -163,7 +175,8 @@
 <div id="print-root"></div>
 <!-- ═══ html/settings.html — ⚙️ Configurações em dois menus:
      Usuário (todos): Preferências (tema), Opções de book (menus padrão, comparativo) e Importação padrão
-     Administrador: Padrões da equipe, CSS do book, Banco de dados, Login e acesso, Edição simultânea, Backup, Lixeira, Logs e auditoria
+     Administrador: Padrões da equipe, CSS do book, E-mail e automação, Acesso (login + edição simultânea),
+     Dados (abas: Banco de dados, Backup, Lixeira), Logs e auditoria
      Lógica: js/editor/settings.js (+ access-settings.js, admin-backup.js, admin-trash.js, admin-logs.js) ═══ -->
 <section class="settings" id="settings" hidden>
   <div class="st-wrap set-wrap">
@@ -222,6 +235,7 @@
         </div>
 
         <!-- ── ADMINISTRADOR ───────────────────────────── -->
+        <div id="set-subtabs"><!-- abas de "💾 Dados" (Banco de dados · Backup · Lixeira) — settings.js --></div>
         <div class="set-panel" data-panel="db" hidden>
           <div class="card set-card">
             <div class="subt" style="margin-top:0">💾 Onde salvar os books</div>
@@ -278,8 +292,7 @@
         </div>
         <div class="set-panel" data-panel="css" hidden><div id="set-book-css"><!-- render: admin-book-css.js --></div></div>
         <div class="set-panel" data-panel="mail" hidden><div id="set-mail"><!-- render: automation-ui.js --></div></div>
-        <div class="set-panel" data-panel="access" hidden><div id="set-access-login"><!-- render: access-settings.js --></div></div>
-        <div class="set-panel" data-panel="lock" hidden><div id="set-access-lock"><!-- render: access-settings.js --></div></div>
+        <div class="set-panel" data-panel="access" hidden><div id="set-access-login"><!-- render: access-settings.js --></div><div id="set-access-lock"></div></div>
         <div class="set-panel" data-panel="backup" hidden><div id="set-backup"><!-- render: admin-backup.js --></div></div>
         <div class="set-panel" data-panel="trash" hidden><div id="set-trash"><!-- render: admin-trash.js --></div></div>
         <div class="set-panel" data-panel="logs" hidden><div id="set-logs"><!-- render: admin-logs.js --></div></div>
@@ -309,7 +322,10 @@
 <script src="js/core/sanitize.js"></script>
 <script src="js/core/events.js"></script>
 <script src="js/core/persistence.js"></script>
+<script src="js/core/book-history.js"></script>
+<script src="js/core/book-diff.js"></script>
 <script src="js/core/store.js"></script>
+<script src="js/core/history.js"></script>
 <script src="js/core/api.js"></script>
 <script src="js/core/auth.js"></script>
 <script src="js/core/lock.js"></script>
@@ -368,6 +384,7 @@
 <script src="js/import/cloud-sync.js"></script>
 <script src="js/import/oci-export.js"></script>
 <script src="js/import/m365.js"></script>
+<script src="js/import/gws.js"></script>
 <script src="js/import/auto-text.js"></script>
 
 <!-- ═══ Book + exportação ═══ -->
@@ -379,6 +396,7 @@
 <script src="js/export/pdf.js"></script>
 <script src="js/export/word.js"></script>
 <script src="js/export/html.js"></script>
+<script src="js/export/deck.js"></script>
 <script src="js/export/project-file.js"></script>
 
 <!-- ═══ Editor ═══ -->
@@ -399,6 +417,9 @@
 <script src="js/editor/local-app.js"></script>
 <script src="js/editor/import-defaults.js"></script>
 <script src="js/editor/automation-ui.js"></script>
+<script src="js/editor/client-window.js"></script>
+<script src="js/editor/versions-ui.js"></script>
+<script src="js/editor/review-ui.js"></script>
 <script src="js/automation/headless.js"></script>
 
 <!-- ═══ Bootstrap ═══ -->

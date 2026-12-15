@@ -51,6 +51,58 @@ async function main() {
   const clients = (await j('GET', '/api/clients')).data;
   assert.deepStrictEqual(clients.map((c) => c.slug), ['acme-logistica', 'legado']); assert.deepStrictEqual(clients[0].anos, ['2026']); ok('listar clientes');
   assert.strictEqual((await j('GET', '/api/books?cliente=acme-logistica&ano=2026')).data.length, 1); ok('listar books do cliente/ano');
+  // ── Histórico de versões e revisão do book ──────────────
+  {
+    const hq = '?cliente=Hist&ano=2026&mes=11&area=Network';
+    const mk = (t) => ({ meta: { cliente: 'Hist', area: 'Network' }, groups: [{ id: 'g1', title: 'Book', sections: [{ id: 's1', title: 'Seção', blocks: [{ id: 'b1', type: 'text', data: { html: t } }] }] }] });
+    await j('PUT', '/api/book' + hq, mk('um'));
+    assert.strictEqual((await j('GET', '/api/book/versions' + hq)).data.versions.length, 0); ok('versões: book novo não guarda cópia (não havia nada antes)');
+    await j('PUT', '/api/book' + hq, mk('dois'));
+    let vs = (await j('GET', '/api/book/versions' + hq)).data;
+    assert.deepStrictEqual([vs.versions.length, vs.versions[0].kind, vs.versions[0].sections, vs.versions[0].blocks], [1, 'auto', 1, 1]);
+    assert.strictEqual((await j('GET', '/api/book/version' + hq + '&vid=' + vs.versions[0].vid)).data.state.groups[0].sections[0].blocks[0].data.html, 'um'); ok('versões: a 1ª gravação depois de abrir guarda o book como estava antes');
+    await j('PUT', '/api/book' + hq, mk('três'));
+    assert.strictEqual((await j('GET', '/api/book/versions' + hq)).data.versions.length, 1); ok('versões: no máximo uma cópia automática a cada 10 minutos');
+    const named = (await j('POST', '/api/book/versions' + hq, { label: 'Enviado ao cliente' })).data;
+    vs = (await j('GET', '/api/book/versions' + hq)).data;
+    assert.deepStrictEqual([vs.versions[0].label, vs.versions[0].kind, vs.versions[0].fp === vs.current.fp], ['Enviado ao cliente', 'manual', true]); ok('versões: salvar com nome guarda o book atual');
+    assert.strictEqual((await j('POST', '/api/book/versions' + hq, { label: 'x' }, { origin: 'http://evil.example' })).status, 403); ok('versões: outra origem não salva (CSRF)');
+    assert.strictEqual((await j('GET', '/api/book/version' + hq + '&vid=nada')).status, 404); ok('versões: versão inexistente → 404');
+    assert.strictEqual((await j('DELETE', '/api/book/version' + hq + '&vid=' + named.vid)).status, 200);
+    assert.strictEqual((await j('GET', '/api/book/versions' + hq)).data.versions.length, 1); ok('versões: excluir uma versão');
+    const H = require('../js/core/book-history');
+    const many = Array.from({ length: 45 }, (_, i) => ({ vid: 'a' + i, at: i, kind: 'auto' })).concat(Array.from({ length: 35 }, (_, i) => ({ vid: 'm' + i, at: 100 + i, kind: 'manual' })));
+    const pr = H.prune(many);
+    assert.deepStrictEqual([pr.keep.length, pr.drop.length, pr.drop.every((x) => x.at < 15 || (x.at >= 100 && x.at < 105))], [60, 20, true]); ok('versões: ficam as 30 automáticas e as 30 com nome mais novas');
+    assert.deepStrictEqual([H.due([], 0), H.due([{ kind: 'auto', at: 0 }], 599999), H.due([{ kind: 'auto', at: 0 }], 600000), H.due([{ kind: 'auto', at: 0 }], 600000, 500000)], [true, false, true, false]); ok('versões: regra dos 10 minutos (e conferência sem mudança adia a próxima)');
+    assert.strictEqual(H.fingerprint(Object.assign(mk('a'), { savedAt: 1, ui: { route: 'x' } })), H.fingerprint(Object.assign(mk('a'), { savedAt: 2 }))); assert.notStrictEqual(H.fingerprint(mk('a')), H.fingerprint(mk('b'))); ok('versões: impressão digital ignora hora de gravação e tela aberta');
+
+    // revisão
+    const rv = (body, headers) => j('POST', '/api/book/review' + hq, body, headers);
+    let d = (await rv({ op: 'add', sec: 's1', blk: 'b1', quote: 'dois', text: 'Conferir este número', author: 'Ana' })).data;
+    assert.deepStrictEqual([d.items.length, d.items[0].by, d.items[0].quote, d.items[0].resolved, !!d.last], [1, 'Ana', 'dois', false, true]);
+    const cid = d.items[0].id;
+    d = (await rv({ op: 'reply', id: cid, text: 'Corrigido', author: 'Bruno' })).data;
+    d = (await rv({ op: 'resolve', id: cid, author: 'Bruno' })).data;
+    assert.deepStrictEqual([d.items[0].replies.length, d.items[0].resolved, d.items[0].resolvedBy], [1, true, 'Bruno']); ok('revisão: comentar num bloco com trecho citado, responder e resolver');
+    assert.strictEqual((await rv({ op: 'edit', id: cid, text: 'outro', author: 'Bruno' })).status, 403); ok('revisão: só quem escreveu edita o comentário');
+    assert.strictEqual((await rv({ op: 'add', sec: '../x', text: 'a', author: 'Ana' })).status, 400);
+    assert.strictEqual((await rv({ op: 'add', sec: 's1', text: '   ', author: 'Ana' })).status, 400);
+    assert.strictEqual((await rv({ op: 'nada' })).status, 400); ok('revisão: rejeita alvo inválido, texto vazio e ação desconhecida');
+    d = (await rv({ op: 'status', status: 'review', author: 'Ana' })).data;
+    assert.deepStrictEqual([d.status, d.statusBy], ['review', 'Ana']);
+    assert.strictEqual((await rv({ op: 'status', status: 'xx' })).status, 400); ok('revisão: situação do book (rascunho, em revisão, aprovado)');
+    assert.strictEqual((await rv({ op: 'add', sec: 's1', text: 'a' }, { origin: 'http://evil.example' })).status, 403); ok('revisão: outra origem não comenta (CSRF)');
+    const book = (await j('GET', '/api/book' + hq)).data;
+    assert.ok(!JSON.stringify(book).includes('Conferir este número')); ok('revisão: comentários ficam fora do book (não vão para o PDF/Word/HTML)');
+    assert.strictEqual((await j('GET', '/api/book/review' + hq)).data.items.length, 1); ok('revisão: ler os comentários');
+    assert.ok(storage.KV_COPY.includes('book_versions') && storage.KV_COPY.includes('book_version_data') && storage.KV_COPY.includes('book_review')); ok('versões e comentários entram no backup e na troca de banco');
+    // excluir e esvaziar a lixeira leva o histórico junto
+    const del = (await j('DELETE', '/api/book' + hq)).data;
+    assert.strictEqual((await j('GET', '/api/book/versions' + hq)).data.versions.length, 1); ok('versões: book na lixeira mantém o histórico (restaurar traz de volta)');
+    await j('DELETE', '/api/trash?tid=' + del.trash);
+    assert.deepStrictEqual([(await j('GET', '/api/book/versions' + hq)).data.versions.length, (await j('GET', '/api/book/review' + hq)).data.items.length], [0, 0]); ok('versões: excluir de vez (lixeira) apaga o histórico e os comentários');
+  }
   assert.strictEqual((await j('PUT', '/api/book?cliente=../../etc&ano=2026&mes=13&area=x', st)).status, 400); ok('rejeita identificação inválida/traversal');
   await j('PUT', '/api/connections?cliente=acme-logistica', { providers: { aws: { accessKeyId: 'AK', secretAccessKey: 'SEGREDO', regions: 'sa-east-1' } } });
   const masked = (await j('GET', '/api/connections?cliente=acme-logistica')).data;
@@ -145,6 +197,24 @@ async function main() {
   assert.strictEqual((await call('GET', '/api/clients')).status, 401); assert.strictEqual((await call('GET', '/api/health')).status, 200); ok('com login ligado, a API exige sessão (health continua público)');
   const users0 = JSON.parse(fs.readFileSync(path.join(DATA, 'settings.json'), 'utf8'));
   assert.ok(users0.auth.enabled); ok('configuração do login em data/settings.json');
+  // GLPI pela sessão do navegador: favorito na aba do GLPI → janelinha → servidor (com o login do app)
+  assert.strictEqual((await call('PUT', '/api/connections?cliente=acme', { providers: { glpi: { authMode: 'browser', url: 'https://glpi.acme.com/glpi' } } }, ana)).status, 200);
+  assert.ok(/Entre no Book Técnico/.test((await call('GET', '/api/cloud/glpi/receber?cliente=acme&provider=glpi')).data)); ok('GLPI navegador: janelinha sem login do app pede para entrar (sem dados)');
+  const rcv = (await call('GET', '/api/cloud/glpi/receber?cliente=acme&provider=glpi', null, ana)).data;
+  assert.ok(rcv.includes('"glpi":"https://glpi.acme.com"') && !rcv.includes('<script>alert')); ok('GLPI navegador: janelinha só aceita a origem do GLPI da conexão');
+  const bm = (await call('GET', '/api/cloud/glpi/bookmarklet?cliente=acme&provider=glpi&origin=' + encodeURIComponent('http://localhost:8090'), null, ana)).data;
+  assert.ok(/^javascript:/.test(bm.code) && decodeURIComponent(bm.code).includes('"http://localhost:8090","acme","glpi"') && bm.last === null); ok('GLPI navegador: favorito com o endereço do app, cliente e conexão');
+  assert.strictEqual((await call('GET', '/api/cloud/glpi/bookmarklet?cliente=acme&provider=glpi&origin=javascript:x', null, ana)).status, 400); ok('GLPI navegador: endereço do app inválido recusado');
+  const dropBody = { since: '2025-09-01 00:00:00', tickets: [{ id: 5, name: 'Link caiu', date: '2026-09-03 10:00:00', solvedate: '2026-09-03 12:00:00', status: 5, priority: 4, type: 1, itilcategories_id: 'Rede', evil: '<x>' },
+    { id: 6, name: 'x'.repeat(500), date: '2026-09-04 10:00:00', status: 2, priority: 9, type: 2 }, { id: 7, date: 'ontem' }] };
+  assert.strictEqual((await call('POST', '/api/cloud/glpi/drop?cliente=acme&provider=glpi', dropBody, ana, { origin: 'https://glpi.acme.com' })).status, 403); ok('GLPI navegador: gravação vinda de outro site bloqueada');
+  assert.strictEqual((await call('POST', '/api/cloud/glpi/drop?cliente=acme&provider=glpi', dropBody)).status, 401); ok('GLPI navegador: gravação exige o login do app');
+  assert.strictEqual((await call('POST', '/api/cloud/glpi/drop?cliente=acme&provider=glpi', dropBody, ana)).data.count, 2); ok('GLPI navegador: chamados gravados (inválidos descartados)');
+  const gp = (await call('POST', '/api/cloud/pull?cliente=acme', { provider: 'glpi', from: '2026-09-01', to: '2026-09-30' }, ana)).data;
+  assert.deepStrictEqual([gp.results[0].summary.total, gp.results[0].summary.resolvidos, gp.results[0].summary.mttrHoras], [2, 1, 2]);
+  assert.ok(gp.results[0].sheets.tickets.rows.every((r) => !('evil' in r)) && gp.results[0].sheets.tickets.rows[1]['Título'].length === 300); ok('GLPI navegador: sincronização usa a última entrega da aba');
+  assert.ok(gp.errors.some((e) => /coletados da aba do navegador/.test(e.message)) === false); ok('GLPI navegador: sem aviso quando a coleta cobre o período');
+  await call('PUT', '/api/connections?cliente=acme', { providers: {} }, ana);
   assert.strictEqual((await call('PUT', '/api/users', { username: 'bruno', name: 'Bruno Lima', password: 'senha-bruno-1' }, ana)).status, 200); ok('admin cria usuário');
   const list0 = (await call('GET', '/api/users', null, ana)).data;
   assert.strictEqual(list0.length, 2); assert.ok(!JSON.stringify(list0).includes('hash') && !JSON.stringify(list0).includes('salt')); ok('lista de usuários sem hash/salt');
@@ -692,6 +762,60 @@ async function main() {
   const gcfg = { serviceAccountJson: gsa };
   const gst = (await cloudIdx.pull('gcp', gcfg, ['storage'])).results[0].rows;
   assert.deepStrictEqual([gst.map((r) => r.Project), gst[0].Size], [['proj-a'], '3 GB']); ok('GCP: sem projeto na conexão busca em todos os projetos acessíveis; tamanho do bucket pelo Cloud Monitoring');
+
+  // ── Google Workspace: conta de serviço com delegação (sub = super admin), mesmas seções do Microsoft 365 ──
+  {
+    const ymd = (d) => d.toISOString().slice(0, 10);
+    const late = ymd(new Date(Date.now() - 2 * 86400000)); // relatório de uso ainda sem dados nesse dia
+    let jwt = null; const urls = [];
+    const keepFetch = global.fetch;
+    global.fetch = async (url, o = {}) => {
+      url = String(url); urls.push(url);
+      const J = (x, st = 200) => new Response(JSON.stringify(x), { status: st });
+      if (url.includes('oauth2.googleapis.com/token')) { jwt = JSON.parse(Buffer.from(String(new URLSearchParams(String(o.body)).get('assertion')).split('.')[1], 'base64').toString()); return J({ access_token: 'WT', expires_in: 3600 }); }
+      if (!url.includes('appsstatus')) assert.strictEqual(o.headers && o.headers.authorization, 'Bearer WT');
+      if (url.endsWith('/customers/my_customer')) return J({ id: 'C01abc', customerDomain: 'acme.com', postalAddress: { organizationName: 'ACME Ltda' } });
+      if (url.includes('/customer/my_customer/domains')) return J({ domains: [{ domainName: 'acme.com', verified: true, isPrimary: true }, { domainName: 'acme.net', verified: true }, { domainName: 'velho.com', verified: false }] });
+      if (url.includes('/directory/v1/users?')) return url.includes('pageToken=p2')
+        ? J({ users: [{ primaryEmail: 'bia@acme.com', name: { fullName: 'Bia' }, suspended: true, isEnrolledIn2Sv: false }] })
+        : J({ nextPageToken: 'p2', users: [{ primaryEmail: 'ana@acme.com', name: { fullName: 'Ana' }, isAdmin: true, isEnrolledIn2Sv: true, creationTime: '2020-01-02T00:00:00Z' },
+          { primaryEmail: 'caio@acme.com', name: { fullName: 'Caio' }, isDelegatedAdmin: true, isEnrolledIn2Sv: false, isEnforcedIn2Sv: false, lastLoginTime: '1970-01-01T00:00:00.000Z' }] });
+      if (url.includes('/usage/') && url.includes('/dates/' + late)) return J({ error: { message: `Data for dates later than ${late} is not yet available.` } }, 400);
+      if (url.includes('/reports/v1/usage/dates/')) return J({ usageReports: [{ parameters: [{ name: 'accounts:gsuite_enterprise_total_licenses', intValue: '50' }, { name: 'accounts:gsuite_enterprise_used_licenses', intValue: '42' },
+        { name: 'accounts:vault_total_licenses', intValue: '0' }, { name: 'accounts:vault_used_licenses', intValue: '0' }, { name: 'accounts:num_users', intValue: '3' }] }] });
+      if (url.includes('/reports/v1/usage/users/all/dates/')) return J({ usageReports: [
+        { entity: { userEmail: 'caio@acme.com' }, parameters: [{ name: 'accounts:drive_used_quota_in_mb', intValue: '512' }, { name: 'accounts:gmail_used_quota_in_mb', intValue: '3072' }] },
+        { entity: { userEmail: 'ana@acme.com' }, parameters: [{ name: 'accounts:drive_used_quota_in_mb', intValue: '2048' }, { name: 'accounts:gmail_used_quota_in_mb', intValue: '1024' }, { name: 'gmail:last_interaction_time', datetimeValue: '2026-11-20T10:00:00.000Z' }] },
+        { entity: { userEmail: 'bia@acme.com' }, parameters: [{ name: 'accounts:gmail_used_quota_in_mb', intValue: '10' }] }] });
+      if (url.includes('alertcenter.googleapis.com')) { assert.ok(decodeURIComponent(url).includes('createTime >= "2026-11-01T00:00:00Z"')); return J({ alerts: [{ createTime: '2026-11-10T08:00:00Z', type: 'Suspicious login', source: 'Google identity', metadata: { severity: 'HIGH', status: 'NOT_STARTED' } }] }); }
+      if (url.includes('appsstatus/dashboard/incidents.json')) return J([{ number: 'g1', service_name: 'Gmail', begin: '2026-11-05T10:00:00+00:00', end: '2026-11-05T12:00:00+00:00', severity: 'medium', external_desc: 'Atraso na entrega\nmais detalhes' },
+        { number: 'g0', service_name: 'Drive', begin: '2026-10-01T10:00:00+00:00', severity: 'low', external_desc: 'antigo' }]);
+      return J({});
+    };
+    const gwsCfg = { serviceAccountJson: gsa, adminEmail: 'ana@acme.com' };
+    const per = { from: '2026-11-01', to: '2026-11-30' };
+    const R0 = require('dns').promises.Resolver.prototype; const keep = R0.resolveTxt;
+    R0.resolveTxt = async (d) => { if (d === '_dmarc.acme.net' || d === 'google._domainkey.acme.net') throw Object.assign(new Error('x'), { code: 'ENOTFOUND' }); if (d.startsWith('_dmarc')) return [['v=DMARC1; p=none']]; if (d.startsWith('google._domainkey')) return [['v=DKIM1; k=rsa; p=MIIB']]; return [['v=spf1 include:_spf.google.com ~all']]; };
+    try {
+      assert.ok(/ACME Ltda/.test((await cloudIdx.test('gws', gwsCfg)).message)); ok('Google Workspace: teste de conexão');
+      assert.deepStrictEqual([jwt.sub, jwt.iss, jwt.scope.split(' ').every((x) => /readonly$|apps\.(licensing|alerts)$/.test(x))], ['ana@acme.com', 'book@proj.iam.gserviceaccount.com', true]); ok('Google Workspace: delegação em nome do super admin, só escopos de leitura');
+      const all = await cloudIdx.pull('gws', gwsCfg, null, per);
+      const sh = (k) => (all.results.find((x) => x.kind === k) || { rows: null }).rows;
+      assert.deepStrictEqual(all.errors, []);
+      assert.deepStrictEqual(sh('tenant')[0], { 'Tenant': 'ACME Ltda', 'Tenant ID': 'C01abc', 'Domínio padrão': 'acme.com', 'Domínios': '3', 'Usuários': '3', 'Ativos': '2', 'Bloqueados': '1', 'Licenciados': '42' }); ok('Google Workspace: geral (usuários paginados, suspensos, licenciados)');
+      assert.deepStrictEqual(sh('gws_licenses'), [{ 'Licença': 'Workspace Enterprise', 'Compradas': '50', 'Atribuídas': '42', 'Livres': '8' }]); ok('Google Workspace: licenças pelo relatório de uso (dia mais recente com dados)');
+      assert.deepStrictEqual(sh('gws_drive').map((r) => [r.Conta, r['Uso (GB)']]), [['ana@acme.com', '2,00'], ['caio@acme.com', '0,50']]); ok('Google Workspace: Drive por usuário, do maior para o menor');
+      assert.deepStrictEqual(sh('gws_gmail').map((r) => [r['E-mail'], r['Uso (GB)'], r['Última atividade']]), [['caio@acme.com', '3,00', ''], ['ana@acme.com', '1,00', '2026-11-20']]); ok('Google Workspace: Gmail sem contas suspensas');
+      assert.deepStrictEqual(sh('gws_admins').map((r) => r['Função']), ['Administrador delegado', 'Super administrador']);
+      assert.deepStrictEqual(sh('gws_2sv').map((r) => [r['Usuário'], r['Último login']]), [['caio@acme.com', 'Nunca']]); ok('Google Workspace: administradores e contas ativas sem 2SV');
+      assert.deepStrictEqual(sh('gws_domains').map((r) => [r['Domínio'], r.DMARC, r['Política DMARC'], r['DKIM (google._domainkey)']]), [['acme.com', 'Sim', 'none', 'Sim'], ['acme.net', 'Não', '', 'Não']]); ok('Google Workspace: SPF, DMARC e DKIM só dos domínios verificados');
+      assert.deepStrictEqual(sh('gws_alerts')[0], { 'Data': '2026-11-10', 'Alerta': 'Suspicious login', 'Origem': 'Google identity', 'Severidade': 'Alta', 'Status': 'Não iniciado' }); ok('Google Workspace: alertas do Alert Center no período');
+      assert.deepStrictEqual(sh('gws_health').map((r) => [r.ID, r['Serviço'], r.Tipo, r['Título'], r.Resolvido]), [['g1', 'Gmail', 'Incidente', 'Atraso na entrega', 'Sim']]); ok('Google Workspace: incidentes do painel de status no mês');
+      assert.strictEqual(urls.filter((u) => u.includes('/usage/users/all/') && !u.includes(late)).length, 1); ok('Google Workspace: Drive e Gmail usam o mesmo relatório (uma busca)');
+      const bad = await cloudIdx.pull('gws', { serviceAccountJson: gsa }, ['tenant']);
+      assert.ok(/super administrador/.test(bad.errors[0].message)); ok('Google Workspace: sem o e-mail do admin, erro claro');
+    } finally { R0.resolveTxt = keep; global.fetch = keepFetch; }
+  }
   const gsc = await cloudIdx.pull('gcp', gcfg, ['score']);
   const grec = gsc.results.find((r) => r.kind === 'score_recs').rows; const gal = gsc.results.find((r) => r.kind === 'score_alerts').rows;
   assert.deepStrictEqual([grec[0]['Achado'], grec[0]['Recursos afetados'], grec[0].Severidade, gal[0].Alerta, gal[0].Severidade, /pontuação de segurança nativa/.test(gsc.errors[0].message)], ['PUBLIC_BUCKET_ACL', '2', 'Alta', 'Malware: Bad Domain', 'Crítica', true]); ok('GCP: Security Command Center — achados agrupados (recomendações) e ameaças (alertas); avisa que não há pontuação nativa');
@@ -1243,6 +1367,40 @@ async function main() {
     assert.deepStrictEqual(sh.rows.find((x) => x.Storage === 'NAS-SYN')['Situação'], 'Crítico'); assert.ok(sh.rows.find((x) => x.Storage === 'NAS-SYN')['Pontos de atenção'].includes('atualização de firmware disponível'));
     ok('SNMP: planilha "Storage físico (SNMP)" com situação e pontos de atenção');
     agent.close();
+  }
+  // ── ícones da topologia por link: só endereços públicos, só imagens, SVG sem script ──
+  {
+    const IF = require('../server/image-fetch');
+    ['127.0.0.1', '10.1.2.3', '172.20.0.1', '192.168.0.10', '169.254.169.254', '100.64.0.1', '0.0.0.0', '::1', 'fd00::1', 'fe80::1', '::ffff:127.0.0.1'].forEach((ip) => assert.ok(IF.blockedIp(ip), ip));
+    ['8.8.8.8', '151.101.1.69', '2606:4700::1111'].forEach((ip) => assert.ok(!IF.blockedIp(ip), ip));
+    for (const u of ['http://127.0.0.1/x.png', 'http://169.254.169.254/latest/meta-data', 'http://[::1]/a.png', 'ftp://example.com/a.png', 'file:///etc/passwd', 'http://u:p@example.com/a.png', 'nada'])
+      await assert.rejects(IF.fetchImage(u, { resolve: async () => [{ address: '93.184.216.34' }] }), /interno|http|senha|inválido/i, u);
+    await assert.rejects(IF.fetchImage('http://intranet.local/a.png', { resolve: async () => [{ address: '10.0.0.5' }] }), /interno/);
+    ok('ícone por link: recusa localhost, redes privadas, metadados da cloud, outros protocolos e link com senha');
+    const png = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a3c1c8a90000000049454e44ae426082', 'hex');
+    const http = require('http');
+    const srv = http.createServer((req, res) => {
+      if (req.url === '/a.png') { res.writeHead(200, { 'content-type': 'text/plain' }); return res.end(png); }
+      if (req.url === '/go') { res.writeHead(302, { location: '/a.png' }); return res.end(); }
+      if (req.url === '/meta') { res.writeHead(302, { location: 'http://169.254.169.254/latest/' }); return res.end(); }
+      if (req.url === '/i.svg') { res.writeHead(200); return res.end('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><script>alert(2)</script><a href="https://evil"><rect width="4" height="4"/></a><foreignObject><p>x</p></foreignObject></svg>'); }
+      if (req.url === '/page') { res.writeHead(200, { 'content-type': 'image/png' }); return res.end('<html>não é imagem</html>'); }
+      if (req.url === '/big') { res.writeHead(200); return res.end(Buffer.alloc(2 * 1024 * 1024 + 10)); }
+      res.writeHead(404); res.end();
+    });
+    await new Promise((r) => srv.listen(0, '127.0.0.1', r));
+    const base = `http://test-icons.example:${srv.address().port}`;
+    const o = { resolve: async (h) => (h === '169.254.169.254' ? [{ address: h }] : [{ address: '127.0.0.1' }]), blocked: (ip) => ip !== '127.0.0.1' && IF.blockedIp(ip) };
+    const r1 = await IF.fetchImage(base + '/a.png', o);
+    assert.ok(r1.type === 'png' && r1.src === 'data:image/png;base64,' + png.toString('base64')); ok('ícone por link: baixa o PNG e devolve data: URL (tipo pelos bytes, não pelo cabeçalho)');
+    assert.strictEqual((await IF.fetchImage(base + '/go', o)).type, 'png');
+    await assert.rejects(IF.fetchImage(base + '/meta', o), /interno/); ok('ícone por link: segue redirecionamento, mas recusa quando ele aponta para endereço interno');
+    const sv = Buffer.from((await IF.fetchImage(base + '/i.svg', o)).src.split(',')[1], 'base64').toString();
+    assert.ok(sv.includes('<rect') && !/script|onload|foreignObject|evil/i.test(sv), sv); ok('ícone por link: SVG sem script, eventos, links externos e foreignObject');
+    await assert.rejects(IF.fetchImage(base + '/page', o), /não é uma imagem/);
+    await assert.rejects(IF.fetchImage(base + '/big', o), /2 MB/);
+    await assert.rejects(IF.fetchImage(base + '/nada', o), /404/); ok('ícone por link: recusa o que não é imagem, acima de 2 MB e erro do site');
+    srv.close();
   }
   global.fetch = realFetch;
   console.log(`\n${passed} testes ok`);

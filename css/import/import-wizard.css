@@ -43,6 +43,11 @@
 .wz-stat .v{font-family:var(--mono);font-weight:700;color:var(--p-tx);font-size:15px}
 .wz-stat .l{font-size:9px;color:var(--mt);text-transform:uppercase;letter-spacing:1px}
 .wz-modes{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+/* formatos do Exportar: 3 em cima e 2 embaixo, os de baixo esticados até a borda */
+.wz-modes.fmt-grid{grid-template-columns:repeat(6,1fr)}
+.wz-modes.fmt-grid>*{grid-column:span 2}
+.wz-modes.fmt-grid>:nth-child(n+4){grid-column:span 3}
+@media (max-width:640px){.wz-modes.fmt-grid{grid-template-columns:1fr 1fr}.wz-modes.fmt-grid>*,.wz-modes.fmt-grid>:nth-child(n+4){grid-column:auto}}
 .wz-mode{border:1px solid var(--bd);border-radius:var(--r);padding:10px;text-align:left;background:var(--sf2);transition:all .15s}
 .wz-mode:hover{border-color:var(--bd2)}
 .wz-mode.on{border-color:var(--p);background:rgba(94,63,225,.14)}
@@ -77,3 +82,6 @@
 .lg-rep.missing{border-left:3px solid #e0a020}
 .lg-rep.errors{border-left:3px solid #d0405a}
 .lg-rep.notes{border-left:3px solid var(--p)}
+/* avisos da sincronização dentro da revisão (antes num toast que cobria o botão Aplicar) */
+.wz-warn{margin:0 0 12px;padding:10px 14px;border-radius:var(--r);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);background:color-mix(in srgb,var(--warn) 10%,transparent);font-size:12px;line-height:1.5;color:var(--tx2)}
+.wz-warn ul{margin:4px 0 0;padding-left:18px}

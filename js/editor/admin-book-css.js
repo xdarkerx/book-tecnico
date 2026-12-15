@@ -118,5 +118,36 @@
     draw();
   }
 
-  BT.editor.bookCss = { render };
+  /** Aba 🎨 CSS do cliente da janela do cliente (client-window.js): o mesmo editor "Por cliente", já no cliente certo. */
+  async function renderClient(box, client) {
+    box.innerHTML = '';
+    const O = BT.ui.opt, nome = client.nome || client.slug;
+    let css = '', cur = null;
+    try {
+      const [r, list] = await Promise.all([BT.api.bookCss(client.slug), BT.api.bookCssList()]);
+      css = r.client || ''; cur = (list.clients || []).find((c) => c.cliente === client.slug);
+    } catch (e) { box.appendChild(h('div', { class: 'db-result err' }, e.message)); return; }
+    const ta = editor(css, EXAMPLE);
+    box.append(
+      h('div', { class: 'set-help' }, ['Entra por cima do CSS global, só nos books deste cliente: prévia, ', h('b', {}, 'PDF'), ', ', h('b', {}, 'HTML'), ' e book automático (o Word não usa CSS). Escreva apenas o que muda. O CSS global fica em ⚙️ Configurações › CSS do book.']),
+      status(!!css, css ? `✏️ CSS próprio${cur && cur.updatedAt ? ' · alterado em ' + when(cur.updatedAt) : ''}` : 'Sem CSS próprio: usa só o global'),
+      ta,
+      O.saveBar(async () => {
+        await BT.api.saveBookCss(client.slug, ta.value, nome);
+        refreshOpen(client.slug);
+        BT.ui.toast(ta.value.trim() ? `CSS de ${nome} salvo ✓` : `${nome} voltou a usar só o CSS global ✓`, { type: 'ok' });
+        renderClient(box, client);
+      }, { extra: css ? [h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: async (e) => {
+        if (!(await BT.ui.modal.confirm(`Remover o CSS próprio de ${nome}? Os books dele passam a usar só o CSS global.`, { okText: 'Remover', danger: true }))) return;
+        await O.busy(e.target, async () => {
+          await BT.api.saveBookCss(client.slug, '');
+          refreshOpen(client.slug);
+          BT.ui.toast(`CSS de ${nome} removido ✓`, { type: 'ok' });
+          renderClient(box, client);
+        });
+      } }, '↺ Remover CSS do cliente')] : [] })
+    );
+  }
+
+  BT.editor.bookCss = { render, renderClient };
 })(window.BT);

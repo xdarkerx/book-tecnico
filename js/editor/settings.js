@@ -3,8 +3,8 @@
  * - Menus extras para todos os books
  * - Comparativo mensal por padrão
  * - Armazenamento: SQLite ou MongoDB (com migração, teste e configuração da conexão do Mongo)
- * Dois menus: Usuário (Preferências, Opções de book — todos) e Administrador (Banco, Login e acesso, Edição simultânea,
- *   Backup, Lixeira, Logs, CSS do book). Painéis do admin: admin-book-css.js, access-settings.js, admin-backup.js, admin-trash.js, admin-logs.js
+ * Dois menus: Usuário (Preferências, Opções de book — todos) e Administrador (Padrões, CSS do book, E-mail,
+ *   Acesso = login + edição simultânea, Dados = abas Banco de dados · Backup · Lixeira, Logs). Painéis do admin: admin-book-css.js, access-settings.js, admin-backup.js, admin-trash.js, admin-logs.js
  * Marcação em html/settings.html; aqui só a lógica.
  */
 (function (BT) {
@@ -16,7 +16,7 @@
   // ── Menus: Usuário (todos) e Administrador ─────────────
   const PANELS = [
     { group: 'Usuário', items: [['prefs', '🎨', 'Preferências'], ['book', '🧭', 'Opções de book'], ['import', '📥', 'Importação padrão']] },
-    { group: 'Administrador', admin: true, items: [['defaults', '📋', 'Padrões da equipe'], ['css', '🎨', 'CSS do book'], ['mail', '✉️', 'E-mail e automação'], ['db', '💾', 'Banco de dados'], ['access', '🔐', 'Login e acesso'], ['lock', '🔒', 'Edição simultânea'], ['backup', '🗄️', 'Backup'], ['trash', '🗑️', 'Lixeira'], ['logs', '📜', 'Logs e auditoria']] }
+    { group: 'Administrador', admin: true, items: [['defaults', '📋', 'Padrões da equipe'], ['css', '🎨', 'CSS do book'], ['mail', '✉️', 'E-mail e automação'], ['access', '🔐', 'Acesso'], ['db', '💾', 'Dados'], ['logs', '📜', 'Logs e auditoria']] }
   ];
   // app local: sem login, MongoDB, edição simultânea, backup do servidor nem e-mail/book automático
   const LOCAL_PANELS = [
@@ -24,7 +24,11 @@
     { group: 'Aplicativo', admin: true, items: [['defaults', '📋', 'Padrões da equipe'], ['css', '🎨', 'CSS do book'], ['localdb', '💾', 'Banco de dados'], ['history', '🕘', 'Histórico de edições'], ['trash', '🗑️', 'Lixeira']] }
   ];
   const panels = () => (BT.api.local ? LOCAL_PANELS : PANELS);
-  const ADMIN_RENDER = { localdb: () => BT.editor.localApp.renderDb(), history: () => BT.editor.localApp.renderHistory(), defaults: () => { drawTeamDefaults(); $('set-save-defaults').onclick = () => save('Padrões da equipe salvos ✓ — valem para os próximos books e importações'); }, mail: () => BT.editor.automation.renderAdmin(), css: () => BT.editor.bookCss.render(), import: () => BT.editor.importDefaults.render(), access: () => BT.editor.access.render(), lock: () => BT.editor.access.render(), backup: () => BT.editor.backup.render(), trash: () => BT.editor.trash.render(), logs: () => BT.editor.logs.render(), db: () => { drawStorage(); BT.editor.backup.renderDbDelete(); } };
+  // painéis que ficam dentro de outro item do menu: "Dados" tem abas; "Edição simultânea" está em "Acesso" (no app local, cada um é item próprio)
+  const PARENT = { backup: 'db', trash: 'db', lock: 'access' };
+  const parentOf = (id) => (BT.api.local ? id : PARENT[id] || id);
+  const DATA_TABS = [['db', '💾 Banco de dados'], ['backup', '🗄️ Backup'], ['trash', '🗑️ Lixeira']];
+  const ADMIN_RENDER = { localdb: () => BT.editor.localApp.renderDb(), history: () => BT.editor.localApp.renderHistory(), defaults: () => { drawTeamDefaults(); $('set-save-defaults').onclick = () => save('Padrões da equipe salvos ✓ — valem para os próximos books e importações'); }, mail: () => BT.editor.automation.renderAdmin(), css: () => BT.editor.bookCss.render(), import: () => BT.editor.importDefaults.render(), access: () => BT.editor.access.render(), backup: () => BT.editor.backup.render(), trash: () => BT.editor.trash.render(), logs: () => BT.editor.logs.render(), db: () => { drawStorage(); BT.editor.backup.renderDbDelete(); } };
   let panel = null;
   const isAdmin = () => BT.auth.isAdmin && BT.api.mode === 'server';
 
@@ -32,16 +36,20 @@
     const nav = $('set-nav'); nav.innerHTML = '';
     panels().filter((g) => !g.admin || isAdmin()).forEach((g) => {
       nav.appendChild(h('div', { class: 'set-nav-g' }, g.group));
-      g.items.forEach(([id, ic, label]) => nav.appendChild(h('button', { class: 'set-nav-i' + (id === panel ? ' on' : ''), 'aria-current': id === panel ? 'page' : null, 'data-p': id, onclick: () => show(id) }, [h('span', { class: 'ic', 'aria-hidden': 'true' }, ic), label])));
+      const cur = parentOf(panel);
+      g.items.forEach(([id, ic, label]) => nav.appendChild(h('button', { class: 'set-nav-i' + (id === cur ? ' on' : ''), 'aria-current': id === cur ? 'page' : null, 'data-p': id, onclick: () => show(id) }, [h('span', { class: 'ic', 'aria-hidden': 'true' }, ic), label])));
     });
   }
   function show(id) {
     if (BT.api.local) id = { db: 'localdb', logs: 'history' }[id] || id; // atalhos do site levam aos painéis do app local
-    const ok = panels().some((g) => (!g.admin || isAdmin()) && g.items.some((x) => x[0] === id));
+    if (id === 'lock' && !BT.api.local) id = 'access';
+    const ok = panels().some((g) => (!g.admin || isAdmin()) && g.items.some((x) => x[0] === parentOf(id)));
     panel = ok ? id : 'prefs';
     try { localStorage.setItem('bt-settings-panel', panel); } catch (e) { /* nada */ }
     document.querySelectorAll('#settings .set-panel').forEach((el) => { el.hidden = el.dataset.panel !== panel; });
     drawNav();
+    const sub = $('set-subtabs'); sub.innerHTML = '';
+    if (parentOf(panel) === 'db') sub.appendChild(BT.ui.opt.choice(DATA_TABS, panel, (v) => show(v), { tabs: true, label: 'Dados' }));
     const on = document.querySelector('#set-nav .set-nav-i.on');
     if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest', inline: 'center' }); // menu horizontal no celular
     if (ADMIN_RENDER[panel]) ADMIN_RENDER[panel]();
@@ -62,6 +70,9 @@
     root.hidden = false; document.body.classList.add('start-open');
     root.querySelectorAll('[data-set-close]').forEach((b) => (b.onclick = close));
     root.onkeydown = (e) => { if (e.key === 'Escape' && !document.querySelector('.modal-wrap')) close(); };
+    // aberta pelo ⚙️ o foco ficava no botão (fora da tela) e o Esc não fechava: leva o foco para dentro
+    if (!root.hasAttribute('tabindex')) root.setAttribute('tabindex', '-1');
+    if (!root.contains(document.activeElement)) root.focus({ preventScroll: true });
     chosen = null;
     S = await BT.api.getSettings();
     S.defaults = Object.assign({ template: 'infracloud', disabled: {}, extraGroups: [], comparativo: true }, S.defaults);

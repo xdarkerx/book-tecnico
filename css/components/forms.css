@@ -57,3 +57,5 @@ select option{background:var(--sf2)}
 .lvl-dot{width:10px;height:10px;border-radius:50%;background:var(--bd2);transition:background .15s}
 .lvl-tick.on{color:var(--tx-strong)}
 .lvl-tick.on .lvl-dot{background:var(--lv)}
+/* campos soltos um embaixo do outro numa janela (ex.: Book automático): mesmo respiro da grade */
+.modal-bd>.fd+.fd,.modal-bd>.fg+.fd,.modal-bd>.fd+.fg{margin-top:13px}

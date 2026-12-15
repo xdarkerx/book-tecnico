@@ -200,17 +200,25 @@ async function removeItem(item) {
   for (const b of item.books) await db().kvDel('trash_books', `${item.tid}|${b.key}`);
   await db().kvDel('trash', item.tid);
 }
+/** Excluído de vez: some também o histórico de versões e os comentários (se não há outro book com a mesma chave). */
+async function forgetHistory(item) {
+  for (const b of item.books || []) {
+    try { await db().getBook(split(b.key)); continue; } catch (e) { if (e.status !== 404) continue; }
+    await require('./book-history').forget(b.key);
+  }
+}
 async function purge(tid) {
   const item = await db().kvGet('trash', tid);
   if (!item) throw httpError(404, 'Item não está mais na lixeira.');
   await removeItem(item);
+  await forgetHistory(item);
   logs.audit('trash.purge', `${item.typeLabel} "${item.label}" excluído definitivamente`, { tid, guid: item.guid });
   return { ok: true };
 }
 /** Apaga o que passou do prazo (roda a cada 6 h e na inicialização). */
 async function purgeExpired() {
   let n = 0;
-  for (const i of await db().kvList('trash')) if (i.expiresAt < Date.now()) { await removeItem(i); n++; logs.audit('trash.expire', `${i.typeLabel} "${i.label}" apagado após ${retentionDays()} dias na lixeira`, { tid: i.tid, guid: i.guid }); }
+  for (const i of await db().kvList('trash')) if (i.expiresAt < Date.now()) { await removeItem(i); await forgetHistory(i); n++; logs.audit('trash.expire', `${i.typeLabel} "${i.label}" apagado após ${retentionDays()} dias na lixeira`, { tid: i.tid, guid: i.guid }); }
   return n;
 }
 function setRetention(days) {

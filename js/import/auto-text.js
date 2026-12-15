@@ -28,6 +28,12 @@
 
   const GEN = {
     geral(s, g, T) {
+      if (g.provider === 'gws') {
+        const t = withCol(s, /^usuarios$/); if (!t) return '';
+        const v = (re) => toNum(vals(t, re)[0]);
+        const lic = col(t, /^licenciados$/) >= 0 ? ` ${pl(v(/^licenciados$/), 'licença está atribuída', 'licenças estão atribuídas')}.` : '';
+        return `<p>O Google Workspace tem ${pl(v(/^usuarios$/), 'usuário', 'usuários')}, sendo ${pl(v(/^ativos$/), 'conta ativa', 'contas ativas')} e ${pl(v(/^bloqueados$/), 'suspensa ou arquivada', 'suspensas ou arquivadas')}.${lic}${v(/^dominios$/) ? ` O ambiente usa ${pl(v(/^dominios$/), 'domínio', 'domínios')}.` : ''}</p>`;
+      }
       if (g.provider === 'm365') {
         const t = withCol(s, /^usuarios$/); if (!t) return '';
         const v = (re) => toNum(vals(t, re)[0]);
@@ -88,6 +94,13 @@
             : `A pontuação de segurança é medida em ${n(list.length)} escopos: ${list.map((i) => `${esc(i.label || 'Score')} ${esc(txt(i))}`).join('; ')}.`);
         const r = ((sc.data.recs && sc.data.recs.rows) || []).length; if (r) p.push(`Há ${pl(r, 'recomendação em aberto', 'recomendações em aberto')}, que devem ser tratadas por ordem de risco.`);
       }
+      if (g.provider === 'gws') {
+        const sv = titled(s, /duas etapas/), ad = titled(s, /administradores/), dom = titled(s, /autenticacao de e-mail/), al = titled(s, /alertas de seguranca/);
+        if (sv) p.push(sv.rows.length ? `${pl(sv.rows.length, 'conta ativa está', 'contas ativas estão')} sem verificação em duas etapas.` : 'Todas as contas ativas usam verificação em duas etapas.');
+        if (ad) { const sa = vals(ad, /^funcao$/).filter((x) => /^super/i.test(x)).length; if (sa) p.push(`O Workspace tem ${pl(sa, 'super administrador', 'super administradores')}.`); }
+        if (al && al.rows.length) { const hi = vals(al, /^severidade$/).filter((x) => /^alta$/i.test(x)).length; p.push(`O Alert Center registrou ${pl(al.rows.length, 'alerta', 'alertas')} no período${hi ? `, ${pl(hi, 'de severidade alta', 'de severidade alta')}` : ''}.`); }
+        if (dom) { const miss = vals(dom, /^dmarc$/).filter((x) => /^nao$/.test(norm(x))).length; if (miss) p.push(`${pl(miss, 'domínio está', 'domínios estão')} sem DMARC.`); }
+      }
       if (g.provider === 'm365') {
         const mfa = titled(s, /sem mfa/), ad = titled(s, /administradores/), dom = titled(s, /autenticacao de e-mail/);
         if (mfa) p.push(`${pl(mfa.rows.length, 'conta ativa está', 'contas ativas estão')} sem MFA.`);
@@ -96,13 +109,13 @@
       }
       return p.length ? `<p>${p.join(' ')}</p>` : '';
     },
-    licencas(s) {
+    licencas(s, g) {
       const t = withCol(s, /^atribuidas$/); if (!t) return '';
       // pagas = fora as gratuitas (10.000 unidades ou mais) e o espaço extra do SharePoint (em GB, não por pessoa)
       const i = col(t, /^compradas$/), a = col(t, /^atribuidas$/), l = col(t, /^licenca$/);
       const paid = t.rows.filter((r) => toNum(r[i]) > 0 && toNum(r[i]) < 10000 && !/STORAGE/i.test(r[l]));
       const free = paid.map((r) => [r[l], toNum(r[i]) - toNum(r[a])]).sort((x, y) => y[1] - x[1])[0];
-      return `<p>O tenant tem ${pl(t.rows.length, 'tipo de licença', 'tipos de licença')}.${free && free[1] > 0 ? ` A maior sobra é de ${esc(free[0])}, com ${pl(free[1], 'licença livre', 'licenças livres')}: vale revisar antes da renovação.` : ''}</p>`;
+      return `<p>O ${g && g.provider === 'gws' ? 'Workspace' : 'tenant'} tem ${pl(t.rows.length, 'tipo de licença', 'tipos de licença')}.${free && free[1] > 0 ? ` A maior sobra é de ${esc(free[0])}, com ${pl(free[1], 'licença livre', 'licenças livres')}: vale revisar antes da renovação.` : ''}</p>`;
     },
     sharepoint(s) {
       const sp = titled(s, /^sharepoint$/), od = titled(s, /^onedrive$/);
@@ -112,17 +125,28 @@
       if (od) p.push(`${pl(od.rows.length, 'conta OneDrive', 'contas OneDrive')} (${gb(total(od))})`);
       return p.length ? `<p>O armazenamento soma ${join(p)}. As planilhas estão em ordem de consumo, do maior para o menor.</p>` : '';
     },
+    drive(s) {
+      const t = titled(s, /google drive/); if (!t) return '';
+      return `<p>${pl(t.rows.length, 'conta usa', 'contas usam')} o Google Drive, somando ${gb(vals(t, /uso/).reduce((x, v) => x + toNum(v), 0))}. A planilha está em ordem de consumo, do maior para o menor.</p>`;
+    },
+    gmail(s) {
+      const t = titled(s, /caixas do gmail/); if (!t) return '';
+      const idle = s.blocks.filter((b) => b.type === 'kpi').flatMap((b) => b.data.items || []).find((i) => /sem atividade/i.test(i.label));
+      const q = idle ? toNum(idle.value) : 0;
+      return `<p>${t.rows.length === 1 ? 'É' : 'São'} ${pl(t.rows.length, 'caixa do Gmail', 'caixas do Gmail')}, somando ${gb(vals(t, /uso/).reduce((x, v) => x + toNum(v), 0))}.${q ? ` ${pl(q, 'caixa está', 'caixas estão')} sem atividade há um ano ou mais: avalie suspender, arquivar (licença de usuário arquivado) ou transferir os dados.` : ''}</p>`;
+    },
     exchange(s) {
       const t = titled(s, /caixas de e-mail/); if (!t) return '';
       const idle = s.blocks.filter((b) => b.type === 'kpi').flatMap((b) => b.data.items || []).find((i) => /sem atividade/i.test(i.label));
       const q = idle ? toNum(idle.value) : 0;
       return `<p>${t.rows.length === 1 ? 'É' : 'São'} ${pl(t.rows.length, 'caixa postal', 'caixas postais')}, somando ${gb(vals(t, /uso/).reduce((x, v) => x + toNum(v), 0))}.${q ? ` ${pl(q, 'caixa está', 'caixas estão')} sem atividade há um ano ou mais: avalie converter em caixa compartilhada (sem licença) ou arquivar.` : ''}</p>`;
     },
-    saude(s) {
+    saude(s, g) {
       const t = withCol(s, /^servico$/); if (!t) return '';
+      const who = g && g.provider === 'gws' ? 'O Google' : 'A Microsoft';
       const ty = vals(t, /^tipo$/); const inc = ty.filter((x) => /incident/i.test(x)).length; const open = vals(t, /^resolvido$/).filter((x) => /^(nao|false)$/.test(norm(x))).length;
       const top = count(vals(t, /^servico$/)).slice(0, 3).map((x) => esc(x[0]));
-      return `<p>A Microsoft publicou ${pl(t.rows.length, 'alerta de serviço', 'alertas de serviço')} no período${inc ? `, sendo ${pl(inc, 'incidente', 'incidentes')}` : ''}. ${open ? `${pl(open, 'segue aberto', 'seguem abertos')}. ` : 'Todos foram resolvidos. '}Os serviços com mais alertas foram ${join(top)}.</p>`;
+      return `<p>${who} publicou ${pl(t.rows.length, 'alerta de serviço', 'alertas de serviço')} no período${inc ? `, sendo ${pl(inc, 'incidente', 'incidentes')}` : ''}. ${open ? `${pl(open, 'segue aberto', 'seguem abertos')}. ` : 'Todos foram resolvidos. '}Os serviços com mais alertas foram ${join(top)}.</p>`;
     },
     baseline(s, g, T) {
       const t = withCol(s, /^categoria$/); if (!t) return '';
@@ -163,6 +187,8 @@
   function kindOf(s, g) {
     const t = norm(s.title);
     const m365 = g.provider === 'm365' || (!g.provider && /microsoft 365|m365/.test(norm(g.title)));
+    const gws = g.provider === 'gws' || (!g.provider && /google workspace/.test(norm(g.title)));
+    if (gws) return /^geral$/.test(t) ? 'geral' : /licen/.test(t) ? 'licencas' : /^drive/.test(t) ? 'drive' : /^gmail/.test(t) ? 'gmail' : /^seguranca|^security/.test(t) ? 'seguranca' : /saude/.test(t) ? 'saude' : '';
     if (m365) return /^geral$/.test(t) ? 'geral' : /licen/.test(t) ? 'licencas' : /sharepoint|onedrive/.test(t) ? 'sharepoint' : /exchange/.test(t) ? 'exchange' : /^seguranca|^security/.test(t) ? 'seguranca' : /saude/.test(t) ? 'saude' : '';
     if (g.provider) return { geral: 'geral', servidores: 'servidores', networking: 'networking', redes: 'networking', storage: 'storage', backup: 'backup', seguranca: 'seguranca' }[t] || '';
     if (t === 'objetivo') return 'objetivo';
@@ -189,7 +215,7 @@
 
   function applyOne(T, g, s, opts) {
     const kind = kindOf(s, g); if (!kind) return false;
-    const gg = /microsoft 365|m365/.test(norm(g.title)) && !g.provider ? Object.assign({}, g, { provider: 'm365' }) : g;
+    const gg = !g.provider && /microsoft 365|m365/.test(norm(g.title)) ? Object.assign({}, g, { provider: 'm365' }) : !g.provider && /google workspace/.test(norm(g.title)) ? Object.assign({}, g, { provider: 'gws' }) : g;
     let html = ''; try { html = GEN[kind](s, gg, T); } catch (e) { console.warn('texto automático', kind, e); }
     if (!html) return false;
     const all = s.blocks.filter((b) => b.type === 'text');

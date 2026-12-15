@@ -311,6 +311,43 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
     assert.ok(m && Number(m[1]) - m[2].length * 5.2 * Math.cos((35 * Math.PI) / 180) >= 0, 'rótulo cortado em ' + W + 'px: ' + (m && m[1]));
   }
   ok('gráfico de colunas: rótulo inclinado mais longo cabe à esquerda (640px e 360px)');
+  // novos tipos de gráfico (v7.7): todos geram SVG válido, sem NaN, com o que se espera de cada um
+  {
+    const L = ['Jan', 'Fev', 'Mar', 'Abr'], S2 = [{ name: 'A', values: [3, 5, '2,5', 7] }, { name: 'B', values: [1, 2, 4, 0] }];
+    const kinds = BT.charts.KINDS.map((k) => k[0]);
+    ['area', 'stacked', 'stacked100', 'combo', 'gauge', 'treemap', 'radar'].forEach((k) => assert.ok(kinds.includes(k), 'falta ' + k));
+    kinds.forEach((k) => {
+      const sv = BT.charts.svg({ kind: k, labels: L, series: S2, width: 640, height: 260 });
+      assert.ok(/^<svg [^>]*viewBox="0 0 640 \d+(\.\d+)?"/.test(sv) && !/NaN|undefined|Infinity/.test(sv), k + ': ' + sv.slice(0, 160));
+    });
+    const st = BT.charts.svg({ kind: 'stacked', labels: L, series: S2 }); assert.ok(st.includes('>4<') && st.includes('>6,5<'), 'total no topo da coluna empilhada');
+    const p100 = BT.charts.svg({ kind: 'stacked100', labels: ['X'], series: [{ name: 'a', values: [3] }, { name: 'b', values: [1] }] }); assert.ok(p100.includes('>75%<') && p100.includes('>25%<'));
+    const cb = BT.charts.svg({ kind: 'combo', labels: L, series: S2 }); assert.ok(cb.includes('<polyline') && (cb.match(/<rect /g) || []).length >= 4 && cb.includes('text-anchor="start"'), 'combo: colunas + linha com eixo da direita');
+    const ga = BT.charts.svg({ kind: 'gauge', labels: ['Uptime'], series: [{ name: 'x', values: [50] }], max: 200 }); assert.ok(ga.includes('>200<') && ga.includes('25% do máximo'));
+    const tm = BT.charts.svg({ kind: 'treemap', labels: ['a', 'b', 'c', 'zero'], series: [{ name: 'v', values: [6, 3, 1, 0] }], width: 600, height: 200 });
+    const areaOf = (sv) => [...sv.matchAll(/<rect x="[\d.]+" y="[\d.]+" width="([\d.]+)" height="([\d.]+)"/g)].map((m) => (Number(m[1]) + 2) * (Number(m[2]) + 2));
+    const ar = areaOf(tm); assert.strictEqual(ar.length, 3); assert.ok(Math.abs(ar.reduce((a, b) => a + b, 0) - 600 * 200) < 1 && Math.abs(ar[0] / ar[1] - 2) < 0.01, 'treemap proporcional: ' + ar);
+    assert.ok((BT.charts.svg({ kind: 'radar', labels: L, series: S2 }).match(/<polygon /g) || []).length === 6, 'radar: 4 anéis + 2 séries');
+    assert.ok(BT.charts.svg({ kind: 'radar', labels: ['a', 'b'], series: S2 }).includes('<rect '), 'radar com menos de 3 eixos cai para colunas');
+    ok('gráficos novos: área, empilhado, 100%, combinado (eixo duplo), medidor (máximo), treemap proporcional e radar');
+    const cdef = defs.chart;
+    const tbl = { id: 't1', type: 'table', data: { columns: [{ name: 'Mês' }], rows: [['Fev'], ['Jan'], ['Jan']] } };
+    const state = { groups: [{ sections: [{ blocks: [tbl] }] }] };
+    const rs = (kind) => cdef.resolve({ kind, source: 'table', table: { blockId: 't1', labelCol: 0, valueCol: -1 } }, state).labels.join();
+    assert.strictEqual(rs('area'), 'Fev,Jan'); assert.strictEqual(rs('radar'), 'Fev,Jan'); assert.strictEqual(rs('treemap'), 'Jan,Fev');
+    ok('gráfico ligado a planilha: área/combinado/radar mantêm a ordem; os demais ordenam por valor');
+    // várias séries a partir da planilha: "Separar em séries por" uma coluna
+    const t2 = { id: 't2', type: 'table', data: { columns: [{ name: 'Ambiente' }, { name: 'Severidade' }, { name: 'Qtd' }], rows: [['Prod', 'Alta', '3'], ['Prod', 'Baixa', '1'], ['Hml', 'Alta', '2'], ['Dev', 'Média', '4'], ['Prod', 'Alta', '2']] } };
+    const st2 = { groups: [{ sections: [{ blocks: [t2] }] }] };
+    const pv = cdef.resolve({ kind: 'stacked', source: 'table', table: { blockId: 't2', labelCol: 0, valueCol: 2, seriesCol: 1 } }, st2);
+    assert.strictEqual(JSON.stringify(pv.labels), JSON.stringify(['Prod', 'Dev', 'Hml']));
+    assert.strictEqual(JSON.stringify(pv.series.map((x) => [x.name, x.values])), JSON.stringify([['Alta', [5, 0, 2]], ['Média', [0, 4, 0]], ['Baixa', [1, 0, 0]]]));
+    const cnt = cdef.resolve({ kind: 'stacked', source: 'table', table: { blockId: 't2', labelCol: 0, valueCol: -1, seriesCol: 1, top: 1 } }, st2);
+    assert.strictEqual(JSON.stringify(cnt.labels), '["Prod","Outros"]'); assert.strictEqual(JSON.stringify(cnt.series.find((x) => x.name === 'Alta').values), '[2,1]');
+    assert.strictEqual(cdef.resolve({ kind: 'bar', source: 'table', table: { blockId: 't2', labelCol: 0, valueCol: 2, seriesCol: '' } }, st2).series.length, 1);
+    assert.strictEqual(cdef.resolve({ kind: 'bar', source: 'table', table: { blockId: 't2', labelCol: 0, valueCol: 2, seriesCol: 0 } }, st2).series.length, 1, 'série = rótulo é ignorada');
+    ok('gráfico de planilha com várias séries: soma/conta por rótulo × série, "Outros" nos rótulos e coluna de série igual ao rótulo ignorada');
+  }
   // planilha: compacta é o padrão; só desliga se a pessoa desligar
   const tdef = defs.table;
   assert.ok(tdef.normalize({ columns: ['a'], rows: [['1']], compact: false }).compact === true && tdef.create().compact === true);
@@ -450,6 +487,59 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   assert.ok(/<ellipse/.test(ic) && /\+2/.test(ic)); ok('topologia: ícone de TI pelo nome da rede (banco) e computadores para as VMs');
   const s2 = T.svg(Object.assign({}, d, { hidden: ['b'] }));
   assert.ok(!/vpc-hml/.test(s2) && !/TRANSIT GATEWAY/.test(s2)); ok('topologia: desenha redes, hub, internet e on-prem; rede oculta (e o hub só dela) sai do desenho');
+  // itens e ligações manuais: equipamentos prontos, ícone próprio do mesmo tamanho, ligações com rótulo e legenda
+  const PNG = 'data:image/png;base64,iVBORw0KGgo=';
+  const ex = { icons: [{ id: 'i1', name: 'Meu', src: PNG }, { id: 'i2', name: 'ruim', src: 'javascript:alert(1)' }],
+    items: [{ id: 'fw', kind: 'firewall', name: 'FW <b>Matriz</b>', sub: '10.0.0.1' }, { id: 'cu', kind: 'custom', icon: 'i1', name: 'Appliance' }, { id: 'bad', kind: 'custom', icon: 'i2', name: 'Sem ícone' }, { id: 'sa', kind: 'saas', name: 'M365', place: 'bottom' }],
+    links: [{ id: 'l1', a: 'fw', b: 'root', type: 'vpn', label: 'VPN 200 Mb' }, { id: 'l2', a: 'fw', b: 'a', type: 'mpls' }, { id: 'l3', a: 'a', b: 'sa', type: 'internet' }, { id: 'l4', a: 'fw', b: 'cu', type: 'lan' }, { id: 'l5', a: 'fw', b: 'b', type: 'dedicated', label: 'oculta' }, { id: 'l6', a: 'fw', b: 'nao-existe', type: 'vpn', label: 'fantasma' }] };
+  const dx = Object.assign({}, d, { hidden: ['b'], extra: ex });
+  for (const st of ['tree', 'compact']) {
+    const sx = T.svg(Object.assign({}, dx, { style: st, styleByUser: true }));
+    assert.ok(sx.includes('FW &lt;b&gt;Matriz&lt;/b&gt;') && !sx.includes('<b>Matriz'), st + ': nome escapado');
+    assert.ok((sx.match(/<image /g) || []).length === 1 && sx.includes(`width="40" height="40" href="${PNG}"`) && sx.includes('preserveAspectRatio="xMidYMid meet"'), st + ': ícone próprio 40×40');
+    assert.ok(!sx.includes('javascript:') && />\?</.test(sx), st + ': ícone com src inválido vira "?"');
+    assert.ok(sx.includes('>VPN 200 Mb<') && sx.includes('>MPLS<') && sx.includes('stroke-dasharray="6 4"') && sx.includes('>M365<'), st + ': ligações com rótulo e item de baixo');
+    assert.ok(!sx.includes('fantasma') && !sx.includes('>oculta<'), st + ': ligação para rede oculta ou inexistente não aparece');
+    assert.ok(sx.includes('fill="#6b7194">VPN<') && !sx.includes('fill="#6b7194">Link dedicado<'), st + ': legenda só com os tipos usados');
+    assert.ok(!/NaN|undefined/.test(sx), st);
+  }
+  ok('topologia: equipamentos e ícone próprio (40×40, sem distorcer), ligações com rótulo, legenda e itens acima/abaixo — nos dois estilos');
+  const only = T.svg({ model: { networks: [] }, extra: { items: [{ id: 'x', kind: 'router', name: 'R1' }, { id: 'y', kind: 'branch', name: 'Filial' }], links: [{ a: 'x', b: 'y', type: 'mpls', label: 'MPLS' }] } });
+  assert.ok(only.includes('>R1<') && only.includes('>Filial<') && / C[\d.]+,[\d.]+ [\d.]+,[\d.]+ /.test(only) && !/Sem redes/.test(only));
+  assert.ok(!T.isEmpty({ data: { model: { networks: [] }, extra: { items: [{ id: 'x', kind: 'router' }] } } }));
+  ok('topologia só com itens manuais (sem sincronizar): desenha os itens ligados e o bloco não some do book');
+  // modo livre (arrastar): posição gravada vale, as ligações acompanham, o editor marca os nós e o book não
+  {
+    const fd = JSON.parse(JSON.stringify(Object.assign({}, d, { hidden: [], extra: { items: [{ id: 'fw', kind: 'firewall', name: 'FW' }], links: [{ id: 'l', a: 'fw', b: 'a', type: 'vpn', label: 'VPN X' }], icons: [] }, style: 'free', styleByUser: true })));
+    const s0 = T.svg(fd, 900);
+    assert.ok(/vpc-prd/.test(s0) && /TRANSIT GATEWAY/.test(s0) && />FW</.test(s0) && />VPN X</.test(s0) && !/data-node/.test(s0) && !/NaN|undefined/.test(s0), 'livre sem posições = automático');
+    const ed = T.svg(fd, 900, { editor: true, selected: 'fw' });
+    ['root', 'tgw', 'a', 'b', 'fw'].forEach((id) => assert.ok(ed.includes(`data-node="${id}"`), 'nó ' + id));
+    assert.ok(ed.includes('stroke-dasharray="5 4"'), 'selecionado realçado');
+    const pathOf = (sv) => (sv.match(/<path d="(M[^"]+)" fill="none" stroke="#c23b6c"/) || [])[1];
+    const before = pathOf(s0);
+    fd.layout = { fw: { x: 1500, y: 900 } };
+    const s1 = T.svg(fd, 900);
+    assert.ok(/translate\(/.test(s1) && pathOf(s1) && pathOf(s1) !== before, 'a ligação acompanha o item arrastado');
+    const vb = s1.match(/viewBox="(-?\d+) (-?\d+) (\d+) (\d+)"/).slice(1).map(Number);
+    assert.ok(vb[0] + vb[2] >= 1500 + 132 && vb[1] + vb[3] >= 900 + 88, 'área cresce até o item arrastado: ' + vb);
+    assert.ok(T.svg(fd, 900, { viewBox: [0, 0, 800, 600] }).includes('viewBox="0 0 800 600"'), 'área congelada durante o arraste');
+    fd.layout.fw = { x: 'x', y: null };
+    assert.ok(!/NaN/.test(T.svg(fd, 900)), 'posição inválida volta para a automática');
+    ok('topologia livre: posições arrastadas, ligações acompanham, área cresce e congela no arraste; o book sai sem marcações do editor');
+    // áreas, ligação clicável, alças e zoom
+    fd.layout = {}; fd.areas = [{ id: 'ar1', title: 'Matriz <SP>', color: 'verde', x: -400, y: -300, w: 300, h: 200 }, { id: 'bad', x: 'x', y: 0, w: 10, h: 10 }];
+    const sa = T.svg(fd, 900);
+    assert.ok(sa.includes('>Matriz &lt;SP&gt;<') && sa.includes('stroke="#00845f"') && !/data-area|NaN/.test(sa), 'área no book, sem marcação e sem a inválida');
+    const vba = sa.match(/viewBox="(-?\d+) (-?\d+)/).slice(1).map(Number); assert.ok(vba[0] <= -400 && vba[1] <= -312, 'área entra na área do desenho: ' + vba);
+    const se = T.svg(fd, 900, { editor: true, selected: ['area:ar1'], selLink: 'l', zoom: 2 });
+    assert.ok(se.includes('data-area="ar1"') && se.includes('data-resize="ar1"') && se.includes('data-link="l"') && se.includes('stroke="#d9d1ff"') && / width="1800"/.test(se), 'editor: área selecionável/redimensionável, ligação clicável e realçada, zoom');
+    const sh = T.svg(fd, 900, { editor: true, selected: ['fw'] });
+    assert.strictEqual((sh.match(/data-handle="fw"/g) || []).length, 4, 'quatro alças de ligação no item selecionado');
+    assert.strictEqual((T.svg(fd, 900, { editor: true, selected: ['fw', 'a'] }).match(/data-handle=/g) || []).length, 0, 'sem alças com vários selecionados');
+    assert.ok(!T.isEmpty({ data: { style: 'free', styleByUser: true, model: { networks: [] }, areas: [{ id: 'z', x: 0, y: 0, w: 100, h: 100 }] } }));
+    ok('topologia livre: áreas com título e cor (no book e no editor), ligação clicável, alças de ligação e zoom');
+  }
 }
 
 // padrões da equipe: book novo recebe as opções; bloco com opção gravada (book copiado/antigo) fica como estava
@@ -524,7 +614,7 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     const J = (x) => JSON.parse(JSON.stringify(x));
     const prevP = BT.data.providers;
     BT.book = BT.book || {};
-    for (const x of ['blocks/kpi.js', 'data/providers.js', 'import/detect.js', 'import/wizard.js', 'import/zip-import.js', 'import/m365.js', 'import/auto-text.js', 'book/renderer.js']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', x), 'utf8'), { window: { BT }, console });
+    for (const x of ['blocks/kpi.js', 'data/providers.js', 'import/detect.js', 'import/wizard.js', 'import/zip-import.js', 'import/m365.js', 'import/gws.js', 'import/auto-text.js', 'book/renderer.js']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', x), 'utf8'), { window: { BT }, console });
     BT.core.utils.today = () => '01/12/2026'; BT.core.utils.monthLabel = (m, a) => `Novembro de ${a}`; BT.core.utils.clone = J;
     BT.importer.mappers.raw = BT.importer.mappers.raw || { key: 'raw', dynamicColumns: (sh) => sh.fields.map((x) => ({ key: x, name: x, on: true })), map: (sh) => sh.rows.map((r) => Object.assign({}, r)) };
     BT.importer.mappers.servers = BT.importer.mappers.servers || { key: 'servers', summary: () => [] };
@@ -629,6 +719,30 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     assert.ok(sx.blocks.some((b) => b.type === 'score') && g365.sections.some((x) => x.title === 'Exchange') && /26,3%/.test(sx.blocks.find((b) => b.type === 'text').data.html));
     ok('Microsoft 365: usa o menu feito à mão (sem provedor) e a seção "Security", com texto breve');
     assert.deepStrictEqual(J(BT.importer.m365.findings([{ kind: 'm365_domains', rows: [{ 'Domínio': 'x.com', SPF: 'Não verificado', DMARC: 'Não', 'Política DMARC': '' }] }]).map((r) => r.Achado)), ['DMARC ausente em x.com']); ok('Microsoft 365: domínio sem resposta de DNS não vira recomendação');
+    // Google Workspace: as mesmas seções do Microsoft 365, num menu próprio
+    {
+      const R = (kind, rows) => ({ kind, name: kind, fields: Object.keys(rows[0] || {}), rows });
+      const res = [R('tenant', [{ 'Tenant': 'ACME', 'Usuários': '3', 'Ativos': '2', 'Bloqueados': '1', 'Domínios': '2' }]), R('gws_licenses', [{ 'Licença': 'Workspace Business Standard', 'Compradas': '50', 'Atribuídas': '30', 'Livres': '20' }]),
+        R('gws_drive', [{ 'Usuário': 'Ana', 'Conta': 'a@x', 'Uso (GB)': '2,00', 'Última atividade': '' }]), R('gws_gmail', [{ 'Nome': 'Ana', 'E-mail': 'a@x', 'Uso (GB)': '1,00', 'Última atividade': '2020-01-01', 'Criada em': '' }]),
+        R('gws_2sv', [{ 'Nome': 'Caio', 'Usuário': 'c@x', '2SV obrigatória': 'Não', 'Último login': 'Nunca' }]), R('gws_admins', [{ 'Função': 'Super administrador', 'Nome': 'Ana', 'Usuário': 'a@x' }]),
+        R('gws_alerts', []), R('gws_domains', [{ 'Domínio': 'x.com', SPF: 'Sim', DMARC: 'Sim', 'Política DMARC': 'none', 'DKIM (google._domainkey)': 'Não' }]),
+        R('gws_health', [{ 'ID': 'g1', 'Serviço': 'Gmail', 'Tipo': 'Incidente', 'Título': 't', 'Início': '2026-11-05', 'Resolvido': 'Sim' }])];
+      assert.deepStrictEqual(J(BT.importer.gws.findings(res).map((r) => [r.Prioridade, r.Achado])), [['Alta', '1 conta ativa sem verificação em duas etapas'], ['Média', 'DMARC só em monitoramento em x.com'], ['Média', 'DKIM do Google não publicado em x.com'], ['Baixa', '20 de 50 licenças Workspace Business Standard livres']]);
+      ok('Google Workspace: melhorias (2SV, DMARC, DKIM, licenças livres)');
+      const gi = await BT.importer.gws.items(res, { key: { ano: '2026', mes: '11' } });
+      const T4 = { meta: {}, groups: [{ id: 'op', title: 'Operações', sections: [] }] };
+      BT.importer.zip.prepare(gi, T4); await BT.importer.zip.applyItems(T4, gi, {});
+      const gw = T4.groups.find((x) => x.provider === 'gws');
+      assert.deepStrictEqual(J([gw.title, gw.sections.map((x) => x.title)]), ['Google Workspace', ['Geral', 'Licenças', 'Drive', 'Gmail', 'Segurança', 'Saúde dos serviços']]);
+      assert.ok(T4.groups.find((x) => x.id === 'op').sections.some((x) => x.blocks.some((b) => b.type === 'table' && /Google Workspace/.test(b.data.title))));
+      const gml = gw.sections.find((x) => x.title === 'Gmail');
+      assert.ok(gml.blocks.some((b) => b.type === 'kpi' && b.data.items.some((i) => /sem atividade/i.test(i.label) && i.value === '1')));
+      ok('Google Workspace: menu próprio com Geral, Licenças, Drive, Gmail, Segurança e Saúde; melhorias em Operações');
+      BT.importer.autoText.apply(T4);
+      const txt = (t) => (gw.sections.find((x) => x.title === t).blocks.find((b) => b.type === 'text') || { data: {} }).data.html || '';
+      assert.ok(/Google Workspace tem 3 usuários/.test(txt('Geral')) && /sem verificação em duas etapas/.test(txt('Segurança')) && /O Google publicou/.test(txt('Saúde dos serviços')) && /caixa do Gmail/.test(txt('Gmail')));
+      ok('Google Workspace: textos breves de cada seção');
+    }
     // mês sem nenhum item: a planilha copiada do mês anterior é esvaziada
     {
       const sec = { id: 'sg', title: 'Segurança', blocks: [{ id: 'mf', type: 'table', data: { title: 'Contas sem MFA', columns: [{ name: 'Nome' }, { name: 'Usuário' }], rows: [['A', 'a@x']] } }] };
@@ -738,6 +852,97 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     assert.strictEqual(els['bt-css-client'].textContent.includes('background:green'), true); assert.ok(els['bt-css-global'].isConnected); ok('CSS do book aplicado na página (prévia e PDF)');
     await T.book.theme.load('outro');
     assert.ok(!els['bt-css-client'] && T.book.theme.current.cliente === 'outro'); ok('CSS do book: trocar para um cliente sem CSS próprio tira o do anterior');
+  }
+  // ── Apresentação: o resumo de cada seção vira números + barras + destaques (sem planilha) ──
+  {
+    BT.exporters = {}; BT.book = BT.book || {};
+    load('deck.js', 'export');
+    const D = BT.exporters.deck;
+    const st = ['Running', 'Running', 'Running', 'Stopped'];
+    const rows = Array.from({ length: 12 }, (_, i) => [`srv-${i}`, `10.0.0.${i}`, st[i % 4], String(i % 3 + 1)]);
+    const blocks = [
+      { type: 'table', data: { title: 'VMs', columns: [{ name: 'Hostname' }, { name: 'IP' }, { name: 'Status', badge: true }, { name: 'OCPUs' }], rows } },
+      { type: 'callout', data: { tone: 'risk', title: 'Fim de suporte', html: '<p>Migrar o <b>SO</b>.</p>' } }];
+    const m = D.summarize({ title: 'Servidores' }, blocks, { target: 'web', state: { groups: [] } });
+    const J = (x) => JSON.parse(JSON.stringify(x));
+    assert.ok(m.kpis.some((k) => k.value === '12'), 'conta as linhas'); assert.ok(m.kpis.some((k) => /OCPUs/.test(k.label) && k.value === '24'), 'soma a coluna numérica');
+    assert.ok(!m.kpis.some((k) => /IP/.test(k.label)), 'IP não é número');
+    const status = m.bars.find((b) => /status/i.test(b.title)); assert.ok(status, JSON.stringify(m.bars.map((b) => b.title)));
+    assert.deepStrictEqual(J(status.rows.map((r) => [r.name, r.value])), [['Running', 9], ['Stopped', 3]]);
+    assert.deepStrictEqual(J(m.insights.map((i) => [i.tone, i.title, i.text])), [['risk', 'Fim de suporte', 'Migrar o SO.']]);
+    const small = D.summarize({ title: 'Tenant' }, [{ type: 'table', data: { columns: [{ name: 'Nome' }, { name: 'Região' }], rows: [['Acme', 'sa-saopaulo-1']] } }], { target: 'web', state: { groups: [] } });
+    assert.deepStrictEqual(J([small.kpis.length, small.details[0].rows.map((r) => [r.label, r.value])]), [0, [['Nome', 'Acme'], ['Região', 'sa-saopaulo-1']]]);
+    ok('apresentação: planilha vira contagem, total e barras por status; tabela pequena vira ficha; observação vira destaque');
+  }
+  // ── Histórico: comparar versões e desfazer no editor inteiro ──
+  {
+    const J = (x) => JSON.parse(JSON.stringify(x));
+    const ctx = { window: { BT: {} }, self: undefined, Uint32Array, JSON, setTimeout, clearTimeout };
+    ctx.self = ctx.window;
+    const W = ctx.window.BT;
+    const ev = []; W.emit = (n, d) => ev.push([n, d]); W.on = () => {}; let n = 0; W.uid = (p) => p + (++n);
+    W.blocks = { get: () => null };
+    W.core = { utils: { clone: (x) => JSON.parse(JSON.stringify(x)), remapBlockRefs: () => {} } };
+    const run = (f) => vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'core', f), 'utf8'), ctx);
+    run('book-history.js'); run('book-diff.js'); run('store.js'); run('history.js');
+    const D = W.bookDiff;
+    const v1 = { meta: { cliente: 'Acme', subtitulo: 'Mensal' }, groups: [{ id: 'g1', title: 'OCI', icon: '☁️', sections: [
+      { id: 's1', title: 'Servidores', icon: '🖥', blocks: [{ id: 'b1', type: 'text', data: { title: '', html: '<p>O ambiente teve 3 incidentes no mês.</p>' } },
+        { id: 'b2', type: 'table', data: { title: 'VMs', columns: [{ name: 'Host' }], rows: [['a'], ['b']] } }, { id: 'b3', type: 'kpi', data: { items: [{ label: 'VMs', value: '2' }] } }] },
+      { id: 's2', title: 'Storage', icon: '💾', blocks: [{ id: 'b4', type: 'image', data: { images: [] } }] }] }] };
+    const v2 = J(v1);
+    v2.meta.subtitulo = 'Relatório mensal';
+    v2.groups[0].sections[0].blocks[0].data.html = '<p>O ambiente teve 1 incidente no mês.</p>';
+    v2.groups[0].sections[0].blocks[1].data.rows = [['a'], ['c'], ['d']];
+    v2.groups[0].sections[0].blocks[2].data.items[0].value = '3';
+    v2.groups[0].sections[0].blocks.push({ id: 'b5', type: 'callout', data: { html: 'novo' } });
+    v2.groups[0].sections.splice(1, 1);
+    v2.groups[0].sections[0].title = 'Servidores (VMs)';
+    const d = D.diff(v1, v2);
+    assert.deepStrictEqual(J(d.meta), [{ label: 'Subtítulo', before: 'Mensal', after: 'Relatório mensal' }]);
+    const by = (k, w) => d.items.filter((x) => x.kind === k && (!w || x.what.includes(w)));
+    assert.ok(by('removed', 'Seção excluída').length === 1 && by('added', 'Destaque').length === 1 && !by('removed', 'Imagens').length, JSON.stringify(d.items));
+    const txt = d.items.find((x) => x.what === 'Texto');
+    assert.deepStrictEqual(J(txt.words.filter((w) => w.t !== '=')), [{ t: '-', s: '3 incidentes' }, { t: '+', s: '1 incidente' }]);
+    assert.deepStrictEqual(J(d.items.find((x) => x.what.startsWith('Planilha')).details), ['linhas: 2 → 3', '1 linha(s) com valores alterados']);
+    assert.deepStrictEqual(J(d.items.find((x) => x.what === 'Indicadores').details), ['VMs: 2 → 3']);
+    assert.deepStrictEqual(J(d.items.find((x) => x.what === 'Seção').details), ['nome: "Servidores" → "Servidores (VMs)"']);
+    assert.strictEqual(D.diff(v1, J(v1)).total, 0); ok('comparar versões: capa, seção excluída, bloco novo, texto palavra a palavra, linhas da planilha e indicadores');
+
+    // desfazer / refazer
+    const S = W.store, H = W.history;
+    S.load(J(v1), null);
+    S.state.groups[0].sections[0].blocks[0].data.html = '<p>digitado</p>'; S.touch(); // digitação: passo só quando parar de digitar
+    S.removeBlock('b2');                                                                 // estrutura: fecha a digitação como passo próprio
+    assert.deepStrictEqual(J([H.info().canUndo, H.info().undoLabel]), [true, 'excluir bloco']);
+    H.undo();
+    assert.deepStrictEqual(J([S.state.groups[0].sections[0].blocks.map((b) => b.id), S.state.groups[0].sections[0].blocks[0].data.html]), [['b1', 'b2', 'b3'], '<p>digitado</p>']);
+    H.undo();
+    assert.strictEqual(S.state.groups[0].sections[0].blocks[0].data.html, v1.groups[0].sections[0].blocks[0].data.html);
+    assert.strictEqual(H.info().canUndo, false);
+    H.redo(); H.redo();
+    assert.deepStrictEqual(J(S.state.groups[0].sections[0].blocks.map((b) => b.id)), ['b1', 'b3']); ok('desfazer no editor inteiro: digitação e exclusão viram passos separados; refazer volta tudo');
+    S.state.meta.cliente = 'Outro'; S.touch(); S.commit(null, 'collapse');
+    S.state.groups[0].collapsed = true; S.commit(null, 'collapse');
+    H.undo();
+    assert.deepStrictEqual(J([S.state.meta.cliente, S.state.groups[0].collapsed]), ['Acme', true]); ok('desfazer: menu recolhido é da tela (não volta) e a capa também desfaz');
+    S.state.groups[0].sections[0].title = 'X'; S.commit(null, 'rename');
+    H.undo(); assert.ok(H.info().canRedo);
+    S.state.meta.time = 'NOC'; S.commit(null, 'edit');
+    assert.strictEqual(H.info().canRedo, false); ok('desfazer: mudança nova depois de desfazer limpa o refazer');
+    // blocos que não mudam são reaproveitados entre os passos (memória)
+    const a1 = H._snap(null); const a2 = H._snap(a1);
+    assert.ok(a1.blocks.every((x, i) => x === a2.blocks[i]) && H._same(a1, a2)); ok('desfazer: blocos iguais são guardados uma vez só');
+
+    // regras da revisão com login: autor x administrador
+    const R = W.bookHistory;
+    let rd = R.applyReview(null, { op: 'add', sec: 's1', text: 'oi' }, { id: 'u1', name: 'Ana' });
+    const id = rd.items[0].id;
+    assert.throws(() => R.applyReview(rd, { op: 'delete', id }, { id: 'u2', name: 'Ana' }), /Só quem escreveu/);
+    assert.throws(() => R.applyReview(rd, { op: 'edit', id, text: 'x' }, { id: 'u2', name: 'Ana', admin: true }), /Só quem escreveu/);
+    rd = R.applyReview(rd, { op: 'reply', id, text: 'ok' }, { id: 'u2', name: 'Bia' });
+    rd = R.applyReview(rd, { op: 'delete', id }, { id: 'u3', name: 'Adm', admin: true });
+    assert.strictEqual(R.openCount(rd), 0); ok('revisão: com login, mesmo nome não basta para editar/excluir; administrador exclui');
   }
   console.log(`\n${passed} testes do front ok`);
 })().catch((e) => { console.error(e); process.exit(1); });

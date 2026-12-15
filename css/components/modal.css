@@ -11,3 +11,6 @@
 .icon-grid button{height:38px;border-radius:8px;border:1px solid var(--bd);font-size:17px;background:var(--sf2)}
 .icon-grid button:hover,.icon-grid button.on{border-color:var(--p);background:rgba(94,63,225,.15)}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
+
+/* 👤 Janela do cliente: abas no topo (js/editor/client-window.js) */
+.modal-bd>.cl-tabs:first-child{margin:-2px 0 16px}

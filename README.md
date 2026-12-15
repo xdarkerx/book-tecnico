@@ -183,7 +183,7 @@ conexões de cloud ficam indisponíveis.
 **Excluir:** na lista de clientes, passe o mouse no card e use 🗑 (ou **🗑 Excluir cliente** na página do cliente)
 para remover o cliente com **todos os anos, books e conexões**. Na página do cliente, **🗑 Excluir 2026** remove
 todos os books daquele ano. Há sempre uma confirmação, e o que é excluído vai para a **lixeira**: um administrador
-restaura em ⚙️ › Lixeira por até 30 dias (veja "Lixeira" abaixo). Sem servidor (`book-tecnico.html`), a exclusão é definitiva.
+restaura em ⚙️ › Dados › Lixeira por até 30 dias (veja "Lixeira" abaixo). Sem servidor (`book-tecnico.html`), a exclusão é definitiva.
 
 O link pode ser compartilhado ou salvo nos favoritos. Recarregar a página volta exatamente ao mesmo lugar: a URL,
 o cookie `bt_book`/`bt_route` e o arquivo no servidor guardam tudo. O botão Voltar do navegador também funciona.
@@ -220,8 +220,8 @@ e os que o técnico montou não são trocados. *Digitar o valor à mão* desfaz 
 daquele ambiente; as dos outros ficam. Sem arquivo de baseline no ZIP, as planilhas importadas são contadas.
 
 ### Dados de cloud direto das APIs (sem ZIP)
-1. Na página do cliente, abra **🔑 Conexões de cloud** e configure OCI, AWS, Azure e/ou GCP. Depois use **⚡ Testar conexão**.
-2. No editor, use **☁️ Dados de cloud › 🔄 Sincronizar com a cloud**, escolha as clouds e o que buscar
+1. No editor, clique em **👤 Cliente › 🔑 Conexões** (ou, na página do cliente, **🧰 Mais › 🔑 Conexões**) e configure OCI, AWS, Azure e/ou GCP. Depois use **⚡ Testar conexão**.
+2. No editor, use **📥 Importar › 🔄 Sincronizar**, escolha as clouds e o que buscar
    (servidores, storage, redes, backup, baseline, Geral, Security Score). Na tela de revisão, confira o destino e escolha
    as linhas antes de aplicar.
 
@@ -374,7 +374,16 @@ Configure-os nas mesmas **Conexões** do cliente. A sincronização usa o **per�
 | Fonte | Preenche |
 |---|---|
 | **Zabbix** (URL, API token ou usuário/senha, host groups) | **Capacidade:** relatório igual ao book original, com indicadores, resumo executivo, top 5 hosts com mais alertas (CPU/MEM/DISCO), top CPU, top memória, filesystems em alerta, gráfico de alertas por dia e de severidade. **Monitoramento:** hosts com CPU/memória médias, maior disco e alertas. **Servidores — Recomendações:** onde aumentar **CPU, RAM ou disco**, com prioridade. |
-| **GLPI** (URL, App-Token, token de usuário) | **Incidentes:** indicadores (chamados, incidentes, requisições, resolvidos, em aberto, backlog, tempo médio), gráficos por status, categoria e dia, e a planilha de chamados |
+| **GLPI** (URL, App-Token, token de usuário — ou **sessão do navegador**, abaixo) | **Incidentes:** indicadores (chamados, incidentes, requisições, resolvidos, em aberto, backlog, tempo médio), gráficos por status, categoria e dia, e a planilha de chamados |
+
+**GLPI pela sessão do navegador (sem token, para SSO/MFA ou API desligada):** em 🔑 Conexões › GLPI, escolha
+**🌐 Sessão do navegador**, informe a URL e clique em **Salvar e gerar o favorito**. Arraste o botão
+**📥 Book Técnico ← GLPI** para a barra de favoritos. Depois, entre no GLPI normalmente em outra aba e clique no favorito:
+ele exporta os chamados dos últimos 13 meses (e os ainda abertos) pela busca de chamados do próprio GLPI, com a sessão
+daquela aba, e abre uma janelinha do Book Técnico que grava os dados no servidor. O cookie e a senha do GLPI não saem do
+navegador; a janelinha só aceita dados vindos do endereço do GLPI da conexão e grava com o seu login do Book Técnico.
+A sincronização e o book automático usam a **última entrega**: clique no favorito antes de sincronizar o mês.
+Se o seu perfil do GLPI não puder exportar a busca de chamados, a janelinha mostra o erro e as colunas recebidas.
 
 Na sincronização do Zabbix dá para escolher as **severidades** que entram (Desastre, Alta, Média, Atenção,
 Informação, Não classificado). Também dá para **incluir ou não os servidores sem nenhum alerta** no período (planilha de Monitoramento).
@@ -414,6 +423,28 @@ Microsoft. O book recebe o que a sua conta pode ver.
 - **Aplicativos usados:** os da Microsoft para linha de comando (Azure CLI e Graph Command Line Tools). Se a empresa bloqueia
   esses, informe um *Client ID próprio* (aplicativo público, URI de redirecionamento `http://localhost`).
 
+#### Google Workspace
+Mesmas seções do Microsoft 365, num menu **Google Workspace** próprio (criado na primeira sincronização):
+
+| Seção | O que vem |
+|---|---|
+| **Geral** | domínio principal, domínios, usuários, ativos, suspensos/arquivados e licenciados |
+| **Licenças** | compradas, atribuídas e livres por edição (relatório de uso do cliente) + gráfico |
+| **Drive** | uso do Google Drive por usuário, indicadores e gráfico dos maiores |
+| **Gmail** | uso das caixas, última atividade, caixas sem atividade há 1 ano ou mais |
+| **Segurança** | contas ativas sem verificação em duas etapas, super administradores e delegados, alertas do **Alert Center** no mês e SPF/DMARC/DKIM (seletor `google`) de cada domínio |
+| **Saúde dos serviços** | incidentes do painel de status público do Google Workspace no mês |
+
+As recomendações (2SV, DMARC/DKIM, excesso de super admins, alertas altos em aberto, licenças sobrando) vão para
+**Operações › Melhorias**. Não existe um "Secure Score" do Google pela API, então essa parte não tem pontuação.
+
+**Configuração:** no Google Cloud, crie uma **conta de serviço** e uma chave JSON e ative as APIs *Admin SDK*,
+*Enterprise License Manager* e *Alert Center*. No **Admin Console › Segurança › Acesso e controle de dados ›
+Controles de API › Delegação em todo o domínio**, adicione o Client ID da conta de serviço com os escopos mostrados
+em 🔑 Conexões › Google Workspace (todos de leitura). Na conexão, informe o **e-mail de um super administrador** —
+a conta de serviço lê em nome dele, sem alterar nada. Os relatórios de uso do Google chegam com 2 a 4 dias de
+atraso: o Book Técnico usa o dia mais recente que já tem dados.
+
 #### Padrões da equipe (o que já vem marcado)
 Em **⚙️ Configurações › Administrador › 📋 Padrões da equipe** (só administradores) ficam os padrões da equipe. Valem para books **criados do zero**; um book
 copiado (⧉ próximo mês) mantém o que estava no original e os books antigos não mudam.
@@ -427,7 +458,7 @@ copiado (⧉ próximo mês) mantém o que estava no original e os books antigos 
 
 Quem salvar os próprios padrões em **Usuário › Importação padrão** usa os dele (com **↺ Voltar ao padrão da equipe**).
 
-#### Topologia de rede (desenho automático)
+#### Topologia de rede (desenho automático + itens manuais)
 Ao sincronizar **🌐 Redes**, cada cloud (e cada conta) ganha no seu **Networking** um bloco **🗺️ Topologia de rede**
 desenhado a partir da API, no lugar da imagem vazia de topologia:
 
@@ -438,10 +469,47 @@ desenhado a partir da API, no lugar da imagem vazia de topologia:
 | Azure | VNets e subnets, gateway de VPN/ExpressRoute, Azure Firewall, Bastion, NAT, peerings e conexões VPN/ExpressRoute |
 | GCP | Redes VPC e subnets por região, Cloud NAT, Cloud VPN, Interconnect, peerings e saída para a internet |
 
-Dois estilos: **Detalhado** (padrão: árvore de cima para baixo — a cloud ou o vCenter no topo, os switches/hubs
+Três estilos: **Detalhado** (padrão: árvore de cima para baixo — a cloud ou o vCenter no topo, os switches/hubs
 como vDS, vSwitch, DRG e Transit Gateway desenhados como equipamentos, e as redes embaixo, com linhas em ângulo reto),
-e **Compacto** (cartões com etiquetas). No editor dá para trocar o
+**Compacto** (cartões com etiquetas) e **✋ Livre (arrastar)**, para editar como no draw.io. No editor dá para trocar o
 estilo, esconder redes e ligar/desligar subnets e gateways; a escolha feita no editor continua na próxima sincronização.
+
+**✋ Modo livre.** Escolha *Livre (arrastar)* e o desenho vira uma área de edição parecida com a do draw.io, com o
+desenho automático como ponto de partida:
+- **Arraste** a cloud, os hubs, as redes e os equipamentos. Eles se alinham numa grade de 10 px e as ligações
+  acompanham, saindo pela lateral quando os elementos ficam lado a lado.
+- **Selecionar vários:** arraste no vazio para laçar, ou use Shift+clique para somar. Arrastar qualquer um move todos.
+  **Ctrl+A** seleciona tudo. **Duplo clique** num hub (ou na cloud) seleciona também as redes dele, para mover o grupo.
+- **Áreas:** *▭ Área* cria um retângulo com título (ex.: *Matriz SP*, *DMZ*, *Região sa-saopaulo-1*). Com itens
+  selecionados, a área já nasce em volta deles. Arrastar a área leva junto o que está dentro; o canto inferior direito
+  redimensiona; um clique abre título, cor e *Excluir área* (os itens de dentro continuam).
+- **Ligar puxando:** o item selecionado mostra quatro bolinhas; puxe uma até outro item. *🔗 Ligar a…* continua como
+  alternativa (selecione, clique no botão e depois no destino).
+- **Editar a ligação no desenho:** clique na linha ou no rótulo para trocar o tipo, o rótulo, inverter ou excluir.
+- **Desfazer e refazer:** *↶ ↷* ou **Ctrl+Z** / **Ctrl+Shift+Z** (ou Ctrl+Y), com até 80 passos: arrastes, áreas,
+  ligações, itens, redes escondidas e *Reorganizar*. Digitação seguida num campo vira um passo só.
+- **Zoom:** *− 100% +* ou Ctrl + roda do mouse (50% a 300%). Com zoom, o desenho rola dentro da área de edição.
+- **Teclado:** setas movem (com Shift, 5× mais), **Delete** remove (equipamentos, ligações e áreas; uma rede só é
+  escondida e volta em *Redes no desenho*), **Esc** tira a seleção.
+- **＋ Equipamento…** põe um equipamento novo (ou um ícone seu) no desenho; **↺ Reorganizar** volta tudo para a
+  posição automática (dá para desfazer).
+- Posições e áreas ficam gravadas no book e continuam na próxima sincronização. Uma rede nova que chegar depois entra
+  na posição automática; arraste-a ou use *Reorganizar*. O PDF, o HTML e o Word saem exatamente como ficou na tela.
+
+**Itens e ligações manuais.** No editor do bloco, em *Itens e ligações manuais*:
+- **Equipamentos prontos:** firewall, roteador, switch, servidor, datacenter, filial/escritório, usuários, Wi-Fi/AP,
+  storage/NAS, internet, SaaS/outra cloud e estação. Cada item tem nome, um detalhe (ex.: IP, local) e fica **acima**
+  (padrão, como o on-premises) ou **abaixo** da topologia.
+- **Ícones próprios:** *📁 Enviar imagem* (PNG, JPG, GIF, WEBP ou SVG, até 2 MB) ou *🔗 Importar do link*. A imagem é
+  copiada para dentro do book (o link pode sair do ar depois) e desenhada sempre em **40×40**, sem distorcer, como
+  qualquer outro equipamento. Com o servidor, quem baixa o link é o servidor, e ele só aceita endereços públicos
+  (localhost, redes privadas e o endereço de metadados da cloud são recusados) e SVG sem scripts. Sem servidor, o
+  navegador tenta baixar e só consegue se o site permitir (CORS); se não, baixe o arquivo e use *Enviar imagem*.
+- **Ligações:** de um item para outro item, para a cloud (raiz), um hub (DRG, Transit Gateway…) ou uma rede, do tipo
+  **VPN** (tracejada), **MPLS**, **link dedicado**, **internet** (pontilhada) ou **LAN**, com rótulo (ex.: *VPN IPsec
+  200 Mb*). A legenda mostra só os tipos usados. Ligação para uma rede escondida não aparece.
+- Dá para montar a topologia **só com itens manuais**, sem sincronizar nada. Itens, ligações e ícones **continuam**
+  quando as redes são sincronizadas de novo.
 
 #### Painéis de Storage e Backup
 A sincronização também monta painéis no visual dos books de referência, acima das planilhas. Os painéis de
@@ -518,7 +586,7 @@ com o `crypto` do Node e foram testadas com respostas simuladas, incluindo o vet
 testadas contra contas reais.
 
 ### Preencher tudo de uma vez com um ZIP 📦
-Use **⬆ Importar arquivo… › 📦 ZIP baseline** em "Novo book" ou em **🧰 Mais › Importar arquivo de books** do cliente (cria um book novo) ou **☁️ Dados de cloud › Importar ZIP**
+Use **⬆ Importar arquivo… › 📦 ZIP baseline** em "Novo book" ou em **🧰 Mais › Importar arquivo de books** do cliente (cria um book novo) ou **📥 Importar › ZIP**
 (aplica no book aberto). Em **Baixar modelo de ZIP** você recebe a estrutura pronta com `LEIA-ME.txt`.
 
 | No ZIP | Vai para |
@@ -573,21 +641,29 @@ desmarcado. "Outros CSVs do export" faz os demais virem marcados.
 > planilha como CSV, porque o CSV tem leitor próprio e funciona offline.
 
 ### ⚙️ Configurações (dois menus)
-Pelo botão **⚙️** no topo do editor, **⚙️ Configurações** na tela de clientes ou **Arquivo › ⚙️ Configurações**.
+Pelo botão **⚙️** no topo do editor ou **⚙️ Configurações** na tela de clientes.
 
 **Usuário** (todos):
 - **Preferências:** tema claro, escuro ou igual ao sistema. Com login, a escolha fica no seu usuário (vale em qualquer computador).
 - **Opções de book:** template padrão, menus/seções de cada template, menus extras e comparativo mensal (valem para os novos books de todos).
 
 **Administrador** (só aparece para admins; com o login desligado, todos são admin):
-- **Banco de dados:** SQLite ou MongoDB (status, contagens, conexão do Mongo com teste, troca com migração) e **excluir um banco**
-  — qualquer um, inclusive o em uso, digitando o nome para confirmar; um backup dele é salvo antes na pasta local.
-- **Login e acesso:** usuários, login normal e Microsoft (SAML) e **grupos do Entra ID** (abaixo).
-- **Edição simultânea:** bloqueio do book (abaixo).
-- **Backup**, **Lixeira** e **Logs e auditoria** (abaixo).
+- **Padrões da equipe**, **CSS do book** (global e por cliente) e **E-mail e automação**.
+- **Acesso:** usuários, login normal e Microsoft (SAML), **grupos do Entra ID** e **edição simultânea** (bloqueio do book) — abaixo.
+- **Dados**, em abas:
+  - **Banco de dados:** SQLite ou MongoDB (status, contagens, conexão do Mongo com teste, troca com migração) e **excluir um banco**
+    — qualquer um, inclusive o em uso, digitando o nome para confirmar; um backup dele é salvo antes na pasta local.
+  - **Backup** e **Lixeira** (abaixo).
+- **Logs e auditoria** (abaixo).
+
+### 👤 Janela do cliente
+O botão **👤 Cliente** no topo do editor abre, em abas, tudo o que é do cliente e vale para todos os books dele:
+**🔑 Conexões**, **🤖 Book automático** e **🎨 CSS do cliente** (só administradores). Os dados da capa continuam em
+**Capa & Cliente**, na barra lateral, porque período, subtítulo e ambientes são de cada book.
+O menu **📥 Importar** junta tudo o que traz dados para o book: sincronizar, arquivo CSV/XLSX, ZIP e o modelo de ZIP.
 
 ### 🤖 Book automático (gerar, salvar na rede e enviar por e-mail)
-Na página do cliente, use **🤖 Book automático**. Todo mês, no **dia e hora** escolhidos, o Book Técnico gera o book do
+Em **👤 Cliente › 🤖 Book automático** (no editor) ou **🧰 Mais › 🤖 Book automático** (na página do cliente). Todo mês, no **dia e hora** escolhidos, o Book Técnico gera o book do
 **mês anterior**, que já está fechado:
 1. Cria o book do mês a partir do **último book** do cliente, com os mesmos menus, seções e textos fixos (equipe,
    ferramentas, objetivo…). Se o book do mês já existir, usa ele.
@@ -625,7 +701,7 @@ O `.json` salvo pelo book original (GERAR-BOOK, botão salvar sessão) pode ser 
   mês e ano do arquivo. Os dois aceitam os mesmos arquivos: o projeto salvo em **Arquivo › Salvar projeto** entra em
   **Importar arquivo › Book Técnico** (com a revisão do que entra), e o arquivo de **⇅ Transferir › Exportar books** abre
   em **Abrir projeto**.
-- **📥 Importar › Importar ZIP ou sessão** (ou Importar arquivo): aplica no book aberto. Cliente, mês e ano do book não
+- **📥 Importar › ZIP ou sessão** (ou Importar arquivo): aplica no book aberto. Cliente, mês e ano do book não
   mudam.
 
 O que entra: capa (responsável, time, ambientes, governança preenchida), textos de cada seção, Equipe, Ferramentas,
@@ -649,11 +725,40 @@ Para clientes cuja rede só é alcançada por um jump server: o app desktop roda
 - **Importar** (**⇅ Transferir › Importar arquivo**, ou **⬆ Importar books** na tela de clientes para um cliente que ainda não existe): mostra o que tem no arquivo e o que já existe (*novo* / *substitui o atual*); você marca o que entra. Substituir pede confirmação; conexões que já existem começam desmarcadas.
 - Funciona igual no site e no app desktop (mesmo arquivo `.json`).
 
+### ↶ Desfazer, 🕘 histórico de versões e 💬 revisão
+**Desfazer no editor inteiro.** Os botões **↶ ↷** na barra de cima (ou **Ctrl+Z**, **Ctrl+Shift+Z** / **Ctrl+Y**) desfazem
+qualquer mudança no book: texto digitado, bloco ou seção excluídos, blocos movidos, capa, importação, sincronização,
+restaurar versão. A digitação vira um passo quando você para de digitar; mudanças de estrutura viram passos na hora.
+Guarda até 100 passos enquanto o book está aberto. Dentro de um campo de texto, o Ctrl+Z continua sendo o do campo.
+O desenho da topologia tem o próprio desfazer; sem nada para desfazer no desenho, a tecla vai para o do editor.
+
+**Histórico de versões** (📁 Arquivo › 🕘 Histórico de versões):
+- Uma cópia do book é guardada **sozinha antes de cada rodada de edição**, no máximo uma a cada 10 minutos.
+  Assim sempre dá para voltar ao book como estava antes de mexer nele.
+- **📌 Salvar versão com nome** em momentos importantes ("Enviado ao cliente", "Antes da revisão").
+- **⇄ Comparar com o atual**, ou marque duas versões e compare entre si: mostra o que mudou na capa, em menus,
+  seções e blocos (texto palavra a palavra, linhas da planilha, indicadores, imagens).
+- **↺ Restaurar** troca o conteúdo do book pela versão. O book como estava fica no histórico ("Antes de restaurar"),
+  e o Ctrl+Z também desfaz.
+- Ficam as 30 automáticas e as 30 com nome mais recentes. Entram no backup e na troca de banco. Excluir o book de vez
+  (lixeira) apaga o histórico dele. Sem servidor, o histórico fica no navegador (IndexedDB).
+
+**💬 Revisão** (botão **Revisão** na barra de cima):
+- **💬** em cada bloco (ou no título da seção) comenta aquele trecho. Selecione um pedaço do texto antes e ele entra
+  citado no comentário.
+- O painel lista os comentários **desta seção** ou do **book todo**, abertos ou resolvidos, com **responder**,
+  **✓ resolver**, reabrir, editar (só quem escreveu) e excluir (quem escreveu ou um administrador). **Ir para** leva ao bloco.
+- **Situação do book:** Rascunho → Em revisão → Aprovado, com quem mudou e quando.
+- Os comentários ficam **fora do book**: não aparecem no PDF, Word ou HTML, não entram no desfazer e podem ser feitos
+  com o book aberto só para leitura (outra pessoa editando: escolha o bloco na caixa do comentário).
+- A janela **Exportar** avisa quando ainda há comentários abertos.
+- Sem login no app, o nome de quem comenta é pedido uma vez e fica guardado no navegador.
+
 ### 🗑️ Lixeira (com GUID)
 Cada **cliente, ano e book tem um GUID**. Excluir não apaga: vai para a lixeira com **quem excluiu e quando**.
 - Templates personalizados excluídos também vão para a lixeira (sem GUID; restaurar com o mesmo nome de um template
   que já existe também oferece cópia ou substituir).
-- Em **⚙️ › Lixeira**, o admin busca (nome, GUID, quem excluiu), **restaura** ou **exclui definitivamente**.
+- Em **⚙️ › Dados › Lixeira**, o admin busca (nome, GUID, quem excluiu), **restaura** ou **exclui definitivamente**.
 - Recriar algo com o mesmo nome gera um GUID novo: a lixeira mostra os dois lado a lado (**"duplicado: existe um ativo"**).
 - Restaurar com conflito pergunta: **restaurar como cópia** ("InfraCloud (restaurado)", GUID novo) ou **substituir o atual** (o atual vai para a lixeira).
 - Itens não restaurados são apagados sozinhos após **30 dias** (ajustável). Sem servidor (arquivo aberto direto), excluir continua definitivo.
@@ -669,7 +774,7 @@ Em **⚙️ › Logs e auditoria**, em abas, com período, filtro de texto e exp
 Ficam em `data/logs/` (um arquivo por dia): 90 dias, auditoria 1 ano. Senhas, tokens e `sid` são mascarados.
 
 ### 🗄️ Backup
-Em **⚙️ › Backup**: books, templates, conexões de cloud, usuários, lixeira e menus padrão num arquivo compactado,
+Em **⚙️ › Dados › Backup**: books, templates, conexões de cloud, usuários, lixeira e menus padrão num arquivo compactado,
 **criptografado com senha** (AES-256-GCM; sem senha, `.json.gz`).
 - **Destinos** (vários ao mesmo tempo, cada um com **🔌 Testar destino**): pasta local, **caminho de rede**
   (`\\servidor\pasta` no Windows; no container, monte o compartilhamento como volume), **FTP/FTPS** e
@@ -679,7 +784,7 @@ Em **⚙️ › Backup**: books, templates, conexões de cloud, usuários, lixei
   Login, SAML e destinos de backup (em `data/settings.json`) não são alterados pela restauração.
 
 ### 🔐 Login, usuários e login Microsoft (SAML)
-Desligado por padrão (o app abre sem senha, como antes). Para ligar, em **⚙️ Configurações › Login e acesso**:
+Desligado por padrão (o app abre sem senha, como antes). Para ligar, em **⚙️ Configurações › Acesso**:
 1. Cadastre um usuário **administrador** (ou, com o login já ligado e nenhum usuário, a tela de **configuração inicial** pede para criá-lo).
 2. Cadastre os outros usuários (papel **Usuário** ou **Administrador**) e marque **Exigir login**. Salve: a tela de login aparece.
 
@@ -704,7 +809,7 @@ grupos, ajusta papéis e desativa quem saiu. Usuários com senha local nunca sã
 (erro de configuração), nada é desativado. **🔌 Testar** mostra o nome de cada grupo.
 
 ### 🔒 Edição simultânea (bloqueio do book)
-Em **⚙️ Configurações › Edição simultânea** (exige o login ligado):
+Em **⚙️ Configurações › Acesso › Edição simultânea** (exige o login ligado):
 - Quem abre um book que outra pessoa está editando vê **somente leitura**, com quem está editando, desde quando e a
   **última atividade** (ex.: "há 3 h"). A lista de books também mostra "🔒 Fulano editando".
 - **Pedir para editar:** quem está com o book recebe um aviso para **liberar** ou **continuar editando**.
@@ -766,8 +871,14 @@ Os números do outro mês ficam guardados no bloco; use **🔄 Atualizar dados**
 ### Blocos (arrastar e soltar)
 A paleta à direita tem **Título, Texto, Planilha, Imagem, Gráfico, Comparativo mensal, Indicadores, Relatório de capacidade, Destaque,
 Divisor e Quebra de página**.
-- **Gráfico:** colunas, barras, linha, pizza ou rosca. Os dados podem ser **manuais** (grade editável ou colados do
-  Excel) ou **ligados a uma planilha do book**, agrupando por uma coluna e contando ou somando. Ligado, o gráfico
+- **Gráfico:** colunas, barras, linha, pizza, rosca, **área**, **colunas empilhadas** (com o total no topo),
+  **barras 100%** (participação de cada série), **colunas + linha** (a última série vira linha, com eixo próprio à
+  direita: ex. chamados × SLA %), **medidor** (um semicírculo por rótulo, até 4; o máximo é configurável, e vazio
+  vale 100 para % ou o maior valor arredondado), **treemap** (retângulos proporcionais) e **radar** (um eixo por
+  rótulo, mínimo 3; ótimo para notas por pilar). Todos saem iguais na prévia, no HTML, no PDF e no Word. Os dados podem ser **manuais** (grade editável ou colados do
+  Excel) ou **ligados a uma planilha do book**, agrupando por uma coluna e contando ou somando. Em *Separar em séries
+  por*, outra coluna (ex.: mês, ambiente, severidade) vira uma série por valor, até 8 (as menores juntam em
+  "Outros"), o que alimenta os empilhados, as barras 100%, colunas + linha, área e radar. Ligado, o gráfico
   se atualiza quando a planilha muda. Atalho: no menu `⋯` da planilha, use *Criar gráfico desta planilha*.
   As importações também podem gerar os gráficos de distribuição (SO, região e grupo) automaticamente.
 - Arraste um bloco da paleta para a posição desejada, ou clique nele para adicionar no fim.
@@ -810,6 +921,7 @@ server/
   auth/                    index.js (usuários, senhas, sessões, SAML), locks.js (bloqueio de edição), graph.js (grupos do Entra ID)
   logs.js                  logs HTTP, banco, app e auditoria (data/logs)
   trash.js                 lixeira com GUIDs (restaurar, cópia, substituir, prazo)
+  book-history.js          versões de cada book (cópia automática, com nome, comparar, restaurar) e revisão (comentários)
   backup.js                backup/restauração (local, rede, FTP, OCI) e exclusão de banco
   storage/                 index.js (banco ativo + configurações), sqlite.js, mongo.js, common.js,
                            legacy-files.js (importa os dados antigos em arquivos)
@@ -829,14 +941,17 @@ css/
   book/        book.css (visual do documento) e print.css (PDF)
 js/
   core/        namespace, utils, charts (gráficos SVG), sanitize, events, persistence (IndexedDB), store (estado + operações),
-               api (servidor ou navegador), url (?cliente&ano&mes&area), session (book aberto + cookie), zip
+               api (servidor ou navegador), url (?cliente&ano&mes&area), session (book aberto + cookie), zip,
+               history (desfazer/refazer do editor), book-history (regras de versões e comentários, também usadas pelo servidor),
+               book-diff (comparar duas versões)
   data/        providers, badges, logo, default-template, templates (InfraCloud, Network, Backup)
   ui/          modal, toast, dropdown/menu de contexto, dnd (arrastar e soltar)
   blocks/      registry.js + um módulo por tipo de bloco (chart.js = gráficos, compare.js = comparativo mensal, monitor.js = Zabbix)
   import/      file-reader, detect, wizard, zip-import (revisão em lote), cloud-sync (conexões + API), mappers/
   book/        renderer (HTML do book), preview, book-styles (gerado)
   export/      export-dialog, pdf, word, html, project-file
-  editor/      nav-screen (Clientes › Ano › Books), settings (⚙️), sidebar, palette, panels (recolher), cover-form, canvas, router
+  editor/      nav-screen (Clientes › Ano › Books), settings (⚙️), sidebar, palette, panels (recolher), cover-form, canvas, router,
+               versions-ui (🕘 histórico de versões), review-ui (💬 revisão)
   app.js       inicialização
 tools/build-book-styles.js, tools/build-html.js, tools/test-server.js, tools/test-edge.js, tools/test-front.js, tools/test-support/fake-mongodb.js
 tools/exemplo-zip/   arquivos de exemplo para testar a importação por ZIP (todas as clouds)

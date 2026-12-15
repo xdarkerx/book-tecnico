@@ -68,8 +68,8 @@
     } }, '▶ Gerar agora');
 
     const m = BT.ui.modal.open({
-      title: `🤖 Book automático — ${client.nome}`, size: 'md', onClose: () => poll && clearInterval(poll),
-      body: [
+      title: BT.editor.client.title(client), size: 'md', onClose: () => poll && clearInterval(poll),
+      body: [BT.editor.client.bar(client, 'auto'),
         h('div', { class: 'set-help' }, `Todo mês, no dia e hora abaixo, o Book Técnico gera o book do mês anterior (ex.: agora seria ${tgt}): copia os menus e textos do último book, sincroniza com as mesmas escolhas da última sincronização manual, exporta, salva na pasta e envia por e-mail.`),
         h('label', { class: 'switch', style: { margin: '12px 0' } }, [on, 'Gerar o book automaticamente todo mês']),
         h('div', { class: 'fg fg2' }, [fld('Dia do mês (1 a 28)', day), fld('Hora (0 a 23)', hour, 'Horário do servidor.')]),

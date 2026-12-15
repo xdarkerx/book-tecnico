@@ -30,6 +30,7 @@
       h('div', { class: 'sec-head' }, [
         h('button', { class: 'sec-icon', title: 'Trocar ícone', onclick: () => BT.editor.sidebar.editSection(section) }, section.icon),
         titleIn,
+        BT.editor.review ? BT.editor.review.sectionButton(section) : null,
         h('button', { class: 'btn-icon', title: 'Opções da seção', onclick: (e) => BT.editor.sidebar.sectionMenu(group, section, e) }, '⋯')
       ]),
       h('div', { class: 'sec-meta' }, [
@@ -46,6 +47,7 @@
     view.appendChild(list);
     view.appendChild(h('div', { class: 'add-between' }, h('button', { class: 'btn-dashed', style: { marginTop: '14px' }, onclick: (e) => addMenu(e, section, section.blocks.length) }, '＋ Adicionar bloco')));
 
+    if (BT.editor.review) BT.editor.review.decorate();
     if (pendingFocus) { const id = pendingFocus; pendingFocus = null; setTimeout(() => focusBlockNow(id), 30); }
   }
 
@@ -76,6 +78,7 @@
       h('span', { class: 'sep' }),
       h('button', { class: 'mini-btn', title: 'Mover para cima', onclick: () => index > 0 && S().moveBlock(block.id, section.id, index - 1) }, '↑'),
       h('button', { class: 'mini-btn', title: 'Mover para baixo', onclick: () => index < section.blocks.length - 1 && S().moveBlock(block.id, section.id, index + 2) }, '↓'),
+      BT.editor.review ? BT.editor.review.blockButton(section, block) : null,
       h('button', { class: 'mini-btn', title: 'Duplicar', onclick: () => { const c = S().duplicateBlock(block.id); focusBlock(c.id); } }, '⧉'),
       h('button', { class: 'mini-btn', title: 'Mais opções', onclick: (e) => blockMenu(e, section, block, index) }, '⋯'),
       h('button', { class: 'mini-btn', title: 'Excluir bloco', onclick: () => removeBlock(block) }, '✕')
