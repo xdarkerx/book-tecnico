@@ -1,0 +1,59 @@
+# ═══ Publica a imagem do Book Técnico no Docker Hub ═══
+# Roda a cada push no main (e manualmente em Actions › Docker Hub › Run workflow).
+# Precisa de dois secrets do repositório (Settings › Secrets and variables › Actions):
+#   DOCKERHUB_USERNAME  seu usuário do Docker Hub
+#   DOCKERHUB_TOKEN     token de acesso (Account Settings › Personal access tokens, Read & Write)
+# Sem os secrets, o workflow só avisa e termina sem erro.
+# Tags: <usuário>/book-tecnico:<versão do package.json> e :latest (imagem completa, com o Chromium do book automático).
+name: Docker Hub
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-hub
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      HAS_SECRETS: ${{ secrets.DOCKERHUB_USERNAME != '' && secrets.DOCKERHUB_TOKEN != '' }}
+    steps:
+      - name: Secrets do Docker Hub
+        if: env.HAS_SECRETS != 'true'
+        run: echo "::warning::Cadastre DOCKERHUB_USERNAME e DOCKERHUB_TOKEN em Settings › Secrets and variables › Actions para publicar a imagem."
+
+      - uses: actions/checkout@v4
+        if: env.HAS_SECRETS == 'true'
+
+      - name: Versão
+        id: v
+        if: env.HAS_SECRETS == 'true'
+        run: echo "version=$(node -p "require('./package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+        if: env.HAS_SECRETS == 'true'
+
+      - uses: docker/login-action@v3
+        if: env.HAS_SECRETS == 'true'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - uses: docker/build-push-action@v6
+        if: env.HAS_SECRETS == 'true'
+        with:
+          context: .
+          push: true
+          build-args: BOOK_AUTOMATION=true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/book-tecnico:${{ steps.v.outputs.version }}
+            ${{ secrets.DOCKERHUB_USERNAME }}/book-tecnico:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

@@ -96,6 +96,15 @@ cd ~/book-tecnico-main && docker compose down -v --rmi all && cd ~ && rm -rf ~/b
 - O `.env` criado usa a senha de exemplo do MongoDB: para uso real, edite o `.env` antes de subir. Reinstalar não
   sobrescreve um `.env` que já existe.
 
+### Imagem no Docker Hub (publicada pelo GitHub)
+
+O workflow `.github/workflows/docker.yml` monta a imagem completa (com o Chromium do book automático) e publica no
+Docker Hub a cada push no `main`, como `<usuário>/book-tecnico:<versão>` e `:latest`. Também dá para rodar na mão em
+**Actions › Docker Hub › Run workflow**. Antes, cadastre em **Settings › Secrets and variables › Actions** os secrets
+`DOCKERHUB_USERNAME` (usuário) e `DOCKERHUB_TOKEN` (token *Read & Write* de **Account Settings › Personal access
+tokens**); sem eles o workflow só avisa e termina. Para usar a imagem publicada, troque o `build:` do
+`docker-compose.yml` por `image: <usuário>/book-tecnico:latest`.
+
 ## Como a página e os dados são organizados
 
 A página é dividida em partes, na pasta `html/`:
