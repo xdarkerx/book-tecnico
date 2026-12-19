@@ -5,7 +5,7 @@
  *   book_version_data   { _id: "cliente/ano/mes/area|vid", key, vid, state }   ← state sem as imagens (só o id delas)
  *   book_version_blobs  { _id: "cliente/ano/mes/area|id", key, id, data }     ← cada imagem uma vez só por book
  *   book_review         { _id: "cliente/ano/mes/area", status, statusBy, statusAt, items: [...] }
- *   client_options      { _id: "cliente", versions: true|false, by, at }   ← histórico ligado por cliente (padrão: desligado)
+ *   client_options      { _id: "cliente", versions: true|false, by, at, review: true|false, reviewBy, reviewAt }   ← histórico e revisão ligados por cliente (padrão: desligados)
  * Uma imagem sai do banco quando nenhuma versão do book usa mais ela.
  */
 const storage = require('./storage');
@@ -25,12 +25,18 @@ const clientId = (cliente) => clientSlug(String(cliente || ''));
 async function options(cliente) {
   const c = clientId(cliente);
   const o = (await db().kvGet(OPTS, c)) || {};
-  return { cliente: c, versions: o.versions === true, by: o.by || '', at: o.at || 0 };
+  return { cliente: c, versions: o.versions === true, by: o.by || '', at: o.at || 0, review: o.review === true, reviewBy: o.reviewBy || '', reviewAt: o.reviewAt || 0 };
 }
+/** Grava só o que veio: versions (histórico de versões) e/ou review (💬 Revisão), ambos desligados por padrão. */
 async function saveOptions(cliente, body = {}, me) {
   const c = clientId(cliente);
-  if (typeof body.versions !== 'boolean') throw httpError(400, 'Informe se o histórico de versões fica ligado (versions: true ou false).');
-  await db().kvSet(OPTS, c, { _id: c, versions: body.versions, by: (who(me) || {}).name || '', at: Date.now() });
+  const hasV = typeof body.versions === 'boolean', hasR = typeof body.review === 'boolean';
+  if (!hasV && !hasR) throw httpError(400, 'Informe o que ligar ou desligar (versions ou review: true ou false).');
+  const cur = (await db().kvGet(OPTS, c)) || {}; const name = (who(me) || {}).name || '';
+  const next = Object.assign({}, cur, { _id: c });
+  if (hasV) Object.assign(next, { versions: body.versions, by: name, at: Date.now() });
+  if (hasR) Object.assign(next, { review: body.review, reviewBy: name, reviewAt: Date.now() });
+  await db().kvSet(OPTS, c, next);
   return options(c);
 }
 const enabled = async (params) => (await options(params.cliente)).versions;

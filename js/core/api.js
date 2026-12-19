@@ -136,7 +136,7 @@
   let lserial = null;
   const queue = (id, fn) => (lserial || (lserial = BT.bookHistory.serializer()))(id, fn);
   const OFF_MSG = 'O histórico de versões está desligado para este cliente. Ligue em 👤 Cliente › 🕘 Histórico.';
-  const localOptions = async (c) => { const o = ((await P.get('client-options')) || {})[slug(c)] || {}; return { cliente: slug(c), versions: o.versions === true, at: o.at || 0 }; };
+  const localOptions = async (c) => { const o = ((await P.get('client-options')) || {})[slug(c)] || {}; return { cliente: slug(c), versions: o.versions === true, at: o.at || 0, review: o.review === true, reviewAt: o.reviewAt || 0 }; };
   const localHistory = {
     idx: async (id) => (await P.get('versions:' + id)) || { list: [] },
     async store(id, idx, st, meta) {
@@ -245,9 +245,10 @@
     },
     getClientOptions: (c) => localOptions(c),
     async saveClientOptions(c, o) {
-      if (typeof (o || {}).versions !== 'boolean') throw new Error('Informe se o histórico de versões fica ligado.');
-      const all = (await P.get('client-options')) || {};
-      all[slug(c)] = { versions: o.versions, at: Date.now() }; await P.set('client-options', all);
+      const hasV = typeof (o || {}).versions === 'boolean', hasR = typeof (o || {}).review === 'boolean';
+      if (!hasV && !hasR) throw new Error('Informe o que ligar ou desligar (histórico ou revisão).');
+      const all = (await P.get('client-options')) || {}; const cur = all[slug(c)] || {};
+      all[slug(c)] = Object.assign({}, cur, hasV ? { versions: o.versions, at: Date.now() } : {}, hasR ? { review: o.review, reviewAt: Date.now() } : {}); await P.set('client-options', all);
       return localOptions(c);
     },
     listVersions: (k) => localHistory.list(keyOf(k)),

@@ -17,7 +17,8 @@
    Ficam presas no topo ao rolar a janela. */
 .modal-bd>.cl-tabs:first-child{margin:-18px -20px 18px;padding:6px 20px 0;position:sticky;top:-18px;z-index:3;background:var(--sf);border-bottom:1px solid var(--bd2);box-shadow:0 6px 10px -10px rgba(0,0,0,.45)}
 .tone-row.cl-tabs{gap:2px;flex-wrap:nowrap;overflow-x:auto}
-.tone-row.cl-tabs button{flex:0 0 auto;min-height:38px;padding:8px 14px 9px;border:0;border-bottom:2.5px solid transparent;border-radius:8px 8px 0 0;background:none;color:var(--tx2);text-align:center;margin-bottom:-1px}
+.tone-row.cl-tabs button{flex:0 0 auto;min-height:38px;padding:8px 10px 9px;border:0;border-bottom:2.5px solid transparent;border-radius:8px 8px 0 0;background:none;color:var(--tx2);text-align:center;margin-bottom:-1px}
 .tone-row.cl-tabs button:hover{background:var(--sf2);color:var(--tx)}
 .tone-row.cl-tabs button.on{border-bottom-color:var(--p);background:rgba(94,63,225,.10);color:var(--tx-strong)}
 .cl-transfer{display:flex;gap:10px;flex-wrap:wrap}
+.cl-transfer-sub{margin-top:18px;padding-top:14px;border-top:1px solid var(--line,rgba(127,127,160,.25))}
