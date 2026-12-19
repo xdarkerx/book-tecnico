@@ -25,7 +25,7 @@
   /** Histórico desligado para o cliente: explica e oferece ligar (ou onde ligar). */
   async function offerEnable() {
     const c = client(), can = BT.editor.client.canToggle();
-    const msg = `O histórico de versões está desligado para o cliente ${c.nome}. ` + (can ? 'Ligar agora? Daí em diante as cópias passam a ser guardadas.' : 'Peça a um administrador para ligar em 👤 Cliente › 🕘 Histórico.');
+    const msg = `O histórico de versões está desligado para o cliente ${c.nome}. ` + (can ? 'Ligar agora? Daí em diante as cópias passam a ser guardadas.' : 'Faça login e ligue em 👤 Cliente › 🕘 Histórico.');
     if (!can) { BT.ui.toast(msg, { ms: 7000 }); return false; }
     if (!(await BT.ui.modal.confirm(msg, { okText: '🕘 Ligar o histórico', title: 'Histórico de versões' }))) return false;
     return !!((await BT.editor.client.setVersions(c, true)) || {}).versions;
@@ -79,7 +79,7 @@
       offBox.append(
         h('div', {}, [h('b', {}, `Histórico de versões desligado para ${c.nome}.`), ' Nenhuma cópia nova é guardada' + (data.versions.length ? '; as versões que já existiam continuam abaixo.' : '.')]),
         can ? h('button', { class: 'btn btn-primary btn-sm', onclick: async (e) => { e.target.disabled = true; if (await BT.editor.client.setVersions(c, true)) await load(); else e.target.disabled = false; } }, '🕘 Ligar para este cliente')
-          : h('span', { class: 'muted' }, 'Um administrador liga em 👤 Cliente › 🕘 Histórico.')
+          : h('span', { class: 'muted' }, 'Faça login e ligue em 👤 Cliente › 🕘 Histórico.')
       );
     }
 
