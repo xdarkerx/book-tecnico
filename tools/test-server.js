@@ -58,7 +58,7 @@ async function main() {
     { // padrão: histórico desligado por cliente
       const oq = '?cliente=Sem%20Hist&ano=2026&mes=11&area=Network';
       const mo = (t) => Object.assign(mk(t), { meta: { cliente: 'Sem Hist', area: 'Network' } });
-      assert.deepStrictEqual((await j('GET', '/api/client/options?cliente=Sem%20Hist')).data, { cliente: 'sem-hist', versions: false, by: '', at: 0 });
+      assert.deepStrictEqual((await j('GET', '/api/client/options?cliente=Sem%20Hist')).data, { cliente: 'sem-hist', versions: false, by: '', at: 0, review: false, reviewBy: '', reviewAt: 0 });
       await j('PUT', '/api/book' + oq, mo('a')); await j('PUT', '/api/book' + oq, mo('b'));
       let d = (await j('GET', '/api/book/versions' + oq)).data;
       assert.deepStrictEqual([d.enabled, d.versions.length], [false, 0]); ok('versões: desligado por padrão para o cliente (nenhuma cópia automática)');
@@ -74,6 +74,15 @@ async function main() {
       d = (await j('GET', '/api/book/versions' + oq)).data;
       assert.deepStrictEqual([d.enabled, d.versions.length], [true, 1]); ok('versões: ligar para o cliente volta a guardar as cópias');
       await j('PUT', '/api/client/options?cliente=sem-hist', { versions: false });
+      { // 💬 revisão: desligada por padrão, liga por cliente sem mexer no histórico
+        const r1 = (await j('PUT', '/api/client/options?cliente=sem-hist', { review: true })).data;
+        assert.deepStrictEqual([r1.review, r1.versions], [true, false]);
+        const r2 = (await j('PUT', '/api/client/options?cliente=sem-hist', { versions: true })).data;
+        assert.deepStrictEqual([r2.review, r2.versions], [true, true]);
+        await j('PUT', '/api/client/options?cliente=sem-hist', { versions: false, review: false });
+        assert.strictEqual((await j('PUT', '/api/client/options?cliente=sem-hist', {})).status, 400);
+        ok('revisão: desligada por padrão, ligada por cliente e independente do histórico');
+      }
       await j('PUT', '/api/book' + oq, mo('d'));
       d = (await j('GET', '/api/book/versions' + oq)).data;
       assert.deepStrictEqual([d.enabled, d.versions.length, (await j('GET', '/api/book/version' + oq + '&vid=' + d.versions[0].vid)).status], [false, 1, 200]); ok('versões: desligar de novo mantém as versões que já existiam');

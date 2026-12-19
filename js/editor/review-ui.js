@@ -24,6 +24,19 @@
   let focusNext = null;          // caixa de texto que acabou de abrir e recebe o foco no próximo desenho
 
   const key = () => S().sessionId;
+  // ligada por cliente (👤 Cliente › 💬 Revisão); desligada por padrão: sem botão no topo e sem 💬 nos blocos
+  let enabled = false, enabledFor = null;
+  const clientOf = (k) => (k && BT.api && BT.api.keyOf ? BT.api.keyOf(k).cliente : '');
+  const active = () => enabled && !!key() && enabledFor === clientOf(key());
+  async function loadEnabled() {
+    const c = clientOf(key()); if (!c) { enabled = false; enabledFor = null; return; }
+    let on = false; try { on = (await BT.api.getClientOptions(c)).review === true; } catch (e) { on = false; }
+    if (clientOf(key()) !== c) return;
+    const changed = on !== enabled || enabledFor !== c;
+    enabled = on; enabledFor = c;
+    if (!on && open_) closePanel();
+    if (changed) { refreshAll(); if (BT.editor.router) BT.editor.router.render(); }
+  }
   const H = () => BT.bookHistory;
   const meId = () => (BT.auth && BT.auth.user ? BT.auth.user.id : '');
   const meName = () => (BT.auth && BT.auth.user ? BT.auth.user.name || BT.auth.user.username : authorName());
@@ -84,7 +97,7 @@
   /** Atualiza os comentários de tempos em tempos (outra pessoa comentando): a cada 45 s com o painel aberto,
    *  a cada 2 min com ele fechado (só o número no botão 💬), e ao voltar para a aba. Nunca no meio da digitação. */
   function tick(min) {
-    if (document.visibilityState !== 'visible' || !key() || busy) return;
+    if (document.visibilityState !== 'visible' || !active() || busy) return;
     if (open_ && (draft || replyTo || editing)) return;
     if (Date.now() - lastLoad >= (min || (open_ ? 45000 : 120000))) load(true);
   }
@@ -115,7 +128,7 @@
   function refreshAll() {
     const btn = $('btn-review'), badge = $('review-count');
     if (btn) {
-      btn.hidden = !key();
+      btn.hidden = !active();
       const n = openItems().length;
       badge.hidden = !n; badge.textContent = n;
       const st = doc ? doc.status : 'draft';
@@ -142,6 +155,7 @@
 
   /** Botão 💬 do bloco (canvas.js). Guarda o trecho selecionado no mousedown, antes do clique tirar a seleção. */
   function blockButton(section, block) {
+    if (!active()) return null;
     let quote = '';
     const b = h('button', { class: 'mini-btn blk-cmt', title: 'Comentar este bloco', onmousedown: () => {
       const sel = window.getSelection && window.getSelection();
@@ -155,6 +169,7 @@
     return b;
   }
   function sectionButton(section) {
+    if (!active()) return null;
     return h('button', { class: 'btn-icon sec-cmt', title: 'Comentar esta seção', onclick: () => compose({ sec: section.id, blk: '', quote: '' }) }, '💬');
   }
 
@@ -167,6 +182,7 @@
     return panel;
   }
   function openPanel() {
+    if (!active()) return;
     ensurePanel();
     open_ = true; panel.hidden = false; document.body.classList.add('rv-open');
     load(true);
@@ -344,7 +360,7 @@
 
   /** Aviso no topo da janela de exportação. */
   function exportNote(closeExport) {
-    if (!doc || docKey !== key()) return null;
+    if (!active() || !doc || docKey !== key()) return null;
     const n = openItems().length, st = doc.status;
     if (!n && st !== 'review') return null;
     const txt = n ? `Há ${n} comentário(s) de revisão aberto(s) neste book. Eles não aparecem no arquivo exportado.`
@@ -356,9 +372,11 @@
   // book aberto/trocado: lê os comentários; mudou a seção: redesenha o painel
   BT.on('session:opened', () => {
     draft = null; replyTo = null; editing = null; replyText = '';
-    load(true);
+    if (enabledFor !== clientOf(key())) enabled = false; // outro cliente: desligada até ler a opção dele
+    load(true); loadEnabled();
     if (!poll) poll = setInterval(tick, 15000);
   });
+  BT.on('client:options', (o) => { if (o && o.cliente && o.cliente === clientOf(key())) loadEnabled(); });
   // rascunho vazio some ao trocar de seção; com texto escrito, fica (dá para mandar ou trocar o alvo no seletor)
   BT.on('route', () => { if (draft && !String(draft.text || '').trim()) draft = null; if (open_) drawPanel(); setTimeout(decorate, 0); });
   // book fechado (excluído na tela de books): some o painel e o número do book anterior

@@ -647,8 +647,8 @@ com o `crypto` do Node e foram testadas com respostas simuladas, incluindo o vet
 testadas contra contas reais.
 
 ### Preencher tudo de uma vez com um ZIP 📦
-Use **⬆ Importar arquivo… › 📦 ZIP baseline** em "Novo book" ou em **🧰 Mais › ⚙️ Configurações do cliente › ⇅ Transferir books › Importar arquivo de books** do cliente (cria um book novo) ou **📥 Importar › ZIP**
-(aplica no book aberto). Em **Baixar modelo de ZIP** você recebe a estrutura pronta com `LEIA-ME.txt`.
+Use **⬆ Importar arquivo… › 📦 ZIP baseline** em "Novo book" ou em **🧰 Mais › ⚙️ Configurações do cliente › ⇅ Transferir books › Importar arquivo de books** do cliente (cria um book novo) ou **👤 Cliente › ⇅ Transferir books › 📦 ZIP ou sessão do book original**
+(aplica no book aberto deste cliente). Em **⬇ Baixar modelo de ZIP** (na mesma aba) você recebe a estrutura pronta com `LEIA-ME.txt`.
 
 | No ZIP | Vai para |
 |---|---|
@@ -762,7 +762,7 @@ O `.json` salvo pelo book original (GERAR-BOOK, botão salvar sessão) pode ser 
   mês e ano do arquivo. Os dois aceitam os mesmos arquivos: o projeto salvo em **Arquivo › Salvar projeto** entra em
   **Importar arquivo › Book Técnico** (com a revisão do que entra), e o arquivo de **⇅ Transferir › Exportar books** abre
   em **Abrir projeto**.
-- **📥 Importar › ZIP ou sessão** (ou Importar arquivo): aplica no book aberto. Cliente, mês e ano do book não
+- **👤 Cliente › ⇅ Transferir books › 📦 ZIP ou sessão do book original**: aplica no book aberto. Cliente, mês e ano do book não
   mudam.
 
 O que entra: capa (responsável, time, ambientes, governança preenchida), textos de cada seção, Equipe, Ferramentas,
@@ -814,7 +814,9 @@ O desenho da topologia tem o próprio desfazer; sem nada para desfazer no desenh
   cópia automática (disco cheio, por exemplo), o book é gravado mesmo assim e o aviso vai para o log do app.
   Sem servidor, o histórico fica no navegador (IndexedDB).
 
-**💬 Revisão** (botão **Revisão** na barra de cima):
+**💬 Revisão** (botão **Revisão** na barra de cima). **Ligada por cliente e desligada por padrão**: ligue em
+**👤 Cliente › 💬 Revisão** (com login, só administradores). Desligada, o botão do topo e os 💬 dos blocos somem;
+os comentários já feitos ficam guardados e voltam ao ligar de novo.
 - **💬** em cada bloco (ou no título da seção) comenta aquele trecho. Selecione um pedaço do texto antes e ele entra
   citado no comentário.
 - O painel lista os comentários **desta seção** ou do **book todo**, abertos ou resolvidos, com **responder**,

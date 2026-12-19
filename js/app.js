@@ -45,8 +45,6 @@
       if (a === 'sync') BT.importer.cloud.sync();
       else if (a === 'connections') openClient('conn');
       else if (a === 'file') BT.importer.wizard.open();
-      else if (a === 'zip') BT.importer.zip.pick();
-      else if (a === 'zip-template') BT.importer.zip.downloadTemplate();
     };
     // 👤 Cliente: janela única do cliente do book aberto (conexões, book automático e CSS)
     const openClient = (tab) => { if (!BT.store.sessionId) return; BT.editor.client.open({ slug: BT.api.keyOf(BT.store.sessionId).cliente, nome: BT.store.state.meta.cliente }, tab); };
