@@ -381,7 +381,10 @@ async function main() {
   assert.strictEqual((await call('PUT', '/api/users', { id: list0.find((u) => u.username === 'admin').id, role: 'user' }, ana)).status, 400); ok('admin não remove o próprio acesso de admin');
   // ── CSS do book: global e por cliente (todos leem; só administradores gravam) ──
   assert.strictEqual((await call('PUT', '/api/book-css', { css: '.bcov{background:red}' }, bruno)).status, 403);
-  assert.deepStrictEqual([(await call('PUT', '/api/client/options?cliente=acme', { versions: true }, bruno)).status, (await call('GET', '/api/client/options?cliente=acme', null, bruno)).status], [403, 200]); ok('histórico por cliente: só administradores ligam/desligam (todos leem)');
+  { const r = await call('PUT', '/api/client/options?cliente=acme', { versions: true, review: true }, bruno);
+    assert.deepStrictEqual([r.status, r.data.versions, r.data.review, (await call('GET', '/api/client/options?cliente=acme', null, bruno)).status], [200, true, true, 200]);
+    assert.strictEqual((await call('PUT', '/api/client/options?cliente=acme', { versions: false, review: false }, bruno)).status, 200); }
+  ok('histórico e revisão por cliente: qualquer usuário logado liga/desliga (não só administradores)');
   assert.strictEqual((await call('PUT', '/api/book-css?cliente=omega', { css: '.bcov{background:red}' }, bruno)).status, 403);
   assert.strictEqual((await call('GET', '/api/book-css/list', null, bruno)).status, 403); ok('CSS do book: usuário comum não altera nem lista');
   assert.strictEqual((await call('PUT', '/api/book-css', { css: '.bh1{color:#123}' }, ana)).status, 200);

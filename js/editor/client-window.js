@@ -79,8 +79,8 @@
     BT.editor.bookCss.renderClient(box, client);
   }
 
-  /** Pode ligar/desligar? Com login ligado, só administradores (o servidor confere de novo). */
-  const canToggle = () => BT.api.mode !== 'server' || BT.auth.isAdmin;
+  /** Pode ligar/desligar a revisão e o histórico do cliente? Qualquer usuário (com login ligado, qualquer um logado). */
+  const canToggle = () => BT.api.mode !== 'server' || !BT.auth.info.enabled || !!BT.auth.user;
 
   /** Liga/desliga o histórico do cliente. Devolve as opções gravadas (ou null se não deu). */
   async function setVersions(client, on) {
@@ -118,7 +118,7 @@
         h('p', { class: 'muted', style: { lineHeight: '1.55', margin: '8px 0 0' } }, o.review
           ? 'Ligada: aparecem o botão 💬 Revisão no topo e o 💬 em cada bloco e seção, para um colega comentar antes do envio ao cliente.'
           : 'Desligada (padrão): o botão 💬 Revisão e os 💬 dos blocos não aparecem. Comentários feitos antes continuam guardados e voltam se ligar de novo.'),
-        canToggle() ? null : h('p', { class: 'muted', style: { margin: '8px 0 0' } }, 'Somente administradores ligam ou desligam.'),
+        canToggle() ? null : h('p', { class: 'muted', style: { margin: '8px 0 0' } }, 'Faça login para ligar ou desligar.'),
         o.review && o.reviewBy ? h('p', { class: 'muted', style: { fontSize: '12px', margin: '6px 0 0' } }, `Ligada por ${o.reviewBy}${o.reviewAt ? ' em ' + new Date(o.reviewAt).toLocaleString('pt-BR') : ''}.`) : null
       ].filter(Boolean));
     };
@@ -141,7 +141,7 @@
         h('p', { class: 'muted', style: { lineHeight: '1.55', margin: '8px 0 0' } }, o.versions
           ? 'Ligado: uma cópia do book é guardada sozinha antes de cada rodada de edição (no máximo a cada 10 minutos), e dá para salvar versões com nome em 📁 Arquivo › Salvar versão.'
           : 'Desligado (padrão): nenhuma cópia nova é guardada. Versões que já existiam continuam em 📁 Arquivo › Histórico de versões para comparar e restaurar.'),
-        canToggle() ? null : h('p', { class: 'muted', style: { margin: '8px 0 0' } }, 'Somente administradores ligam ou desligam.'),
+        canToggle() ? null : h('p', { class: 'muted', style: { margin: '8px 0 0' } }, 'Faça login para ligar ou desligar.'),
         o.versions && o.by ? h('p', { class: 'muted', style: { fontSize: '12px', margin: '6px 0 0' } }, `Ligado por ${o.by}${o.at ? ' em ' + new Date(o.at).toLocaleString('pt-BR') : ''}.`) : null
       ].filter(Boolean));
     };
