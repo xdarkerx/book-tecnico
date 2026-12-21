@@ -190,7 +190,7 @@
     if (it.destTitle && !keepDest) {
       const cloudP = it.provider && !it.global && !BT.data.providers[it.provider]?.tool && it.provider !== 'generic';
       // scopeGroup (API genérica): só procura a seção dentro do menu escolhido (ex.: "Servidores" do On-Premises, não o da OCI)
-      const scoped = cloudP ? { groups: accountGroups(T, it) } : it.scopeGroup ? { groups: T.groups.filter((g) => norm(g.title).includes(norm(it.scopeGroup))) } : null;
+      const scoped = cloudP ? { groups: accountGroups(T, it) } : it.scopeGroup ? { groups: T.groups.filter((g) => (it.scopeGroup === 'on-prem' ? norm(g.title).includes('on-prem') : norm(g.title).trim() === norm(it.scopeGroup).trim())) } : null;
       const find = (t) => (scoped ? byDestTitle(scoped, t) : byDestTitle(T, t));
       const hit = find(it.destTitle) || (it.destAlt ? find(it.destAlt) : null);
       it.dest = hit ? hit.section.id : '__new__';

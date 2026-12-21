@@ -49,7 +49,7 @@ function value(item, expr) {
 /** "Campo = caminho" por linha (também aceita ":" ou "->"); linhas com # são comentários. */
 function parseMapping(text) {
   return String(text || '').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
-    .map((l) => { const m = l.match(/^(.+?)\s*(?:=|->|:)\s*(.*)$/); return m ? [m[1].trim(), m[2].trim()] : null; }).filter((x) => x && x[0] && x[1]);
+    .map((l) => { const m = l.match(/=|->/) ? l.match(/^(.+?)\s*(?:=|->)\s*(.*)$/) : l.match(/^(.+?)\s*:\s*(.*)$/); return m ? [m[1].trim(), m[2].trim()] : null; }).filter((x) => x && x[0] && x[1]);
 }
 /** Todos os campos simples de um objeto, com o caminho (para mostrar no teste e para o mapeamento automático). */
 function flatten(o, pre = '', out = {}, depth = 0) {
@@ -75,6 +75,19 @@ function fill(s, opts) {
   const from = opts.from || `${now.getFullYear()}-${p(now.getMonth() + 1)}-01`, to = opts.to || `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
   return String(s || '').replace(/\{from\}/g, from).replace(/\{to\}/g, to).replace(/\{ano\}/g, from.slice(0, 4)).replace(/\{mes\}/g, from.slice(5, 7));
 }
+// endereços de metadados das clouds (169.254.169.254 etc.): dão as credenciais da máquina — nunca são chamados
+const META_HOSTS = /^(metadata\.google\.internal|metadata|instance-data(\.ec2\.internal)?)$/i;
+const metaIp = (ip) => /^169\.254\./.test(ip) || /^::ffff:169\.254\./i.test(ip) || /^fe[89ab][0-9a-f]:/i.test(ip) || /^fd00:ec2::254$/i.test(ip) || ip === '100.100.100.200';
+async function guard(url) {
+  let u; try { u = new URL(url); } catch (e) { throw new Error(`URL inválida: ${url}`); }
+  if (!/^https?:$/.test(u.protocol)) throw new Error('A URL da API precisa começar com http:// ou https://.');
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  const blocked = () => new Error(`O endereço ${u.hostname} (metadados da cloud) não pode ser chamado pela API genérica.`);
+  if (META_HOSTS.test(host) || metaIp(host)) throw blocked();
+  try { const all = await require('dns').promises.lookup(host, { all: true }); if (all.some((a) => metaIp(a.address))) throw blocked(); }
+  catch (e) { if (/metadados/.test(e.message)) throw e; /* sem DNS: o erro de rede aparece na chamada */ }
+  return u;
+}
 function request(cfg) {
   if (!cfg.url) throw new Error('Informe a URL da API.');
   const headers = { accept: 'application/json, text/csv;q=0.9, */*;q=0.5' };
@@ -88,9 +101,23 @@ function request(cfg) {
     const o = { method, headers: Object.assign({}, headers), insecure: !!cfg.insecure, timeout: 120000 };
     if (method === 'POST') { o.body = fill(cfg.body || '', opts); if (!o.headers['content-type']) o.headers['content-type'] = /^\s*[[{]/.test(o.body) ? 'application/json' : 'application/x-www-form-urlencoded'; }
     let r;
-    try { r = await U.request(fill(url, opts), o); }
-    catch (e) { if (e.status === 401 || e.status === 403) throw new Error(`A API recusou o acesso (${e.status}): confira a autenticação.`); throw e; }
-    const text = await r.text();
+    // redirecionamentos seguidos aqui: cada destino passa pelo guard, e a autenticação não vai para outro servidor
+    let cur = fill(url, opts);
+    for (let hop = 0; ; hop++) {
+      const u = await guard(cur);
+      try { r = await U.request(cur, Object.assign({}, o, { redirect: 'manual' })); }
+      catch (e) { if (e.status === 401 || e.status === 403) throw new Error(`A API recusou o acesso (${e.status}): confira a autenticação.`); throw e; }
+      const loc = r.status >= 300 && r.status < 400 && r.headers.get('location');
+      if (!loc) break;
+      if (hop >= 5) throw new Error('A API redirecionou vezes demais.');
+      const nu = new URL(loc, u);
+      if (nu.origin !== u.origin) { o.headers = Object.assign({}, o.headers); delete o.headers.authorization; if (cfg.auth === 'header' && cfg.headerName) delete o.headers[String(cfg.headerName).trim().toLowerCase()]; }
+      if (r.status === 303 || ((r.status === 301 || r.status === 302) && o.method === 'POST')) { o.method = 'GET'; delete o.body; }
+      cur = nu.toString();
+    }
+    if (r.status >= 300 && r.status < 400) throw new Error(`A API respondeu ${r.status} sem o endereço de destino.`);
+    const text = (await r.text()).replace(/^\uFEFF/, '');
+    if (!text.trim()) return []; // 204 / resposta vazia = nenhum item
     try { return JSON.parse(text); }
     catch (e) {
       if (/^[^\n]*[,;\t][^\n]*\n/.test(text)) return csv(text); // CSV com cabeçalho
@@ -98,17 +125,34 @@ function request(cfg) {
     }
   };
 }
+/** CSV com cabeçalho (separador , ; ou tab, detectado na 1ª linha; aspas com o separador dentro são respeitadas) → objetos. */
 function csv(text) {
   const first = text.split(/\r?\n/)[0]; const sep = [';', '\t', ','].sort((a, b) => first.split(b).length - first.split(a).length)[0];
-  return require('./m365')._parseCsv(sep === ',' ? text : text.split(/\r?\n/).map((l) => l.split(sep).map((x) => /[",]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x).join(',')).join('\n'));
+  const rows = []; let row = [], cur = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"' && text[i + 1] === '"') { cur += '"'; i++; } else if (c === '"') q = false; else cur += c; continue; }
+    if (c === '"' && cur === '') q = true;
+    else if (c === sep) { row.push(cur); cur = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cur); cur = ''; if (row.some((x) => x !== '')) rows.push(row); row = []; }
+    else cur += c;
+  }
+  row.push(cur); if (row.some((x) => x !== '')) rows.push(row);
+  const [head = [], ...body] = rows; const cols = head.map((x) => x.trim());
+  return body.map((r) => Object.fromEntries(cols.map((k, i) => [k, (r[i] || '').trim()])));
 }
 async function fetchAll(cfg, opts = {}) {
   const get = request(cfg);
   let body = await get(cfg.url, opts); const items = [...listOf(body, cfg.listPath)];
   // paginação: caminho do link da próxima página (URL inteira ou relativa)
+  // só no mesmo servidor da URL (a chave não vai para outro endereço) e sem repetir página
+  const base = new URL(fill(cfg.url, opts)); const seen = new Set([base.toString()]);
   for (let n = 0; cfg.nextPath && n < 50 && items.length < 50000; n++) {
     const next = at(body, cfg.nextPath); if (!next || typeof next !== 'string') break;
-    body = await get(new URL(next, fill(cfg.url, opts)).toString(), opts);
+    let nu; try { nu = new URL(next, base); } catch (e) { break; }
+    if (nu.origin !== base.origin || seen.has(nu.toString())) break;
+    seen.add(nu.toString());
+    body = await get(nu.toString().replace(/%7B(from|to|ano|mes)%7D/g, '{$1}'), opts);
     const more = listOf(body, cfg.listPath); if (!more.length) break; items.push(...more);
   }
   return items;
@@ -142,4 +186,4 @@ async function pull(cfg, kind, opts = {}) {
   return [{ kind: 'generic', name, summary: { dest, menu: cfg.menu || menu, section: cfg.section || section, count: rows.length, fetchedAt: new Date().toLocaleString('pt-BR') }, sheets: { data: sheet } }];
 }
 
-module.exports = { label: 'API genérica (REST)', test, pull, TEMPLATES, _at: at, _value: value, _parseMapping: parseMapping, _listOf: listOf, _flatten: flatten };
+module.exports = { label: 'API genérica (REST)', test, pull, TEMPLATES, _csv: csv, _guard: guard, _at: at, _value: value, _parseMapping: parseMapping, _listOf: listOf, _flatten: flatten };

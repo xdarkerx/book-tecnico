@@ -47,7 +47,7 @@ async function request(url, opts = {}, tries = 3) {
     // anyStatus: quem chama lê o erro no corpo (ex.: SOAP manda a falha com 500) — sem repetir, sem lançar
     if (opts.anyStatus) return res;
     if ((res.status === 429 || res.status >= 500) && i + 1 < tries) { await sleep(800 * (i + 1)); continue; }
-    if (!res.ok) {
+    if (!res.ok && !(opts.redirect === 'manual' && res.status >= 300 && res.status < 400)) { // manual: quem chama segue o redirecionamento
       const body = errText(await res.text());
       const e = new Error(`${res.status} em ${new URL(url).host}${new URL(url).pathname}: ${body}`); e.status = res.status; throw e;
     }

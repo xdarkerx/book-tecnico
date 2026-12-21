@@ -211,6 +211,14 @@ async function main() {
   await j('PUT', '/api/connections?cliente=acme-logistica', { providers: { aws: Object.assign({}, m2.providers['aws~hml1'], { _from: 'aws~hml1' }) } });
   const c3 = storage.api.getConnections('acme-logistica').providers;
   assert.deepStrictEqual([c3.aws.name, c3.aws.secretAccessKey, c3.aws._from, c3['aws~hml1']], ['HML', 'S-HML', undefined, undefined]); ok('remover a primeira conta mantém o segredo da que assume o lugar');
+  { // book automático: conexão nova (criada depois da última sincronização manual) é marcada com a data de criação
+    const t0 = Date.now(); const before = storage.api.getConnections('acme-logistica').providers;
+    await j('PUT', '/api/connections?cliente=acme-logistica', { providers: Object.assign({}, before, { restapi: { url: 'https://api.x/h' } }) });
+    const c4 = storage.api.getConnections('acme-logistica').providers;
+    assert.ok(c4.restapi._added >= t0 && !(Number(c4.aws._added) >= t0), JSON.stringify([c4.restapi._added, c4.aws._added]));
+    await j('PUT', '/api/connections?cliente=acme-logistica', { providers: Object.assign({}, c4, { restapi: Object.assign({}, c4.restapi, { _added: undefined }) }) });
+    assert.strictEqual(storage.api.getConnections('acme-logistica').providers.restapi._added, c4.restapi._added);
+    ok('conexões: a data de criação de cada conexão é guardada e não muda ao salvar de novo'); }
   assert.strictEqual((await j('POST', '/api/cloud/test?cliente=acme-logistica', { provider: 'aws~nada' })).data.ok, false); ok('testar conta inexistente responde sem erro 500');
   assert.strictEqual((await j('DELETE', '/api/book' + q)).status, 200);
   assert.strictEqual((await j('GET', '/api/books?cliente=acme-logistica')).data.length, 0); ok('excluir book');
@@ -909,6 +917,12 @@ async function main() {
     assert.deepStrictEqual([cs.summary.menu, cs.summary.section, cs.sheets.data.rows.length, cs.sheets.data.rows[1].Local], ['Impressão', 'Impressoras', 2, 'Filial']); ok('API genérica: CSV com ";" sem mapeamento vira tabela livre no menu escolhido');
     assert.match((await C.test('restapi', { url: 'https://api.y/x', auth: 'bearer', token: 'T' })).message, /recusou o acesso \(401\)/); ok('API genérica: acesso negado vira mensagem clara');
     assert.match((await C.test('restapi', { url: 'https://api.y/x', auth: 'bearer' })).message, /Informe o token/); ok('API genérica: autenticação incompleta é avisada antes de chamar a API');
+    { const R = require('../server/cloud/restapi');
+      assert.deepStrictEqual(R._parseMapping('Hora: início = start\nNome: name\nURL = "http://x"'), [['Hora: início', 'start'], ['Nome', 'name'], ['URL', '"http://x"']]);
+      assert.deepStrictEqual(R._csv('Nome;Obs\n"a;b";"diz ""oi"""\nc;d\n'), [{ Nome: 'a;b', Obs: 'diz "oi"' }, { Nome: 'c', Obs: 'd' }]);
+      for (const u of ['http://169.254.169.254/latest/meta-data/', 'http://metadata.google.internal/x', 'http://[fd00:ec2::254]/', 'file:///etc/passwd'])
+        await assert.rejects(R._guard(u), /metadados|http/, u);
+      ok('API genérica: mapeamento com ":" no nome, CSV com aspas, metadados da cloud e file:// bloqueados'); }
   }
 
 

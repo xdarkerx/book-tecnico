@@ -495,6 +495,10 @@ Ao escolher o destino, o mapeamento já vem com as colunas que o book espera (é
 **⚡ Testar conexão** mostra os campos do 1º item e como ele fica com o mapeamento; o botão **↓ Pôr esses campos no
 mapeamento** acrescenta os campos ainda não usados. Mapeamento vazio = todos os campos, com o nome da API.
 
+Por segurança, a API genérica não chama os endereços de metadados das clouds (ex.: `169.254.169.254`), nem
+direto nem por redirecionamento; a próxima página só é seguida no mesmo servidor, e a chave não vai para outro
+servidor num redirecionamento.
+
 #### Microsoft 365
 Preenche o menu **Microsoft 365**: Geral, Licenças, Uso SharePoint & OneDrive, Exchange, Segurança (Microsoft Secure
 Score em %, administradores globais, contas sem MFA, SPF/DMARC/DKIM), Saúde dos serviços e as **Melhorias**. Há três jeitos:
@@ -827,6 +831,8 @@ Em **👤 Cliente › 🤖 Book automático** (no editor) ou **🧰 Mais › ⚙
    ferramentas, objetivo…). Se o book do mês já existir, usa ele.
 2. **Sincroniza** com as mesmas escolhas da **última sincronização manual** do cliente (clouds e contas, tipos,
    servidores todos ou do mês, backup, severidades do Zabbix e riscos da Segurança). Aplica direto, sem revisão.
+   Conexões criadas **depois** dessa sincronização (ex.: uma API genérica nova) também entram, sem precisar
+   sincronizar à mão antes.
 3. **Exporta** nos formatos marcados: PDF, Word e/ou HTML. Com mais de um, vai um **ZIP** com todos.
 4. **Salva** na pasta da rede do cliente e **envia por e-mail** para a(s) caixa(s) do cliente.
 

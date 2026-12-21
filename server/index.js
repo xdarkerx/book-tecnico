@@ -148,6 +148,8 @@ function mergeConnections(old, incoming) {
     if (!isProv(p) || !cfg || typeof cfg !== 'object') continue;
     const from = typeof cfg._from === 'string' ? cfg._from : p; // conta que mudou de chave (ex.: a primeira foi removida)
     out.providers[p] = Object.assign({}, cfg); delete out.providers[p]._from;
+    // quando a conexão foi criada (o book automático inclui as criadas depois da última sincronização manual)
+    const prevAdded = (old.providers?.[from] || {})._added; out.providers[p]._added = Number(prevAdded) || (old.providers?.[from] ? 0 : Date.now());
     for (const f of SECRET[provType(p)]) if (cfg[f] === MASK) out.providers[p][f] = (old.providers?.[from] || {})[f] || '';
     if (provType(p) === 'snmp' && typeof cfg.devices === 'string' && cfg.devices.includes(MASK)) {
       const o = old.providers?.[from] || {};

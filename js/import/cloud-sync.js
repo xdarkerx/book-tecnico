@@ -108,7 +108,7 @@
   const API_TEMPLATES = { servers: ['Name', 'IP Address', 'Operating System', 'Status', 'CPUs', 'Memory (MB)', 'Location', 'Description'], storage: ['Name', 'Type', 'Capacity', 'Used', 'Status'],
     network: ['Network Name', 'Tipo', 'Faixa de IP', 'Descrição'], vulns: ['CVE', 'Vulnerabilidade', 'Severidade', 'CVSS', 'Host', 'Ação sugerida', 'Pacote'] };
   // ao escolher o destino com o mapeamento vazio, já vem o modelo com as colunas (falta só o campo da API de cada uma)
-  const onSelect = { restapi: (k, cfg) => { if (k === 'dest' && API_TEMPLATES[cfg.dest] && !String(cfg.mapping || '').trim()) { cfg.mapping = API_TEMPLATES[cfg.dest].map((c) => c + ' = ').join('\n'); drawFormAgain(); } } };
+  const onSelect = { restapi: (k, cfg) => { if (k === 'dest' && API_TEMPLATES[cfg.dest] && String(cfg.mapping || '').split(/\r?\n/).every((l) => !l.trim() || /^[^=]*=\s*$/.test(l))) { cfg.mapping = API_TEMPLATES[cfg.dest].map((c) => c + ' = ').join('\n'); drawFormAgain(); } } };
   let drawFormAgain = () => {};
   // Google Workspace: escopos da delegação em todo o domínio (iguais a server/cloud/gws.js › SCOPES)
   const GWS_SCOPES = ['admin.directory.user.readonly', 'admin.directory.domain.readonly', 'admin.directory.customer.readonly', 'admin.reports.usage.readonly', 'apps.licensing', 'apps.alerts'].map((x) => 'https://www.googleapis.com/auth/' + x).join(',');
@@ -412,7 +412,7 @@
       const on = h('input', { type: 'checkbox', checked: isOn(cfg), onchange: (e) => { cfg.enabled = e.target.checked; drawTabs(); } });
       const touch = () => { if (cfg.enabled === false || !on.checked) { cfg.enabled = true; on.checked = true; drawTabs(); } };
       const fieldsBox = (list) => h('div', { class: 'fg fg2' }, list.map(([k, label, ph, type, opts]) => {
-        if (type === 'select') return h('div', { class: 'fd' }, [h('label', {}, label), h('select', { class: 'inp', onchange: (e) => { cfg[k] = e.target.value; touch(); if (onSelect[cur]) onSelect[cur](k, cfg); } },
+        if (type === 'select') return h('div', { class: 'fd' }, [h('label', {}, label), h('select', { class: 'inp', onchange: (e) => { cfg[k] = e.target.value; touch(); if (onSelect[typeOf(cur)]) onSelect[typeOf(cur)](k, cfg); } },
           opts.map(([v, l]) => h('option', { value: v, selected: (cfg[k] || opts[0][0]) === v }, l)))]);
         if (type === 'check') return h('label', { class: 'switch span-all' }, [h('input', { type: 'checkbox', checked: !!cfg[k], onchange: (e) => { cfg[k] = e.target.checked; touch(); } }), label]);
         return h('div', { class: 'fd' + (type === 'area' ? ' span-all' : '') }, [
@@ -624,7 +624,7 @@
           result.appendChild(h('button', { type: 'button', class: 'btn btn-ghost btn-xs', style: { marginTop: '6px' }, onclick: () => {
             const lines = String(cfg.mapping || '').split(/\r?\n/).filter((l) => l.trim());
             const used = new Set();
-            lines.forEach((l) => { const v = (l.split(/=|->/)[1] || '').trim(); if (!v) return; used.add(v); (v.match(/\{([^}]+)\}/g) || []).forEach((x) => used.add(x.slice(1, -1).trim())); });
+            lines.forEach((l) => { const v = (l.match(/=|->/) ? l.split(/=|->/).slice(1).join('=') : l.split(':').slice(1).join(':')).trim(); if (!v) return; used.add(v); (v.match(/\{([^}]+)\}/g) || []).forEach((x) => used.add(x.slice(1, -1).trim())); });
             // linhas do modelo ainda sem campo ("Name = ") ficam; os campos novos entram com o próprio nome como coluna
             cfg.mapping = [...lines, ...r.fields.filter((f) => !used.has(f)).map((f) => `${f} = ${f}`)].join('\n'); drawForm();
           } }, '↓ Pôr esses campos no mapeamento'));
@@ -723,7 +723,7 @@
       const menu = g.menu || 'Integrações';
       items.push(Object.assign(dataItem(sh, g.section, g.section, `${res.name} · ${g.section} (${sh.rows.length})`), {
         forceMapper: g.dest === 'raw' ? 'raw' : g.dest, tableTitle: sh.name, adoptEmpty: true, shareSection: true,
-        groupHint: /^on-?prem/i.test(menu) ? 'on-prem' : menu, scopeGroup: /^on-?prem/i.test(menu) ? 'on-prem' : menu, groupNew: { title: menu, icon: /^on-?prem/i.test(menu) ? '🏢' : '🔌' } }));
+        groupHint: /^on-?prem/i.test(menu) ? 'on-prem' : '', scopeGroup: /^on-?prem/i.test(menu) ? 'on-prem' : menu, groupNew: { title: menu, icon: /^on-?prem/i.test(menu) ? '🏢' : '🔌' } }));
     }
     if (res.kind === 'firewall') items.push(...firewallItems(p, res, opts, base, dataItem, chart));
     if (res.kind === 'backupjobs') items.push(...backupItems(p, res, opts, base, dataItem, chart));
@@ -932,7 +932,9 @@
     const pad = (n) => String(n).padStart(2, '0');
     const per = pf.period || { from: `${y}-${pad(mo)}-01`, to: `${y}-${pad(mo)}-${pad(new Date(y, mo, 0).getDate())}` };
       const items = []; const errors = [];
-      const sources = configured.filter((x) => !pf.sources || !pf.sources.length || pf.sources.includes(x) || pf.sources.includes(typeOf(x)));
+      // book automático: conexão criada depois da última sincronização manual também entra (não estava na lista daquela vez)
+      const isNew = (x) => (Array.isArray(pf.known) && !pf.known.includes(x)) || (pf.savedAt && Number(provs[x]._added) > Number(pf.savedAt));
+      const sources = configured.filter((x) => !pf.sources || !pf.sources.length || pf.sources.includes(x) || pf.sources.includes(typeOf(x)) || isNew(x));
       const cloudKinds = pf.kinds && pf.kinds.length ? pf.kinds : ALL_KINDS;
       // Oracle VM, Proxmox, Hyper-V e Kubernetes não têm backup nem Security Score pela API (o vCenter tem)
       const kindsOf = (p) => (OWN_KINDS[p] ? OWN_KINDS[p].map((x) => x[0]) : isOnprem(p) ? cloudKinds.filter((x) => x !== 'backup' && x !== 'score') : cloudKinds);
@@ -1071,7 +1073,7 @@
       // sem itens: o aviso vai num toast; com itens, fica dentro da revisão (o toast cobria o botão Aplicar)
       if (!items.length) { if (errors.length) BT.ui.toast('Alguns itens falharam: ' + errors.join(' | '), { type: 'err', ms: 14000 }); return; }
       // guarda as escolhas desta sincronização: a geração automática do book do próximo mês usa as mesmas
-      const saveProfile = ({ risks }) => { const prof = Object.assign({}, pf, { risks, area: key.area }); delete prof.period; BT.api.saveSyncProfile && BT.api.saveSyncProfile(key.cliente, prof).catch(() => {}); };
+      const saveProfile = ({ risks }) => { const prof = Object.assign({}, pf, { risks, area: key.area, known: res.configured || [] }); delete prof.period; BT.api.saveSyncProfile && BT.api.saveSyncProfile(key.cliente, prof).catch(() => {}); };
       BT.importer.zip.review(items, null, null, '🔄 Sincronizar — revisar e escolher itens', { onApplied: saveProfile, warnings: errors, stats });
     };
     const btn = h('button', { class: 'btn btn-primary btn-sm', onclick: go }, '🔄 Buscar dados');
