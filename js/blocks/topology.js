@@ -218,10 +218,17 @@
     out.delete('peering');
     return out;
   }
+  /** Tipos de caminho escondidos (ex.: peering e hub de testes ou só internos): somem as etiquetas, as linhas e a saída. */
+  const pathOffOf = (d) => new Set(Array.isArray(d.pathOff) ? d.pathOff.filter((k) => PATH[k]) : []);
+  /** Linhas das redes até as saídas: 'all' (todas), 'hubs' (só hubs, firewall e VPN; internet/NAT/serviços ficam nas etiquetas), 'none'. */
+  const LINES = [['all', 'Todas'], ['hubs', 'Só hubs, firewall e VPN'], ['none', 'Nenhuma (só as etiquetas)']];
+  const linesOf = (d) => (LINES.some(([k]) => k === d.pathLines) ? d.pathLines : 'all');
   function zone(d, pos, frag) {
     const m = d.model || {};
     const hidden = new Set(d.hidden || []);
-    const nets = (m.networks || []).filter((n) => !hidden.has(n.id)).slice(0, 80);
+    const off = pathOffOf(d), lines = linesOf(d);
+    const lineOk = (k) => lines === 'all' || (lines === 'hubs' && (k === 'hub' || k === 'firewall' || k === 'vpn'));
+    let nets = (m.networks || []).filter((n) => !hidden.has(n.id)).slice(0, 80);
     if (!nets.length) return null;
     const ids = new Set(nets.map((n) => n.id));
     const hubById = Object.fromEntries((m.hubs || []).map((x) => [x.id, x]));
@@ -231,21 +238,27 @@
     // saídas usadas por cada rede
     const exits = {}; const useExit = (k, n) => { (exits[k] = exits[k] || new Set()).add(n.id); };
     const hubKids = {};
+    const edge = (k, e) => { if (lineOk(k)) edges.push(e); };
     nets.forEach((n) => {
-      const p = netPaths(n, m);
-      if (p.has('internet')) { useExit('x:internet', n); edges.push({ a: n.id, b: 'x:internet', type: 'internet', nolabel: true }); }
-      if (p.has('nat')) { useExit('x:nat', n); edges.push({ a: n.id, b: 'x:nat', type: 'nat', nolabel: true }); }
-      if (p.has('firewall')) { useExit('x:fw', n); edges.push({ a: n.id, b: 'x:fw', type: 'auto' }); }
-      if (p.has('service')) { useExit('x:svc', n); edges.push({ a: n.id, b: 'x:svc', type: 'auto' }); }
-      const direct = (m.links || []).filter((l) => (l.a === n.id || l.b === n.id) && (l.a === 'onprem' || l.b === 'onprem'));
-      if (direct.length) { useExit('x:vpn', n); edges.push({ a: n.id, b: 'x:vpn', type: 'vpn', nolabel: true }); direct.forEach((l) => outer.push({ a: 'x:vpn', b: 'onprem', type: l.type === 'dedicated' ? 'dedicated' : 'vpn', label: l.label })); }
+      const p = netPaths(n, m); off.forEach((k) => p.delete(k));
+      if (p.has('internet')) { useExit('x:internet', n); edge('internet', { a: n.id, b: 'x:internet', type: 'internet', nolabel: true }); }
+      if (p.has('nat')) { useExit('x:nat', n); edge('nat', { a: n.id, b: 'x:nat', type: 'nat', nolabel: true }); }
+      if (p.has('firewall')) { useExit('x:fw', n); edge('firewall', { a: n.id, b: 'x:fw', type: 'auto' }); }
+      if (p.has('service')) { useExit('x:svc', n); edge('service', { a: n.id, b: 'x:svc', type: 'auto' }); }
+      const direct = off.has('vpn') ? [] : (m.links || []).filter((l) => (l.a === n.id || l.b === n.id) && (l.a === 'onprem' || l.b === 'onprem'));
+      if (direct.length) { useExit('x:vpn', n); edge('vpn', { a: n.id, b: 'x:vpn', type: 'vpn', nolabel: true }); direct.forEach((l) => outer.push({ a: 'x:vpn', b: 'onprem', type: l.type === 'dedicated' ? 'dedicated' : 'vpn', label: l.label })); }
     });
     (m.links || []).forEach((l) => {
       const [hb, o] = hubById[l.a] ? [l.a, l.b] : hubById[l.b] ? [l.b, l.a] : [null, null];
       if (!hb) return;
-      if (ids.has(o)) { (hubKids[hb] = hubKids[hb] || new Set()).add(o); edges.push({ a: o, b: hb, type: 'auto' }); }
-      if (o === 'onprem') outer.push({ a: hb, b: 'onprem', type: l.type === 'dedicated' ? 'dedicated' : 'vpn', label: l.label });
+      if (ids.has(o) && !off.has('hub')) { (hubKids[hb] = hubKids[hb] || new Set()).add(o); edge('hub', { a: o, b: hb, type: 'auto' }); }
+      if (o === 'onprem' && !off.has('vpn')) outer.push({ a: hb, b: 'onprem', type: l.type === 'dedicated' ? 'dedicated' : 'vpn', label: l.label });
     });
+    // menos cruzamentos: as redes de um mesmo hub ficam juntas, na ordem dos hubs (da esquerda para a direita)
+    const hubIdx = Object.fromEntries((m.hubs || []).map((x, i) => [x.id, i]));
+    const firstHub = (n) => Math.min(99, ...Object.keys(hubKids).filter((hb) => hubKids[hb].has(n.id)).map((hb) => hubIdx[hb]));
+    const order = new Map(nets.map((n, i) => [n.id, i]));
+    nets = nets.slice().sort((a, b) => firstHub(a) - firstHub(b) || order.get(a.id) - order.get(b.id));
     const hubs = (m.hubs || []).filter((x) => hubKids[x.id] || outer.some((l) => l.a === x.id));
     if (exits['x:internet']) outer.push({ a: 'x:internet', b: 'internet', type: 'internet', label: 'Internet' });
     if (exits['x:nat']) outer.push({ a: 'x:nat', b: 'internet', type: 'internet', label: 'Saída NAT' });
@@ -274,7 +287,7 @@
     const hw = Math.max(150, 46 + title.length * 7.4, 46 + Math.min(dcs.join(' · ').length, 60) * 5.4);
     const hy = zy + 30 + 74 / 2 - 22;
     pos.root = { x: zx + 14, y: hy + 2, w: hw, h: 38 };
-    frag.root = ICON.cloud(zx + 16, hy, 34, accent)
+    frag.root = logoAt(d.provider, zx + 16, hy, 34, () => ICON.cloud(zx + 16, hy, 34, accent))
       + `<text x="${zx + 58}" y="${hy + 18}" font-size="13" font-weight="800" fill="#1f2547">${esc(cut(title, 40))}</text>`
       + (dcs.length ? `<text x="${zx + 58}" y="${hy + 33}" font-size="9.5" fill="#6b7194">${esc(cut(dcs.slice(0, 4).join(' · ') + (dcs.length > 4 ? ` +${dcs.length - 4}` : ''), 60))}</text>` : '');
     out.push(frag.root);
@@ -311,7 +324,7 @@
     if (hasOn) { const kinds = [...new Set(outer.filter((l) => l.b === 'onprem').map((l) => (l.type === 'dedicated' ? String(l.label || 'Dedicado').split(' · ')[0] : 'VPN')))]; ext('onprem', ox, 'On-premises', kinds.join(', '), (x0) => (EQ.datacenter ? EQ.datacenter[2](x0 + EW / 2 - 20, extY + 4, 40, EQ.datacenter[1]) : ICON.server(x0 + EW / 2 - 18, extY + 6, 36, '#3d4466'))); }
     // redes: cartões com a lista de subnets e o caminho de cada uma
     const MAXS = 6;
-    const cardH = (n) => { const s = (n.subnets || []).length; const peer = (m.links || []).some((l) => l.type === 'peering' && (l.a === n.id || l.b === n.id)); return 46 + Math.min(s, MAXS) * 17 + (s > MAXS ? 14 : 0) + (peer ? 18 : 0) + 6; };
+    const cardH = (n) => { const s = (n.subnets || []).length; const peer = !off.has('peering') && (m.links || []).some((l) => l.type === 'peering' && (l.a === n.id || l.b === n.id)); return 46 + Math.max(1, Math.min(s, MAXS)) * 17 + (s > MAXS ? 14 : 0) + (peer ? 18 : 0) + 6; }; // sem subnets: a linha do aviso
     const card = (n, nx, ry) => {
       const subs = n.subnets || []; const H = cardH(n);
       pos[n.id] = { x: nx, y: ry, w: CW, h: H };
@@ -324,18 +337,19 @@
         const hubT = hubs[0] ? String(hubs[0].type).replace(/Transit Gateway/i, 'TGW') : 'Hub';
         const short = (x) => (x === 'hub' ? hubT : x === 'service' ? 'SGW' : x === 'firewall' ? 'FW' : PATH[x][0]);
         const eg = s.egress || (s.public === true ? 'internet' : '');
-        const priv = (s.private || []).filter((x) => x !== eg && PATH[x]);
-        // sem rota padrão mas com rotas privadas (ex.: só on-premises pelo DRG): a etiqueta mostra esse caminho
-        const k = eg === 'none' && priv.length ? priv[0] : eg;
-        const rest = eg === 'none' && priv.length ? priv.slice(1) : priv;
+        // caminhos da subnet sem os tipos escondidos; sem rota padrão mas com rotas privadas (ex.: só on-premises pelo
+        // DRG), a etiqueta mostra esse caminho; sem nada, "Isolada"
+        const ks = [eg && eg !== 'none' ? eg : '', ...(s.private || [])].filter((x, i, a) => x && PATH[x] && x !== 'none' && !off.has(x) && a.indexOf(x) === i);
+        const k = ks[0] || (eg === 'none' && !off.has('none') && !(s.private || []).length ? 'none' : '');
+        const rest = ks.slice(1);
         const [, fg, bg] = k ? PATH[k] : ['', '#8a91ad', '#f2f3f8'];
         const pill = k ? [short(k), ...rest.map(short)].join(' · ') : '';
         c += `<text x="${nx + 12}" y="${yy + 3}" font-size="9.5" fill="#1f2547">${esc(cut(s.name, 15))}</text><text x="${nx + 92}" y="${yy + 3}" font-size="8.8" fill="#8a91ad">${esc(cut(s.cidr, 15))}</text>`;
         if (pill) { const w = Math.min(78, 12 + pill.length * 4.5); c += `<rect x="${nx + CW - 8 - w}" y="${yy - 7}" width="${w}" height="13" rx="6.5" fill="${bg}"/><text x="${nx + CW - 8 - w / 2}" y="${yy + 2.4}" font-size="8" font-weight="700" text-anchor="middle" fill="${fg}">${esc(cut(pill, 16))}</text>`; }
       });
-      let fy = ry + 52 + Math.min(subs.length, MAXS) * 17;
+      let fy = ry + 52 + Math.max(1, Math.min(subs.length, MAXS)) * 17;
       if (subs.length > MAXS) { c += `<text x="${nx + 12}" y="${fy + 2}" font-size="9" fill="#8a91ad">+ ${subs.length - MAXS} subnet(s)</text>`; fy += 14; }
-      const peers = (m.links || []).filter((l) => l.type === 'peering' && (l.a === n.id || l.b === n.id)).map((l) => name[l.a === n.id ? l.b : l.a]).filter(Boolean);
+      const peers = off.has('peering') ? [] : (m.links || []).filter((l) => l.type === 'peering' && (l.a === n.id || l.b === n.id)).map((l) => name[l.a === n.id ? l.b : l.a]).filter(Boolean);
       if (peers.length) c += `<text x="${nx + 12}" y="${fy + 4}" font-size="9" font-weight="600" fill="#00845f">↔ ${esc(cut(peers.join(', '), 34))}</text>`;
       if (!subs.length) c += `<text x="${nx + 12}" y="${ry + 56}" font-size="9" fill="#8a91ad">sem subnets</text>`;
       out.push(c); frag[n.id] = c;
@@ -351,14 +365,20 @@
     frag.zone = { ids: ['root', ...all, ...nets.map((n) => n.id)], color: accent };
     const zoneBox = `<rect x="${zx}" y="${zy}" width="${zw}" height="${zh}" rx="16" fill="${accent}" fill-opacity=".035" stroke="${accent}" stroke-opacity=".55" stroke-width="1.6" stroke-dasharray="7 5"/>`;
     // ligações: rede → saída (sem rótulo; a cor diz o caminho) e saída → internet / on-premises (com rótulo)
-    edges.concat(outer).forEach((l) => frag.edges.push([l.a, l.b, l.type, l.label, l.nolabel]));
-    (m.links || []).forEach((l) => { if (l.type === 'peering' && ids.has(l.a) && ids.has(l.b)) frag.edges.push([l.a, l.b, 'peering']); });
-    const L1 = linksSvg(edges, pos, true, false, null, false, true);
-    const L2 = linksSvg(dedupe(outer), pos, true, false, null, false, false);
+    // vários túneis entre o mesmo hub e o on-premises: uma linha só, com o 1º rótulo e "+N" (os rótulos não se amontoam)
+    const merged = []; const byPair = {};
+    dedupe(outer).forEach((l) => { const k = [l.a, l.b, l.type].join('|'); if (byPair[k]) { byPair[k].n++; return; } byPair[k] = Object.assign({}, l, { n: 1 }); merged.push(byPair[k]); });
+    merged.forEach((l) => { if (l.n > 1) l.label = `${cut(l.label || (l.type === 'dedicated' ? 'Dedicado' : 'VPN'), 18)} +${l.n - 1}`; });
+    const bk = (l) => [l.a, l.b, l.type].join('~');
+    edges.concat(merged).forEach((l) => { l.bk = bk(l); frag.edges.push([l.a, l.b, l.type, l.label, l.nolabel]); });
+    if (!off.has('peering')) (m.links || []).forEach((l) => { if (l.type === 'peering' && ids.has(l.a) && ids.has(l.b)) frag.edges.push([l.a, l.b, 'peering']); });
+    const bends = viewRead(d, 'tree').bends;
+    const L1 = linksSvg(edges, pos, true, !!frag.hit, null, false, true, bends, true);
+    const L2 = linksSvg(merged, pos, true, !!frag.hit, null, false, false, bends, true);
     // legenda: caminhos
     const ly = ry + 8; let lx = PAD; let legend = `<text x="${lx}" y="${ly + 1}" font-size="10" font-weight="700" fill="#6b7194">Caminho da subnet:</text>`; lx += 104;
     const usedK = new Set(nets.flatMap((n) => (n.subnets || []).flatMap((s) => [s.egress === 'none' && (s.private || []).length ? '' : s.egress || (s.public === true ? 'internet' : ''), ...(s.private || [])]).filter(Boolean)));
-    Object.entries(PATH).filter(([k]) => usedK.has(k) || k === 'internet' || k === 'nat' || k === 'vpn').forEach(([k, [t, fg, bg]]) => { const w = 14 + t.length * 5.6; legend += `<rect x="${lx}" y="${ly - 9}" width="${w}" height="14" rx="7" fill="${bg}"/><text x="${lx + w / 2}" y="${ly + 1}" font-size="9" font-weight="700" text-anchor="middle" fill="${fg}">${t}</text>`; lx += w + 8; });
+    Object.entries(PATH).filter(([k]) => !off.has(k) && (usedK.has(k) || k === 'internet' || k === 'nat' || k === 'vpn')).forEach(([k, [t, fg, bg]]) => { const w = 14 + t.length * 5.6; legend += `<rect x="${lx}" y="${ly - 9}" width="${w}" height="14" rx="7" fill="${bg}"/><text x="${lx + w / 2}" y="${ly + 1}" font-size="9" font-weight="700" text-anchor="middle" fill="${fg}">${t}</text>`; lx += w + 8; });
     const more = (m.networks || []).filter((n) => !hidden.has(n.id)).length - nets.length;
     return { W: Wt, H: ly + 16, body: zoneBox + L1.body + L2.body + out.join(''), legY: ly - 10, zone: true,
       legend: `${legend}${more > 0 ? `<text x="${Wt - PAD}" y="${ly + 1}" font-size="10" text-anchor="end" fill="#9098b8">+ ${more} rede(s) fora do desenho</text>` : ''}` };
@@ -410,7 +430,7 @@
     const dcs = [...new Set((m.hubs || []).map((x) => x.region).concat(nets.map((n) => n.region)).filter(Boolean))].slice(0, 3);
     const isVM = d.provider === 'vmware' || !!(BT.data.providers[d.provider] || {}).onprem;
     pos.root = { x: rootX, y: rootY - 4, w: rootW, h: 86 };
-    frag.root = (isVM ? ICON.server(rootX + 14, rootY, rootW - 28, '#3d4466') : ICON.cloud(rootX + 6, rootY - 4, rootW - 12, accent))
+    frag.root = logoAt(d.provider, rootX + 22, rootY, rootW - 44, () => (isVM ? ICON.server(rootX + 14, rootY, rootW - 28, '#3d4466') : ICON.cloud(rootX + 6, rootY - 4, rootW - 12, accent)))
       + `<text x="${Wt / 2}" y="${rootY + 62}" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2547">${esc(PROV_NAME[d.provider] || 'Rede')}${d.account ? ' · ' + esc(d.account) : ''}</text>`
       + (dcs.length ? `<text x="${Wt / 2}" y="${rootY + 77}" font-size="10" text-anchor="middle" fill="#6b7194">${esc(dcs.join(' · '))}</text>` : '');
     out.push(frag.root);
@@ -585,9 +605,15 @@
       if (src && ICON_SRC.test(src)) return `<image x="${x}" y="${y}" width="${S}" height="${S}" href="${esc(src)}" xlink:href="${esc(src)}" preserveAspectRatio="xMidYMid meet"/>`;
       return `<rect x="${x}" y="${y}" width="${S}" height="${S}" rx="6" fill="#eceef6"/><text x="${x + S / 2}" y="${y + S / 2 + 4}" font-size="11" text-anchor="middle" fill="#9098b8">?</text>`;
     }
+    // equipamento de um fabricante com conexão (FortiGate, Veeam, VMware…): o logotipo dele por padrão
+    if (BRAND_KIND[it.kind] && EQ['brand:' + BRAND_KIND[it.kind]]) return EQ['brand:' + BRAND_KIND[it.kind]][2](x, y, S);
     const e = EQ[it.kind] || EQ.server;
     return e[2](x, y, S, e[1]);
   }
+  /** Logotipo do fabricante (registrado em js/import/cloud-sync.js como 'brand:<chave>'); sem ele, o desenho de antes.
+   *  É o padrão da cloud (raiz) e de equipamentos como o FortiGate; "🎨 Trocar ícone" troca, "↩ Voltar" devolve. */
+  function logoAt(k, x, y, S, fallback) { const e = k && EQ['brand:' + k]; return e ? e[2](x, y, S) : fallback(); }
+  const BRAND_KIND = { fortigate: 'fortigate', veeam: 'veeam', vmware: 'vmware', hyperv: 'hyperv', k8s: 'k8s', entra: 'entra', m365: 'm365' };
   /** 'tipo' ou 'icon:<id>' → o item equivalente (para desenhar). */
   const asItem = (v) => (String(v).startsWith('icon:') ? { kind: 'custom', icon: String(v).slice(5) } : { kind: v });
   const valueOf = (it) => (it.kind === 'custom' ? 'icon:' + it.icon : it.kind);
@@ -621,7 +647,8 @@
   }
   /** Ligações. Uma acima da outra: de baixo de uma para cima da outra. Lado a lado (modo livre): pela lateral.
    *  Na mesma altura (faixa de itens): arco por baixo. Os rótulos não ficam um em cima do outro. */
-  function linksSvg(links, pos, free, hit, selLink, elbow, noLabels) {
+  function linksSvg(links, pos, free, hit, selLink, elbow, noLabels, bends, avoid) {
+    bends = bends || {};
     const ok = links.filter((l) => pos[l.a] && pos[l.b] && l.a !== l.b);
     if (!ok.length) return { body: '', used: [] };
     const slots = {}; const slot = (id, side) => { const k = id + side; slots[k] = (slots[k] || 0) + 1; return slots[k] - 1; };
@@ -641,33 +668,46 @@
     plan.forEach(({ l, mode, p, q, sp, sq }) => {
       const [, c, dash, sw] = LINK[l.type] || LINK.lan;
       const P = pos[p], Q = pos[q];
-      let d, mx, my;
+      let d, mx, my, x1, y1, x2, y2;
+      const B = bends[l.bk || l.id]; const bent = !!(B && isFinite(B.dx) && isFinite(B.dy)); // dobra: deslocamento a partir do meio da ligação
       if (mode === 'v' && elbow && l.type === 'auto') {
         // detalhado editado: linhas em ângulo reto, como na árvore (as redes da mesma linha dividem a barra de cima)
-        const x1 = P.x + P.w / 2, y1 = P.y + P.h, x2 = Q.x + Q.w / 2, y2 = Q.y, ym = y2 - y1 > 40 ? y2 - 16 : (y1 + y2) / 2;
-        d = `M${x1},${y1} L${x1},${ym} L${x2},${ym} L${x2},${y2}`; mx = (x1 + x2) / 2; my = ym;
+        x1 = P.x + P.w / 2; y1 = P.y + P.h; x2 = Q.x + Q.w / 2; y2 = Q.y; const ym = bent ? (y1 + y2) / 2 + B.dy : y2 - y1 > 40 ? y2 - 16 : (y1 + y2) / 2;
+        d = `M${x1},${y1} L${x1},${ym} L${x2},${ym} L${x2},${y2}`; mx = (x1 + x2) / 2 + (bent ? B.dx : 0); my = ym;
       } else if (mode === 'v') {
-        const x1 = along(p, 'b', sp), y1 = P.y + P.h, x2 = along(q, 't', sq), y2 = Q.y, k = Math.max(24, (y2 - y1) / 2);
+        x1 = along(p, 'b', sp); y1 = P.y + P.h; x2 = along(q, 't', sq); y2 = Q.y; const k = Math.max(24, (y2 - y1) / 2);
         d = `M${x1},${y1} C${x1},${y1 + k} ${x2},${y2 - k} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + y2) / 2;
       } else if (mode === 'h') {
-        const x1 = P.x + P.w, y1 = along(p, 'r', sp), x2 = Q.x, y2 = along(q, 'l', sq), k = Math.max(24, (x2 - x1) / 2);
+        x1 = P.x + P.w; y1 = along(p, 'r', sp); x2 = Q.x; y2 = along(q, 'l', sq); const k = Math.max(24, (x2 - x1) / 2);
         d = `M${x1},${y1} C${x1 + k},${y1} ${x2 - k},${y2} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + y2) / 2;
       } else {
-        const x1 = along(p, 'b', sp), x2 = along(q, 'b', sq), y1 = P.y + P.h, y2 = Q.y + Q.h, dip = Math.max(y1, y2) + ARC + 16 * (arcs++ % 3);
+        x1 = along(p, 'b', sp); x2 = along(q, 'b', sq); y1 = P.y + P.h; y2 = Q.y + Q.h; const dip = Math.max(y1, y2) + ARC + 16 * (arcs++ % 3);
         d = `M${x1},${y1} C${x1},${dip} ${x2},${dip} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + 6 * dip + y2) / 8;
+      }
+      // ligação arrastada pelo meio (como no draw.io): a curva passa pelo ponto escolhido
+      if (bent && !(mode === 'v' && elbow && l.type === 'auto')) {
+        const bx = (x1 + x2) / 2 + B.dx, by = (y1 + y2) / 2 + B.dy, cx = 2 * bx - (x1 + x2) / 2, cy = 2 * by - (y1 + y2) / 2;
+        d = `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`; mx = bx; my = by;
       }
       d = d.replace(/-?\d+(\.\d+)?/g, (v) => r(Number(v)));
       const on = selLink && l.id === selLink;
       lines += `<path d="${d}" fill="none" stroke="${on ? '#d9d1ff' : '#fff'}" stroke-width="${sw + (on ? 8 : 4)}" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><path d="${d}" fill="none" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
       // no editor: faixa invisível mais larga para clicar na ligação (abre a edição de tipo e rótulo)
-      if (hit && l.id) hits += `<path d="${d}" fill="none" stroke="transparent" stroke-width="14" data-link="${esc(l.id)}" style="cursor:pointer"/>`;
+      const bk = l.bk || l.id;
+      if (hit && bk) hits += `<path d="${d}" fill="none" stroke="transparent" stroke-width="14"${l.id ? ` data-link="${esc(l.id)}"` : ''} data-bend="${esc(bk)}" data-mid="${r((x1 + x2) / 2)},${r((y1 + y2) / 2)}" style="cursor:${l.id ? 'pointer' : 'grab'}"><title>Arraste para mover a ligação${bent ? ' · duplo clique endireita' : ''}</title></path>`;
       const t = l.type === 'auto' || noLabels || l.nolabel ? '' : String(l.label || (LINK[l.type] || LINK.lan)[0].replace(/^\S+\s/, ''));
       if (t) {
         const w = 12 + cut(t, 26).length * 5.4;
         // rótulo em cima de outro: tenta um pouco acima/abaixo
-        for (const off of [0, -18, 18, -36, 36]) { const y = my + off; if (!placed.some((b) => Math.abs(b.x - mx) < (b.w + w) / 2 + 4 && Math.abs(b.y - y) < 17)) { my = y; break; } }
+        // rótulo em cima de outro rótulo ou de um cartão: procura um lugar livre perto (acima/abaixo, depois ao lado)
+        const boxes = avoid ? Object.values(pos) : [];
+        const free1 = (x, y) => !placed.some((b) => Math.abs(b.x - x) < (b.w + w) / 2 + 4 && Math.abs(b.y - y) < 17)
+          && !boxes.some((b) => x + w / 2 > b.x - 2 && x - w / 2 < b.x + b.w + 2 && y + 8 > b.y - 2 && y - 8 < b.y + b.h + 2);
+        let spot = null;
+        if (!bent) for (const dx of [0, -0.6, 0.6, -1.2, 1.2]) { for (const off of [0, -18, 18, -36, 36, -54, 54]) { if (free1(mx + dx * w, my + off)) { spot = [mx + dx * w, my + off]; break; } } if (spot) break; }
+        if (spot) [mx, my] = spot;
         placed.push({ x: mx, y: my, w });
-        labels += `<g${hit && l.id ? ` data-link="${esc(l.id)}" style="cursor:pointer"` : ''}><rect x="${r(mx - w / 2)}" y="${r(my - 8)}" width="${r(w)}" height="16" rx="8" fill="#fff" stroke="${c}"/><text x="${r(mx)}" y="${r(my + 3.6)}" font-size="9" font-weight="600" text-anchor="middle" fill="${c}">${esc(cut(t, 26))}</text></g>`;
+        labels += `<g${hit && bk ? `${l.id ? ` data-link="${esc(l.id)}"` : ''} data-bend="${esc(bk)}" data-mid="${r((x1 + x2) / 2)},${r((y1 + y2) / 2)}" style="cursor:${l.id ? 'pointer' : 'grab'}"` : ''}><rect x="${r(mx - w / 2)}" y="${r(my - 8)}" width="${r(w)}" height="16" rx="8" fill="#fff" stroke="${c}"/><text x="${r(mx)}" y="${r(my + 3.6)}" font-size="9" font-weight="600" text-anchor="middle" fill="${c}">${esc(cut(t, 26))}</text></g>`;
       }
     });
     return { body: lines + hits + labels, used: [...new Set(ok.filter((l) => LINK[l.type] || l.type !== 'auto').map((l) => (LINK[l.type] ? l.type : 'lan')))] };
@@ -796,9 +836,9 @@
     // ligação só aparece com as duas pontas na tela (a "cloud" do compacto não é desenhada, mas é ponta válida)
     const endOk = (id) => P[id] && layerOn(id);
     // peering entre redes: a rede já mostra a etiqueta "↔ outra-rede"; como linha só se pedir (👁 Camadas)
-    const auto = hide.auto ? [] : frag.edges.filter(([a, b, t]) => endOk(a) && endOk(b) && (t !== 'peering' || d.showPeering)).map(([a, b, t, label, nolabel]) => ({ a, b, type: t === 'peering' ? 'peering' : LINK[t] && t !== 'lan' ? t : 'auto', label, nolabel }));
+    const auto = hide.auto ? [] : frag.edges.filter(([a, b, t]) => endOk(a) && endOk(b) && (t !== 'peering' || d.showPeering)).map(([a, b, t, label, nolabel]) => ({ a, b, type: t === 'peering' ? 'peering' : LINK[t] && t !== 'lan' ? t : 'auto', label, nolabel, bk: [a, b, t].join('~') }));
     const manual = hide.links ? [] : ex.links.filter((l) => endOk(l.a) && endOk(l.b));
-    const Lb = linksSvg(auto, P, true, false, null, style === 'tree'), Lm = linksSvg(manual, P, true, opt.editor, opt.selLink, false, !!hide.labels);
+    const Lb = linksSvg(auto, P, true, opt.editor, null, style === 'tree', !!hide.labels, V.bends, true), Lm = linksSvg(manual, P, true, opt.editor, opt.selLink, false, !!hide.labels, V.bends, true);
     const areaBody = areas.map((a) => areaSvg(a, opt.editor, sel.has('area:' + a.id))).join('');
     // zona da cloud: a moldura acompanha o que está dentro dela (cabeçalho, saídas e redes) depois de arrastar
     let zoneBody = '', zoneBox = null;
@@ -836,9 +876,9 @@
 
   /** Desenho final (Detalhado/Compacto): itens de cima → topologia sincronizada → itens de baixo → legendas.
    *  Devolve as posições de tudo (pos) e o desenho de cada nó (frag), usados também para editar o estilo. */
-  function composeLayout(d, style) {
+  function composeLayout(d, style, editor) {
     const ex = extraOf(d);
-    const pos = {}, frag = { edges: [] };
+    const pos = {}, frag = { edges: [], hit: !!editor };
     const base = style === 'compact' ? compact(d, pos, frag) : tree(d, pos, frag);
     if (!base && !ex.items.length) return null;
     const ids = new Set(ex.items.map((i) => i.id));
@@ -867,7 +907,7 @@
     return { ex, pos, frag, base, Wt, y, top: T.body, baseBody, legend };
   }
   function compose(d, width, opt = {}) {
-    const C = composeLayout(d, styleOf(d));
+    const C = composeLayout(d, styleOf(d), opt.editor);
     if (!C) return emptySvg(width, d);
     let y = C.y;
     const L = linksSvg(C.ex.links, C.pos, false, opt.editor, opt.selLink);
@@ -1168,6 +1208,8 @@
         preview.focus({ preventScroll: true }); // Ctrl+Z em seguida desfaz a limpeza (e não outra coisa do book)
         BT.ui.toast('Quadro limpo: monte do zero com ＋ Equipamento. As redes da cloud só foram ocultadas (botão direito › Mostrar ocultos). Ctrl+Z desfaz.', { ms: 7000 });
       }
+      /** Desfaz a dobra de uma ligação (volta ao traçado automático). */
+      function straighten(bk) { const b = Object.assign({}, V().bends); if (!(bk in b)) return; delete b[bk]; V().bends = b; save(); }
       function duplicate(ids) {
         const ex = ensureEx(), P = positions(d); ensureLayout(); const made = [];
         ids.filter(isItem).forEach((id) => {
@@ -1182,10 +1224,17 @@
         const lk = t.closest('[data-link]'), node = t.closest('[data-node]'), area = t.closest('[data-area]');
         const at = toSvg(e), X = e.clientX, Y = e.clientY;
         closePop(); linking = false;
+        const bendEl = t.closest('[data-bend]'), bkey = bendEl && bendEl.getAttribute('data-bend'), bent = bkey && (V().bends || {})[bkey];
+        if (bendEl && !lk) {
+          return BT.ui.contextMenu(X, Y, [{ head: 'Ligação automática' },
+            { label: bent ? '↺ Endireitar ligação' : 'Arraste a linha para mover', onClick: () => bent && straighten(bkey), disabled: !bent },
+            Object.keys(V().bends || {}).length ? { label: '↺ Endireitar todas as ligações', onClick: () => { V().bends = {}; save(); } } : null]);
+        }
         if (lk) {
           const id = lk.getAttribute('data-link'), l = extraOf(d).links.find((x) => x.id === id); if (!l) return;
           selLink = id; sel.clear(); redraw(); drawTools();
           return BT.ui.contextMenu(X, Y, [{ head: 'Ligação' },
+            bent ? { label: '↺ Endireitar ligação', onClick: () => straighten(bkey) } : null,
             { label: '✏️ Tipo e rótulo…', onClick: () => linkPop(e, id) },
             { label: '⇄ Inverter o sentido', onClick: () => { [l.a, l.b] = [l.b, l.a]; extraBox && extraBox.refresh(); save(); } },
             ...Object.entries(LINK).filter(([k]) => k !== 'auto' && k !== l.type).slice(0, 4).map(([k, v]) => ({ label: '↪ Virar ' + v[0], onClick: () => { l.type = k; extraBox && extraBox.refresh(); save(); } })),
@@ -1238,7 +1287,7 @@
           { label: '☑ Selecionar tudo', onClick: () => { Object.keys(positions(d)).forEach((k) => sel.add(k)); redraw(); drawTools(); } },
           { label: '👁 Camadas…', onClick: () => layersMenu(tools.querySelector('.topo-layers') || preview) },
           hiddenCount() ? { label: `👁 Mostrar ocultos (${hiddenCount()})`, onClick: () => showHidden() } : null,
-          { label: '↺ Reorganizar', onClick: () => { if (isFree()) { d.layout = {}; freeze(d); } else V().layout = {}; sel.clear(); save(); } },
+          { label: '↺ Reorganizar', onClick: () => { if (isFree()) { d.layout = {}; freeze(d); } else V().layout = {}; V().bends = {}; sel.clear(); save(); } },
           diagram ? null : { label: '🧹 Limpar quadro (montar do zero)', onClick: () => clearBoard() }
         ]);
       }
@@ -1264,7 +1313,7 @@
           B(Math.round(zoom * 100) + '%', 'Voltar para 100%', () => setZoom(1)),
           B('+', 'Aumentar zoom (Ctrl + roda do mouse)', () => setZoom(zoom * 1.25), { 'aria-label': 'Aumentar zoom' }),
           h('span', { class: 'topo-sep' }),
-          B('↺ Reorganizar', isFree() ? 'Volta todos para a posição automática (dá para desfazer)' : 'Volta ao desenho automático do estilo (as áreas continuam; dá para desfazer)', () => { if (isFree()) { d.layout = {}; freeze(d); } else V().layout = {}; sel.clear(); save(); }),
+          B('↺ Reorganizar', isFree() ? 'Volta todos para a posição automática (dá para desfazer)' : 'Volta ao desenho automático do estilo (as áreas continuam; dá para desfazer)', () => { if (isFree()) { d.layout = {}; freeze(d); } else V().layout = {}; V().bends = {}; sel.clear(); save(); }),
           h('span', { class: 'topo-hint' }, linking ? `Clique no destino da ligação de “${cut(nameOf(one || ''), 24)}”.`
             : sel.size > 1 ? `${sel.size} selecionados · arraste para mover todos · ✏️ Editar ou 🗑️ Remover vale para todos`
               : one ? `${cut(nameOf(one), 26)} · puxe as bolinhas para ligar · duplo clique ${one.startsWith('area:') ? 'edita' : 'pega os filhos'}`
@@ -1311,7 +1360,35 @@
           preview.addEventListener('pointermove', mv); preview.addEventListener('pointerup', upR); preview.addEventListener('pointercancel', upR);
           return;
         }
-        // 3) clique numa ligação manual: edição de tipo e rótulo
+        // 3) ligação: arrastar move o meio dela (dobra, como no draw.io); duplo clique endireita; clique numa ligação
+        //    manual (sem arrastar) abre tipo e rótulo
+        const bendEl = t.closest('[data-bend]');
+        if (bendEl && !linking) {
+          e.preventDefault();
+          const bk = bendEl.getAttribute('data-bend'), mid = String(bendEl.getAttribute('data-mid') || '0,0').split(',').map(Number);
+          const now = Date.now(), dbl = 'bend:' + bk === lastDown.key && now - lastDown.t < 450; lastDown = { key: 'bend:' + bk, t: dbl ? 0 : now };
+          if (dbl) { straighten(bk); return; }
+          const M = bendEl.getScreenCTM().inverse(); const loc = (ev) => new DOMPoint(ev.clientX, ev.clientY).matrixTransform(M);
+          const p0 = loc(e), b0 = Object.assign({}, (V().bends || {})[bk]); let movedB = false;
+          dragVB = svgEl().getAttribute('viewBox').split(' ').map(Number);
+          preview.setPointerCapture(e.pointerId);
+          const mvB = (ev) => {
+            const p = loc(ev); if (!movedB && Math.hypot(p.x - p0.x, p.y - p0.y) < 4) return; movedB = true;
+            // o meio da ligação vai para onde o ponteiro está (partindo da dobra atual, se já tinha)
+            const dx = isFinite(b0.dx) ? b0.dx + p.x - p0.x : p.x - mid[0], dy = isFinite(b0.dy) ? b0.dy + p.y - p0.y : p.y - mid[1];
+            V().bends = Object.assign({}, V().bends, { [bk]: { dx: Math.round(dx / 5) * 5, dy: Math.round(dy / 5) * 5 } });
+            if (!raf) raf = requestAnimationFrame(() => { raf = 0; redraw(); });
+          };
+          const upB = (ev) => {
+            preview.removeEventListener('pointermove', mvB); preview.removeEventListener('pointerup', upB); preview.removeEventListener('pointercancel', upB);
+            dragVB = null;
+            if (movedB) { if (!isFree() && !d.styleByUser) { d.style = styleOf(d); d.styleByUser = true; } save(); return; }
+            if (lk) { selLink = lk.getAttribute('data-link'); sel.clear(); redraw(); drawTools(); linkPop(ev, selLink); }
+          };
+          preview.addEventListener('pointermove', mvB); preview.addEventListener('pointerup', upB); preview.addEventListener('pointercancel', upB);
+          return;
+        }
+        // clique numa ligação manual: edição de tipo e rótulo
         if (lk) { e.preventDefault(); selLink = lk.getAttribute('data-link'); sel.clear(); linking = false; redraw(); drawTools(); linkPop(e, selLink); return; }
         // 4) nó ou área: seleção e arraste (do grupo inteiro)
         const key = node ? node.getAttribute('data-node') : area ? 'area:' + area.getAttribute('data-area') : null;
@@ -1411,8 +1488,15 @@
       const subLbl = BT.ui.opt.check(subOn(), '🔀 Mostrar subnets', (on) => { d.style = styleOf(d); d.styleByUser = true; d.showSubnets = on; save(); });
       // Detalhado das clouds: com ou sem a zona da cloud (caminho de cada rede: NAT, internet, VPN); cada um guarda as suas posições
       const zoneable = () => d.provider !== 'vmware' && !((BT.data.providers || {})[d.provider] || {}).onprem;
-      const zoneLbl = BT.ui.opt.check(d.zone !== false, '☁️ Zona da cloud (caminhos NAT, internet, VPN)', (on) => { if (on) delete d.zone; else d.zone = false; d.style = styleOf(d); d.styleByUser = true; sel.clear(); closePop(); save(); });
-      const showSub = () => { subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; subLbl.input.checked = subOn(); zoneLbl.style.display = styleOf(d) === 'tree' && zoneable() ? '' : 'none'; zoneLbl.input.checked = d.zone !== false; };
+      const zoneLbl = BT.ui.opt.check(d.zone !== false, '☁️ Zona da cloud (caminhos NAT, internet, VPN)', (on) => { if (on) delete d.zone; else d.zone = false; d.style = styleOf(d); d.styleByUser = true; sel.clear(); closePop(); showSub(); save(); });
+      // zona da cloud: esconder tipos de caminho (testes, só internos: hub, peering…) e escolher quais linhas desenhar
+      const pathChecks = Object.entries(PATH).map(([k, [t]]) => BT.ui.opt.check(!pathOffOf(d).has(k), (k === 'none' ? 'Isolada' : t), (on) => {
+        const o = pathOffOf(d); if (on) o.delete(k); else o.add(k);
+        if (o.size) d.pathOff = [...o]; else delete d.pathOff; save();
+      }));
+      const pathRow = BT.ui.opt.group('Caminhos da subnet no desenho (desmarque para esconder etiquetas, linhas e saída)', pathChecks);
+      const linesRow = BT.ui.opt.group('Linhas das redes até as saídas', BT.ui.opt.radios(LINES.map(([k, t]) => [k, t]), linesOf(d), (k) => { if (k === 'all') delete d.pathLines; else d.pathLines = k; save(); }));
+      const showSub = () => { const z = styleOf(d) === 'tree' && zoneable() && d.zone !== false; pathRow.style.display = linesRow.style.display = z ? '' : 'none'; subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; subLbl.input.checked = subOn(); zoneLbl.style.display = styleOf(d) === 'tree' && zoneable() ? '' : 'none'; zoneLbl.input.checked = d.zone !== false; };
       // só Detalhado e Compacto (os dois já se editam arrastando); "Livre" só aparece no bloco que já estava nele, até trocar
       const STYLES = [['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']].concat(styleOf(d) === 'free' ? [['free', '✋ Livre (antigo)']] : []);
       const radios = BT.ui.opt.radios(STYLES, styleOf(d), (k) => { d.style = k; d.styleByUser = true; if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); });
@@ -1439,6 +1523,7 @@
         styleRow,
         tools, wrap,
         BT.ui.opt.group('Mostrar no desenho', [subLbl, BT.ui.opt.check(d.showGateways !== false, '🚪 Mostrar gateways', (on) => { d.showGateways = on; save(); })]),
+        pathRow, linesRow,
         nets.length ? list : null,
         BT.ui.opt.section('Itens e ligações manuais', [(extraBox = extraEditor(d, () => save(true)))])
       ]);

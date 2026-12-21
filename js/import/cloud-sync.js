@@ -101,6 +101,18 @@
     el.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">${T.tile(b[1], b[2])(0, 0, s, b[0])}</svg>`;
     return el;
   };
+  // Topologia: os mesmos logotipos como ícones de equipamento (categoria "🏷️ Fabricantes" da janela de ícones)
+  const brandArt = (k) => (x, y, S) => {
+    const at = (svg) => svg.replace('<svg ', `<svg x="${x}" y="${y}" `);
+    if (BT.brandLogos && BT.brandLogos.has(k)) { const s = Math.round(S * 0.86), o = (S - s) / 2; return `<rect x="${x}" y="${y}" width="${S}" height="${S}" rx="${Math.round(S / 5)}" fill="#fff" stroke="#e3e6f0"/>` + BT.brandLogos.svg(k, s).replace('<svg ', `<svg x="${x + o}" y="${y + o}" `); }
+    if (BT.brandIcons && BT.brandIcons.has(k)) return at(BT.brandIcons.svg(k, S));
+    const b = BRAND[k]; return BT.topoIcons && b ? BT.topoIcons.tile(b[1], b[2])(x, y, S, b[0]) : '';
+  };
+  if (BT.blocks && BT.blocks.topo && BT.topoIcons) {
+    const EQ = BT.blocks.topo.EQ, order = [...new Set(CATS.flatMap(([, ps]) => ps).concat(Object.keys(BRAND)))].filter((k) => BRAND[k]);
+    order.forEach((k) => { EQ['brand:' + k] = ['🏷️ ' + ((P()[k] || {}).display || BRAND[k][3]), BRAND[k][0], brandArt(k)]; });
+    if (!BT.topoIcons.CATS.some((c) => c.id === 'brands')) BT.topoIcons.CATS.splice(0, 0, { id: 'brands', label: '🏷️ Fabricantes', kinds: order.map((k) => 'brand:' + k) });
+  }
   /** Agrupa itens (ou chaves "aws~hml") pelas categorias, na ordem de CATS; grupos vazios saem. */
   const byCat = (keys) => CATS.map(([label, ps, sep]) => [label, keys.filter((k) => ps.includes(typeOf(k))), sep]).filter(([, l]) => l.length);
 
