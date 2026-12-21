@@ -491,7 +491,15 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   assert.ok(/INTERNET GATEWAY/.test(zn) && /TRANSIT GATEWAY/.test(zn) && />On-premises</.test(zn) && />Internet</.test(zn) && /stroke-dasharray="7 5"/.test(zn) && /AWS/.test(zn) && !/NaN|undefined/.test(zn)); ok('topologia em zona: saídas (IGW, TGW) dentro da zona da cloud; Internet e on-premises fora');
   const dr = JSON.parse(JSON.stringify(d));
   dr.model.networks[0].subnets = [{ name: 'pub', cidr: '10.0.1.0/24', egress: 'internet', via: 'igw-prd' }, { name: 'app', cidr: '10.0.2.0/24', egress: 'nat', via: 'nat-a', private: ['vpn'] }, { name: 'db', cidr: '10.0.3.0/24', egress: 'none', private: ['hub'] }];
-  const zr = T.svg(dr);
+  // visão resumida (padrão): só as linhas de hubs/firewall/VPN; NAT e internet ficam nas etiquetas
+  const zs = T.svg(dr);
+  assert.ok(/NAT GATEWAY/.test(zs) && />NAT · VPN</.test(zs) && !/stroke-dasharray="4 3"/.test(zs)); ok('topologia em zona: visão resumida (padrão) sem as linhas de NAT/internet, com as etiquetas');
+  // túneis repetidos hub ↔ on-premises: uma linha com "+N" na resumida; cada um com o seu rótulo na completa
+  const dt = JSON.parse(JSON.stringify(dr)); dt.model.links.push({ a: 'tgw', b: 'onprem', type: 'vpn', label: 'VPN · filial' });
+  assert.ok(/VPN · matriz \+1/.test(T.svg(dt)) && !/VPN · filial/.test(T.svg(dt)) && /VPN · filial/.test(T.svg(Object.assign({}, dt, { zoneView: 'full' }))));
+  // esconder um tipo de caminho: some a etiqueta
+  assert.ok(!/>NAT · VPN</.test(T.svg(Object.assign({}, dr, { pathOff: ['vpn'] }))) && />NAT</.test(T.svg(Object.assign({}, dr, { pathOff: ['vpn'] })))); ok('topologia em zona: túneis repetidos com +N (completa mostra todos) e tipos de caminho escondidos');
+  const zr = T.svg(Object.assign({}, dr, { zoneView: 'full' }));
   assert.ok(/NAT GATEWAY/.test(zr) && />NAT · VPN</.test(zr) && />TGW</.test(zr) && /nat-a · 1 rede/.test(zr) && /Saída NAT/.test(zr) && /stroke-dasharray="4 3"/.test(zr)); ok('topologia em zona: cada subnet mostra o caminho da rota (NAT · VPN, TGW) e a rede liga ao NAT Gateway');
   assert.ok(!/INTERNET GATEWAY/.test(T.svg(Object.assign({}, dr, { zone: false })))); ok('topologia: "Zona da cloud" desligada volta à árvore antiga');
   const dv = Object.assign(JSON.parse(JSON.stringify(dr)), { styleByUser: true, style: 'tree', views: { tree: { layout: { a: { x: 3, y: 3 } } }, zone: { layout: { b: { x: 900, y: 900 } } } } });
