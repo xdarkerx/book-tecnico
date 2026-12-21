@@ -833,7 +833,7 @@ Pelo botão **⚙️** no topo do editor ou **⚙️ Configurações** na tela d
 O botão **👤 Cliente** no topo do editor abre, em abas, tudo o que é do cliente e vale para todos os books dele:
 **🔑 Conexões**, **🤖 Book automático** e **🎨 CSS do cliente** (só administradores). Os dados da capa continuam em
 **Capa & Cliente**, na barra lateral, porque período, subtítulo e ambientes são de cada book.
-O menu **📥 Importar** junta tudo o que traz dados para o book: sincronizar, arquivo CSV/XLSX, ZIP e o modelo de ZIP.
+O menu **📥 Importar** junta tudo o que traz dados para o book: **Sincronizar** e **Arquivo…** (aceita ZIP baseline com vários CSV/XLSX, XLSX, CSV e JSON).
 
 ### 🤖 Book automático (gerar, salvar na rede e enviar por e-mail)
 Em **👤 Cliente › 🤖 Book automático** (no editor) ou **🧰 Mais › ⚙️ Configurações do cliente › 🤖 Book automático** (na página do cliente). Todo mês, no **dia e hora** escolhidos, o Book Técnico gera o book do

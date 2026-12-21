@@ -16,7 +16,7 @@
       targetBlockId: opts.targetBlockId || null,
       dest: { sectionId: null, newGroupId: '', newTitle: '', how: 'new', addKpi: true, addCharts: true, splitBy: '', title: '', note: false }
     };
-    const modal = BT.ui.modal.open({ title: '☁️ Importar dados de cloud', size: 'lg', body: h('div'), footer: [] });
+    const modal = BT.ui.modal.open({ title: W.targetBlockId ? '⬆ Importar arquivo na planilha' : '📄 Importar arquivo', size: 'lg', body: h('div'), footer: [] });
     const body = modal.body;
     const footer = modal.el.querySelector('.modal-ft') || modal.el.appendChild(h('div', { class: 'modal-ft' }));
 
@@ -36,11 +36,11 @@
 
     // ── Passo 1: arquivo ─────────────────────────────────
     function step1() {
-      const input = h('input', { type: 'file', accept: '.csv,.xlsx,.xls,.xlsm,.tsv,.txt,.json,.zip', hidden: true, onchange: (e) => e.target.files[0] && load(e.target.files[0]) });
+      const input = h('input', { type: 'file', accept: '.csv,.xlsx,.xls,.xlsm,.tsv,.txt,.json' + (W.targetBlockId ? '' : ',.zip'), hidden: true, onchange: (e) => e.target.files[0] && load(e.target.files[0]) });
       const zone = h('div', { class: 'wz-drop', onclick: () => input.click() }, [
         h('div', { class: 'di' }, '📂'),
-        h('div', { html: '<b>Clique</b> ou arraste o export da cloud aqui' }),
-        h('div', { class: 'wz-hint', html: 'CSV · XLSX · JSON — até 50 MB · ou um <b>.zip</b> com vários arquivos<br>OCI (inventário/resource search) · AWS (EC2, S3, VPC) · Azure (All resources, VMs) · GCP (Compute) · VMware (RVTools)' }),
+        h('div', { html: '<b>Clique</b> ou arraste o arquivo aqui' }),
+        h('div', { class: 'wz-hint', html: W.targetBlockId ? 'CSV · XLSX · JSON — até 50 MB<br>' + 'OCI (inventário/resource search) · AWS (EC2, S3, VPC) · Azure (All resources, VMs) · GCP (Compute) · VMware (RVTools)' : '<b>ZIP baseline</b> (vários CSV/XLSX) · XLSX · CSV · JSON — até 50 MB<br>OCI (inventário/resource search) · AWS (EC2, S3, VPC) · Azure (All resources, VMs) · GCP (Compute) · VMware (RVTools)' }),
         input
       ]);
       zone.addEventListener('dragover', (e) => { e.preventDefault(); zone.classList.add('ov'); });
