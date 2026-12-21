@@ -28,8 +28,18 @@
     if (params.cliente && !clientsCache.some((c) => c.slug === params.cliente)) { try { clientsCache = await BT.api.listClients(); } catch (e) {} }
     root.innerHTML = '';
     root.appendChild(h('div', { class: 'st-wrap' }, [header(params), h('div', { class: 'nv-body muted' }, 'Carregando…')]));
-    const body = params.cliente ? await clientView(params) : await clientsView();
-    root.querySelector('.nv-body').replaceWith(body);
+    let body;
+    // erro do servidor (ex.: banco fora do ar ou senha do MongoDB recusada): mostra o motivo em vez de ficar em "Carregando…"
+    try { body = params.cliente ? await clientView(params) : await clientsView(); }
+    catch (e) {
+      body = h('div', { class: 'nv-body nv-error', role: 'alert' }, [
+        h('h2', {}, 'Não foi possível carregar os clientes'),
+        h('p', { class: 'nv-error-msg' }, e.message || String(e)),
+        h('div', { class: 'nv-error-acts' }, [
+          h('button', { class: 'btn btn-primary btn-sm', onclick: () => show(params) }, '↻ Tentar de novo'),
+          h('button', { class: 'btn btn-ghost btn-sm', onclick: () => BT.editor.settings.open() }, '⚙️ Configurações')])]);
+    }
+    const slot = root.querySelector('.nv-body'); if (slot) slot.replaceWith(body);
   }
 
   function header(params) {

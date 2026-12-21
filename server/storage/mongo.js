@@ -33,7 +33,10 @@ async function connect(url, dbName) {
     try { await c.close(); } catch (x) { /* nada */ }
     // nenhum MongoDB nesta máquina: explica como ter um, em vez de só "ECONNREFUSED"
     const local = /ECONNREFUSED|ECONNRESET|timed out|Server selection/i.test(e.message) && /\/\/([^@/]*@)?(127\.0\.0\.1|localhost)(:27017)?\b/.test(url);
-    const hint = local ? ' — não há MongoDB rodando nesta máquina. Use o docker-compose do projeto (já sobe app + MongoDB) ou suba só o banco com: docker run -d --name book-mongo -p 27017:27017 docker.io/library/mongo:7' : '';
+    const auth = /Authentication failed|auth(entication)? error|requires authentication/i.test(e.message);
+    const hint = local ? ' — não há MongoDB rodando nesta máquina. Use o docker-compose do projeto (já sobe app + MongoDB) ou suba só o banco com: docker run -d --name book-mongo -p 27017:27017 docker.io/library/mongo:7'
+      // compose: o MongoDB cria o usuário só na 1ª subida (volume vazio); trocar MONGO_USER/MONGO_PASSWORD depois não muda o usuário que já existe
+      : auth ? ' — usuário ou senha recusados. No docker compose, o MongoDB cria o usuário só na primeira subida: volte no .env o MONGO_USER/MONGO_PASSWORD daquela vez (e rode "docker compose up -d" de novo) ou, se o banco ainda não tem nada que importe, apague o volume e recomece com "docker compose down -v" (APAGA os dados) e "docker compose up -d".' : '';
     throw httpError(503, `Não foi possível conectar ao MongoDB em ${maskUrl(url)}: ${e.message}${hint}`);
   }
   return c;

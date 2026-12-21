@@ -242,3 +242,9 @@ body.start-open{overflow:hidden}
 .src-search{display:flex;gap:8px;align-items:center;margin:0 0 10px}
 .src-search input{flex:1;min-width:0}
 .src-grid > [hidden],.src-row[hidden]{display:none}
+
+/* erro ao carregar (banco fora do ar, senha do MongoDB recusada…) */
+.nv-error { margin-top: 24px; padding: 20px 22px; border: 1px solid color-mix(in srgb, var(--danger, #dc2626) 45%, transparent); border-radius: 14px; background: color-mix(in srgb, var(--danger, #dc2626) 8%, transparent); max-width: 860px; }
+.nv-error h2 { margin: 0 0 8px; font-size: 18px; }
+.nv-error-msg { margin: 0 0 14px; white-space: pre-wrap; word-break: break-word; line-height: 1.5; }
+.nv-error-acts { display: flex; gap: 8px; flex-wrap: wrap; }
