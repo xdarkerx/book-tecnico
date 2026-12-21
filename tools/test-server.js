@@ -380,11 +380,9 @@ async function main() {
   assert.strictEqual((await call('PUT', '/api/settings', { defaults: { comparativo: true } }, bruno)).status, 200); ok('todos os usuários ajustam as opções de book');
   assert.strictEqual((await call('PUT', '/api/users', { id: list0.find((u) => u.username === 'admin').id, role: 'user' }, ana)).status, 400); ok('admin não remove o próprio acesso de admin');
   { const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
-    await call('PUT', '/api/settings', { defaults: { connIcons: { zabbix: PNG, aws: 'generic', gcp: 'genérico', glpi: 'data:image/svg+xml,<svg onload=alert(1)>', 'a b': PNG } } }, ana);
-    await call('PUT', '/api/settings', { defaults: { connIcons: { veeam: PNG } } }, bruno);
-    assert.deepStrictEqual((await call('GET', '/api/settings', null, bruno)).data.defaults.connIcons, { zabbix: PNG, aws: 'generic' });
-    await call('PUT', '/api/settings', { defaults: { connIcons: {} } }, ana); }
-  ok('ícones das conexões: só administradores trocam; só PNG em data URL ou "generic" e chaves válidas');
+    await call('PUT', '/api/settings', { defaults: { connIcons: { zabbix: PNG, aws: 'generic' } } }, ana);
+    assert.strictEqual((await call('GET', '/api/settings', null, bruno)).data.defaults.connIcons, undefined); }
+  ok('ícones das conexões são fixos: nem o administrador grava outro');
   // ── CSS do book: global e por cliente (todos leem; só administradores gravam) ──
   assert.strictEqual((await call('PUT', '/api/book-css', { css: '.bcov{background:red}' }, bruno)).status, 403);
   { const r = await call('PUT', '/api/client/options?cliente=acme', { versions: true, review: true }, bruno);

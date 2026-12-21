@@ -210,10 +210,8 @@ daquele ambiente; as dos outros ficam. Sem arquivo de baseline no ZIP, as planil
    categoria, só as conexões dela (a pesquisa vale dentro da categoria escolhida).
    Clique no cartão para ver só os campos daquela conexão; **← Todas as conexões** volta ao catálogo.
    Cada solução aparece com o **logotipo oficial** do fabricante (também na lista de fontes da sincronização), num
-   quadro branco. Ao abrir a conexão, um **administrador** pode trocar: **▦ Ícone genérico** (um ícone desenhado na cor
-   do fabricante), **🖼️ Enviar imagem** (PNG, JPG, WEBP, GIF ou SVG; vira um PNG de 128 px) ou **↺ Logotipo oficial**
-   para voltar. A escolha vale para todos os clientes. Soluções sem logotipo livre para uso (Commvault, CrowdStrike,
-   Sophos, Tenable, Wazuh, Zabbix e o SNMP) usam o ícone genérico até alguém enviar a imagem.
+   quadro branco. Os ícones são fixos (ninguém troca). Soluções sem logotipo livre para uso (Commvault, CrowdStrike,
+   Sophos, Tenable, Wazuh, Zabbix e o SNMP) têm um ícone desenhado na cor do fabricante.
    Os logotipos vêm dos pacotes públicos *gilbarbara/logos* (CC0), *Simple Icons* (CC0) e *devicon* (MIT) — gerados por
    `tools/gen-brand-logos.js` em `js/data/brand-logos.js`. As marcas pertencem aos fabricantes e aparecem só para
    identificar cada integração.

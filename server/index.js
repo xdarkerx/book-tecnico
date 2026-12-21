@@ -302,13 +302,9 @@ async function api(req, res, url) {
     case 'PUT /api/settings': {
       const b = await readBody(req);
       // padrões da equipe (o que vem marcado nos books novos e nas importações): só administradores, com login ligado
-      if (auth.enabled() && me && me.user.role !== 'admin' && b && b.defaults) { delete b.defaults.blockDefaults; delete b.defaults.importDefaults; delete b.defaults.connIcons; }
-      // ícones das soluções no catálogo de Conexões: PNG em data URL (até ~200 KB) ou 'generic' (ícone desenhado no lugar do logotipo oficial)
-      if (b && b.defaults && 'connIcons' in b.defaults) {
-        const src = b.defaults.connIcons; const ok = {};
-        if (src && typeof src === 'object') for (const [k, v] of Object.entries(src)) if (/^[a-z0-9]{2,20}$/.test(k) && typeof v === 'string' && (v === 'generic' || v.length < 280000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v))) ok[k] = v;
-        b.defaults.connIcons = ok;
-      }
+      if (auth.enabled() && me && me.user.role !== 'admin' && b && b.defaults) { delete b.defaults.blockDefaults; delete b.defaults.importDefaults; }
+      // os ícones das soluções no catálogo de Conexões são fixos (logotipo oficial): ninguém troca
+      if (b && b.defaults) delete b.defaults.connIcons;
       return send(res, 200, await storage.saveSettings(b));
     }
     case 'GET /api/settings/storage': return send(res, 200, await storage.status());

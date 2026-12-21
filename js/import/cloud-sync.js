@@ -89,37 +89,16 @@
     securescore: ['#0078d4', 'SCORE', 'shield', 'Microsoft', 'Microsoft Secure Score e as ações recomendadas.'],
     entra: ['#0078d4', 'ENTRA', 'shield', 'Microsoft', 'Contas sem MFA, inativas, convidados, admins e usuários em risco.']
   };
-  // logotipos enviados por um administrador (Configurações: defaults.connIcons = { chave: 'data:image/png;base64,…' })
-  let customLogos = {};
-  const LOGO_SRC = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
-  const loadLogos = async () => { try { const st = await BT.api.getSettings(); customLogos = (st && st.defaults && st.defaults.connIcons) || {}; } catch (e) { customLogos = {}; } };
-  /** Ícone da solução: a imagem enviada pelo admin; senão o logotipo oficial (js/data/brand-logos.js) — a menos que o admin
-   *  tenha escolhido o ícone genérico (connIcons[p] = 'generic') —; senão o ícone desenhado (brand-icons.js); senão a ficha. */
-  const logoMode = (p) => { const up = customLogos[p]; return up && LOGO_SRC.test(up) ? 'custom' : up === 'generic' ? 'generic' : BT.brandLogos && BT.brandLogos.has(p) ? 'official' : 'generic'; };
+  /** Ícone da solução (fixo, igual para todos): o logotipo oficial (js/data/brand-logos.js); sem ele, o ícone desenhado
+   *  na cor do fabricante (js/data/brand-icons.js); senão a ficha genérica. */
   const logoSvg = (p, s = 44) => {
     const el = h('span', { class: 'cx-card-logo', 'aria-hidden': 'true', style: { width: s + 'px', height: s + 'px' } });
-    const mode = logoMode(p);
-    if (mode === 'custom') { el.classList.add('custom'); el.appendChild(h('img', { src: customLogos[p], alt: '', width: s, height: s })); return el; }
-    if (mode === 'official') { el.classList.add('official'); el.innerHTML = BT.brandLogos.svg(p, Math.round(s * 0.7)); return el; }
+    if (BT.brandLogos && BT.brandLogos.has(p)) { el.classList.add('official'); el.innerHTML = BT.brandLogos.svg(p, Math.round(s * 0.7)); return el; }
     if (BT.brandIcons && BT.brandIcons.has(p)) { el.innerHTML = BT.brandIcons.svg(p, s); return el; }
     const b = BRAND[p]; const T = BT.topoIcons;
     if (!b || !T) return h('span', { class: 'cx-card-emoji', 'aria-hidden': 'true' }, (P()[p] || {}).icon || '🔌');
     el.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">${T.tile(b[1], b[2])(0, 0, s, b[0])}</svg>`;
     return el;
-  };
-  /** Imagem escolhida → PNG quadrado de 128 px (encaixada sem distorcer, fundo transparente). */
-  const toLogo = (file) => new Promise((ok, fail) => {
-    if (!/^image\/(png|jpe?g|webp|svg\+xml|gif)$/.test(file.type)) return fail(new Error('Escolha uma imagem PNG, JPG, WEBP, GIF ou SVG.'));
-    if (file.size > 4 * 1024 * 1024) return fail(new Error('Imagem grande demais (máx. 4 MB).'));
-    const url = URL.createObjectURL(file); const img = new Image();
-    img.onload = () => { const S = 128, c = document.createElement('canvas'); c.width = c.height = S; const k = Math.min(S / (img.naturalWidth || S), S / (img.naturalHeight || S)); const w = (img.naturalWidth || S) * k, hh = (img.naturalHeight || S) * k; c.getContext('2d').drawImage(img, (S - w) / 2, (S - hh) / 2, w, hh); URL.revokeObjectURL(url); ok(c.toDataURL('image/png')); };
-    img.onerror = () => { URL.revokeObjectURL(url); fail(new Error('Não deu para abrir a imagem.')); };
-    img.src = url;
-  });
-  const saveLogo = async (p, src) => {
-    const next = Object.assign({}, customLogos); if (src) next[p] = src; else delete next[p];
-    const st = await BT.api.saveSettings({ defaults: { connIcons: next } });
-    customLogos = (st && st.defaults && st.defaults.connIcons) || next;
   };
   /** Agrupa itens (ou chaves "aws~hml") pelas categorias, na ordem de CATS; grupos vazios saem. */
   const byCat = (keys) => CATS.map(([label, ps, sep]) => [label, keys.filter((k) => ps.includes(typeOf(k))), sep]).filter(([, l]) => l.length);
@@ -310,7 +289,6 @@
   }
 
   async function connections(clienteSlug, nome, startTab) {
-    await loadLogos();
     if (BT.api.mode !== 'server') return BT.ui.toast('Conexões exigem o servidor: rode "npm run dev".', { type: 'err', ms: 6000 });
     const data = await BT.api.getConnections(clienteSlug);
     data.nome = nome || data.nome || clienteSlug; data.providers = data.providers || {};
@@ -360,23 +338,9 @@
       formHead.replaceChildren(
         h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { view = 'list'; drawTabs(); showView(); } }, '← Todas as conexões'),
         h('span', { class: 'cx-form-title' }, [logoSvg(cur, 30), h('span', {}, [h('b', {}, P()[cur].display), BRAND[cur] ? h('small', {}, BRAND[cur][4]) : null])]),
-        h('span', { class: 'cx-row-st' + (st.on ? ' ok' : '') }, st.on ? '✓ Conectado' : 'Não configurado'),
-        // administrador: trocar o ícone pelo logotipo oficial da solução (vale para todos os clientes)
-        BT.auth && BT.auth.isAdmin ? (() => {
-          const mode = logoMode(cur); const hasOfficial = !!(BT.brandLogos && BT.brandLogos.has(cur));
-          const act = (label, title, val, msg) => h('button', { type: 'button', class: 'btn btn-ghost btn-xs', title, onclick: async () => { try { await saveLogo(cur, val); drawTabs(); BT.ui.toast(msg, { type: 'ok' }); } catch (e) { BT.ui.toast(e.message, { type: 'err' }); } } }, label);
-          return h('span', { class: 'cx-logo-acts' }, [
-            h('button', { type: 'button', class: 'btn btn-ghost btn-xs', title: 'Enviar outra imagem (PNG, JPG, SVG…): aparece no catálogo para todos', onclick: () => logoIn.click() }, '🖼️ Enviar imagem'),
-            mode !== 'generic' && (hasOfficial || mode === 'custom') ? act('▦ Ícone genérico', 'Usar o ícone desenhado no lugar do logotipo', hasOfficial ? 'generic' : null, 'Ícone genérico ✓') : null,
-            mode !== 'official' && hasOfficial ? act('↺ Logotipo oficial', 'Voltar ao logotipo oficial da solução', null, 'Logotipo oficial de volta ✓') : null,
-          ]);
-        })() : null);
+        h('span', { class: 'cx-row-st' + (st.on ? ' ok' : '') }, st.on ? '✓ Conectado' : 'Não configurado'));
     };
     const search = h('input', { class: 'inp cx-search', type: 'search', placeholder: '🔎 Pesquisar conexão (ex.: firewall, backup, aws, zabbix)', 'aria-label': 'Pesquisar conexão', oninput: (e) => { q = e.target.value; drawTabs(); } });
-    const logoIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml', hidden: true, onchange: async (e) => {
-      const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
-      try { await saveLogo(cur, await toLogo(f)); drawTabs(); BT.ui.toast(`Ícone de ${P()[cur].label} atualizado ✓`, { type: 'ok' }); } catch (err) { BT.ui.toast(err.message, { type: 'err' }); }
-    } });
     // filtros por categoria ao lado da pesquisa (Todas, Cloud, On-premises, Network, Backup, Monitoramento, Infosec…)
     const chips = h('div', { class: 'cx-chips', role: 'group', 'aria-label': 'Filtrar por categoria' },
       [['', '✦ Todas'], ...CATS.map(([label]) => [label, CAT_CHIP[label] || label])].map(([k, t]) => h('button', { type: 'button', class: 'cx-chip' + (k === catSel ? ' on' : ''), 'data-cat': k, 'aria-pressed': String(k === catSel), onclick: () => { catSel = k; drawTabs(); } }, t)));
@@ -642,7 +606,7 @@
       h('div', { class: 'cx-import' }, [
         h('button', { class: 'btn btn-sec btn-xs', onclick: () => fileIn.click() }, '📥 Importar chaves (arquivos)'),
         h('span', { class: 'cx-help', style: { margin: 0 } }, '~/.oci/config, .pem, CSV de access key da AWS, ~/.aws/credentials, JSON da conta de serviço GCP, JSON do service principal Azure'), fileIn]));
-    formView.append(formHead, form, result, logoIn);
+    formView.append(formHead, form, result);
     testBtn = h('button', { class: 'btn btn-ghost btn-sm', onclick: test }, '⚡ Testar conexão');
     showView();
     const m = BT.ui.modal.open({
@@ -986,7 +950,6 @@
     if (BT.api.mode !== 'server') return BT.ui.toast('Sincronizar exige o servidor: rode "npm run dev".', { type: 'err', ms: 6000 });
     const id = BT.store.sessionId; if (!id) return BT.ui.toast('Abra um book primeiro.');
     const key = BT.api.keyOf(id);
-    await loadLogos();
     const conns = await BT.api.getConnections(key.cliente);
     const provs = conns.providers || {};
     const configured = ORDER.flatMap((p) => accountsOf(provs, p)).filter((k) => isOn(provs[k]));
