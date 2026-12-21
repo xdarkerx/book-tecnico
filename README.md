@@ -209,7 +209,10 @@ daquele ambiente; as dos outros ficam. Sem arquivo de baseline no ZIP, as planil
    Monitoramento, Infosec e M365 / Workspace**. Em **Todas**, os cartões aparecem juntos em ordem de nome; ao clicar numa
    categoria, só as conexões dela (a pesquisa vale dentro da categoria escolhida).
    Clique no cartão para ver só os campos daquela conexão; **← Todas as conexões** volta ao catálogo.
-   As fichas são desenhos genéricos, não os logotipos oficiais dos fabricantes.
+   Cada solução tem um **ícone próprio** (gradiente na cor do fabricante e um desenho do que ela faz), também na lista
+   de fontes da sincronização. Não são os logotipos oficiais (marcas dos fabricantes): um **administrador** pode trocar
+   pelo logotipo de verdade em **🖼️ Trocar ícone**, ao abrir a conexão (PNG, JPG, WEBP, GIF ou SVG; vira um PNG de
+   128 px e vale para todos os clientes). **↺ Ícone padrão** volta ao desenho.
 2. No editor, use **📥 Importar › 🔄 Sincronizar**, escolha as clouds e o que buscar
    (servidores, storage, redes, backup, baseline, Geral, Security Score). Com muitas conexões, a caixa **🔎 Pesquisar fonte**
    filtra a lista e marca/desmarca só as encontradas. Na tela de revisão, confira o destino e escolha

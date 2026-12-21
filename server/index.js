@@ -301,7 +301,13 @@ async function api(req, res, url) {
     case 'PUT /api/settings': {
       const b = await readBody(req);
       // padrões da equipe (o que vem marcado nos books novos e nas importações): só administradores, com login ligado
-      if (auth.enabled() && me && me.user.role !== 'admin' && b && b.defaults) { delete b.defaults.blockDefaults; delete b.defaults.importDefaults; }
+      if (auth.enabled() && me && me.user.role !== 'admin' && b && b.defaults) { delete b.defaults.blockDefaults; delete b.defaults.importDefaults; delete b.defaults.connIcons; }
+      // logotipos das soluções no catálogo de Conexões: só PNG em data URL, até ~200 KB cada, chaves conhecidas
+      if (b && b.defaults && 'connIcons' in b.defaults) {
+        const src = b.defaults.connIcons; const ok = {};
+        if (src && typeof src === 'object') for (const [k, v] of Object.entries(src)) if (/^[a-z0-9]{2,20}$/.test(k) && typeof v === 'string' && v.length < 280000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v)) ok[k] = v;
+        b.defaults.connIcons = ok;
+      }
       return send(res, 200, await storage.saveSettings(b));
     }
     case 'GET /api/settings/storage': return send(res, 200, await storage.status());

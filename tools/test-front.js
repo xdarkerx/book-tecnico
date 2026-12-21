@@ -468,6 +468,13 @@ const h2 = defs.score.render(sec2, { target: 'web', state: {} });
 assert.ok(!/Recursos reprovados|>Região</.test(h2) && /Controle/.test(h2)); ok('Segurança: colunas vazias também saem das recomendações');
 assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state: {} }))); ok('Word: linhas alternadas com a cor da listra');
 
+// ícones das soluções (catálogo de Conexões): um para cada conexão, SVG válido com o nome curto
+{
+  load('brand-icons.js', 'data');
+  const keys = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'snmp', 'fortigate', 'pfsense', 'veeam', 'commvault', 'zabbix', 'glpi', 'wazuh', 'defender', 'm365', 'gws'];
+  assert.ok(keys.every((k) => BT.brandIcons.has(k) && /^<svg [^>]*viewBox="0 0 64 64"/.test(BT.brandIcons.svg(k, 40)) && /width="40"/.test(BT.brandIcons.svg(k, 40)) && !/NaN|undefined/.test(BT.brandIcons.svg(k))));
+  assert.strictEqual(BT.brandIcons.svg('nada'), ''); ok('ícones das soluções: um para cada conexão (SVG 64×64 no tamanho pedido)');
+}
 // topologia de rede: redes, hub, internet e on-prem no SVG; vazio some do book; redes ocultas saem do desenho
 {
   const T = BT.blocks.get('topology');

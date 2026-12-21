@@ -379,6 +379,12 @@ async function main() {
   assert.strictEqual((await call('GET', '/api/logs?kind=audit', null, bruno)).status, 403); assert.strictEqual((await call('GET', '/api/trash', null, bruno)).status, 403); ok('usuário comum não acessa áreas de admin (banco, usuários, logs, lixeira, conexões com senhas)');
   assert.strictEqual((await call('PUT', '/api/settings', { defaults: { comparativo: true } }, bruno)).status, 200); ok('todos os usuários ajustam as opções de book');
   assert.strictEqual((await call('PUT', '/api/users', { id: list0.find((u) => u.username === 'admin').id, role: 'user' }, ana)).status, 400); ok('admin não remove o próprio acesso de admin');
+  { const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+    await call('PUT', '/api/settings', { defaults: { connIcons: { zabbix: PNG, glpi: 'data:image/svg+xml,<svg onload=alert(1)>', 'a b': PNG } } }, ana);
+    await call('PUT', '/api/settings', { defaults: { connIcons: { veeam: PNG } } }, bruno);
+    assert.deepStrictEqual((await call('GET', '/api/settings', null, bruno)).data.defaults.connIcons, { zabbix: PNG });
+    await call('PUT', '/api/settings', { defaults: { connIcons: {} } }, ana); }
+  ok('logotipos das conexões: só administradores trocam; só PNG em data URL e chaves válidas');
   // ── CSS do book: global e por cliente (todos leem; só administradores gravam) ──
   assert.strictEqual((await call('PUT', '/api/book-css', { css: '.bcov{background:red}' }, bruno)).status, 403);
   { const r = await call('PUT', '/api/client/options?cliente=acme', { versions: true, review: true }, bruno);
