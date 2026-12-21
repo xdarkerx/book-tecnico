@@ -93,7 +93,12 @@
     return el;
   }
 
-  function removeBlock(block) {
+  async function removeBlock(block) {
+    // Preferências › Confirmar antes de excluir bloco (o desfazer do aviso continua valendo)
+    if (BT.ui.prefs && BT.ui.prefs.get('confirmDelete') && !BT.blocks.isEmpty(block)) {
+      const d = BT.blocks.get(block.type);
+      if (!(await BT.ui.modal.confirm(`Excluir o bloco "${d ? d.label : block.type}"?`, { okText: 'Excluir', danger: true, title: 'Excluir bloco' }))) return;
+    }
     const undo = S().removeBlock(block.id);
     const def = BT.blocks.get(block.type);
     BT.ui.toast(`Bloco "${def ? def.label : block.type}" excluído`, { action: undo });

@@ -17,9 +17,14 @@
     snmp:    { key: 'snmp',    label: 'Storage (SNMP)', display: 'Storages físicos via SNMP (Dell, Seagate, Synology, QNAP, TrueNAS)', icon: '🗄️', group: 'Localidade', color: '#0e7a50', tool: true },
     // vulnerabilidades (CVEs) dos servidores
     wazuh:   { key: 'wazuh',   label: 'Wazuh',      display: 'Wazuh (vulnerabilidades)',    icon: '🐺', group: 'Grupo de agentes', color: '#3595f2', tool: true },
-    defender: { key: 'defender', label: 'Defender', display: 'Microsoft Defender for Endpoint (vulnerabilidades)', icon: '🛡️', group: 'Grupo de dispositivos', color: '#0078d4', tool: true }
+    defender: { key: 'defender', label: 'Defender', display: 'Microsoft Defender for Endpoint (vulnerabilidades)', icon: '🛡️', group: 'Grupo de dispositivos', color: '#0078d4', tool: true },
+    // firewalls (Network) e ferramentas de backup
+    fortigate: { key: 'fortigate', label: 'FortiGate', display: 'Fortinet FortiGate (firewall)', icon: '🧱', group: 'VDOM', color: '#ee3124', tool: true },
+    pfsense: { key: 'pfsense', label: 'pfSense', display: 'pfSense (firewall)', icon: '🔥', group: 'Firewall', color: '#212121', tool: true },
+    veeam: { key: 'veeam', label: 'Veeam', display: 'Veeam Backup & Replication', icon: '🟢', group: 'Servidor de backup', color: '#00b336', tool: true },
+    commvault: { key: 'commvault', label: 'Commvault', display: 'Commvault (backup)', icon: '🟠', group: 'CommServe', color: '#e8590c', tool: true }
   };
-  BT.data.toolList = ['snmp', 'zabbix', 'glpi', 'wazuh', 'defender'];
+  BT.data.toolList = ['snmp', 'zabbix', 'glpi', 'wazuh', 'defender', 'fortigate', 'pfsense', 'veeam', 'commvault'];
   BT.data.providerList = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'm365', 'gws', 'generic'];
   BT.data.ICONS = ['📄','📋','👥','🔧','🌐','🖥️','🔒','💾','📦','🗄️','⚠️','📡','🚀','📌','☁️','🔶','⚡','🏢','📊','📈','🧩','🛡️','🔑','🧪','🗂️','📁','🧭','🕒','✅','❗','💡','🛠️','🔗','🧱','📝','🏷️'];
 })(window.BT);

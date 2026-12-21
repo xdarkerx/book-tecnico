@@ -202,9 +202,14 @@ daquele ambiente; as dos outros ficam. Sem arquivo de baseline no ZIP, as planil
 
 ### Dados de cloud direto das APIs (sem ZIP)
 1. No editor, clique em **👤 Cliente › 🔑 Conexões** (ou, na página do cliente, **🧰 Mais › ⚙️ Configurações do cliente › 🔑 Conexões**) e configure OCI, AWS, Azure e/ou GCP. Depois use **⚡ Testar conexão**.
+   As conexões aparecem numa **lista** (ícone, nome e situação: ✓ Conectado / Não configurado), agrupada por tipo, com
+   **🔎 pesquisa** (ex.: "firewall", "backup", "aws"). Clique numa conexão para ver só os campos dela; **← Todas as conexões** volta à lista.
 2. No editor, use **📥 Importar › 🔄 Sincronizar**, escolha as clouds e o que buscar
-   (servidores, storage, redes, backup, baseline, Geral, Security Score). Na tela de revisão, confira o destino e escolha
-   as linhas antes de aplicar.
+   (servidores, storage, redes, backup, baseline, Geral, Security Score). Com muitas conexões, a caixa **🔎 Pesquisar fonte**
+   filtra a lista e marca/desmarca só as encontradas. Na tela de revisão, confira o destino e escolha
+   as linhas antes de aplicar: a revisão também tem **pesquisa** (selecionar / desmarcar só os encontrados) e o
+   **⏱ Resumo da busca**, com o tempo, o número de itens e de linhas e os erros de cada conexão — útil para
+   diagnosticar clientes grandes.
 
 **Quais recursos:**
 - **Servidores, storage e redes:** escolha **Todos os recursos** ou **Só os criados no mês** do book (pela coluna
@@ -395,6 +400,35 @@ Os limites que geram recomendações (padrão CPU 80%, memória 80%, disco 85%) 
 dos triggers é a mesma do book original: falha de coleta, swap, latência de I/O, serviços parados e jobs de
 backup não contam como consumo. Sincronizar de novo **atualiza** os blocos, sem duplicar.
 
+**SLA do GLPI:** quando os chamados têm **Tempo para solução** (SLA do GLPI), a planilha ganha as colunas **Prazo (SLA)** e
+**SLA** (No prazo / Estourado) e os indicadores **No prazo (SLA)** e **1ª resposta (h)** (tempo médio até o chamado ser
+atendido). Para chamados sem SLA dá para definir um **prazo padrão em horas** (Configurações › Importação padrão ou
+Padrões da equipe; 0 = só o SLA do GLPI).
+
+**Período sem dados:** quando o Zabbix, o GLPI, o Veeam ou o Commvault não trazem nada no período, o book recebe um
+destaque "**Nenhum chamado / alerta / execução no período (datas). A coleta foi feita normalmente em …**" em vez de
+gráficos vazios — fica claro que não houve ocorrência, e não que a coleta falhou. Dá para desligar nos padrões.
+
+#### Firewalls (FortiGate e pfSense) — menu Network
+| Conexão | O que traz |
+|---|---|
+| **FortiGate** (URL, token de um *REST API Admin* somente leitura, VDOM opcional) | Painel do firewall (modelo, versão, CPU, memória, sessões), interfaces/VLANs com IP e status, túneis IPsec, regras com contador de acessos, licenças (FortiCare/FortiGuard) e firmware disponível. Lembre de liberar o IP do servidor em *Trusted hosts*. |
+| **pfSense** (URL, chave do pacote REST API v2 — ou usuário/senha; a v1 é usada automaticamente) | Painel, interfaces, gateways (perda/latência), IPsec e OpenVPN e as regras. |
+
+Os dois entram no menu **Network** (criado se o book não tiver): Firewall (painel), Endereçamento IP, VPN, Regras de
+firewall, Licenças e Links. Vários firewalls do mesmo cliente dividem as mesmas seções, com uma tabela por equipamento.
+Os **pontos de atenção** (regra "qualquer → qualquer", regras sem uso ou sem log, VPN fora do ar, licença vencendo,
+firmware desatualizado, link com falha) vão para Operações, com ação sugerida e prioridade.
+
+#### Backup (Veeam e Commvault) — menu Backup
+| Conexão | O que traz |
+|---|---|
+| **Veeam Backup & Replication** (URL do REST, porta 9419, usuário/senha) | Jobs com o último resultado, sessões do período (sucesso, aviso, falha por dia), repositórios com uso e status. |
+| **Commvault** (URL do Command Center/WebConsole, usuário/senha) | Jobs de backup do período por cliente/subclient, storage pools com capacidade e uso. |
+
+Gera indicadores (taxa de sucesso, jobs com falha, volume protegido), gráfico por dia, as planilhas de **Status dos
+backups** e **Consumo** (repositórios) e as **Falhas de backup** em Operações. Usa o mesmo período do Zabbix/GLPI.
+
 #### Microsoft 365
 Preenche o menu **Microsoft 365**: Geral, Licenças, Uso SharePoint & OneDrive, Exchange, Segurança (Microsoft Secure
 Score em %, administradores globais, contas sem MFA, SPF/DMARC/DKIM), Saúde dos serviços e as **Melhorias**. Há três jeitos:
@@ -453,6 +487,7 @@ copiado (⧉ próximo mês) mantém o que estava no original e os books antigos 
 | Cloud Security Score (todas as clouds) | Recomendações ligadas; problemas/alertas desligados; comparativo e evolução ligados (só aparecem com pontuação de um mês anterior) |
 | Topologia de rede | Detalhado |
 | Sincronização e importação | Zabbix só Desastre e Alta; servidores sem alerta de fora; riscos de segurança só Crítica e Alta; backup só políticas / agendamentos |
+| Firewalls, backup e chamados | Aviso de período sem dados ligado; planilha de regras do firewall marcada; prazo padrão do GLPI 0 (só o SLA do GLPI) |
 
 Quem salvar os próprios padrões em **Usuário › Importação padrão** usa os dele (com **↺ Voltar ao padrão da equipe**).
 
@@ -686,7 +721,9 @@ desmarcado. "Outros CSVs do export" faz os demais virem marcados.
 Pelo botão **⚙️** no topo do editor ou **⚙️ Configurações** na tela de clientes.
 
 **Usuário** (todos):
-- **Preferências:** tema claro, escuro ou igual ao sistema. Com login, a escolha fica no seu usuário (vale em qualquer computador).
+- **Preferências:** tema claro, escuro ou igual ao sistema, e **🖥️ Interface**: densidade (confortável/compacta),
+  tamanho do texto, largura da área de edição, o que abrir ao entrar (lista de clientes ou o último book editado),
+  confirmar antes de excluir um bloco preenchido e reduzir animações. Com login, as escolhas ficam no seu usuário (vale em qualquer computador).
 - **Opções de book:** template padrão, menus/seções de cada template, menus extras e comparativo mensal (valem para os novos books de todos).
 
 **Administrador** (só aparece para admins; com o login desligado, todos são admin):

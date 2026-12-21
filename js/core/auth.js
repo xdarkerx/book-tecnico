@@ -59,6 +59,7 @@
       if (A.info.enabled && !A.info.user) { screen(A.info.needsSetup ? 'setup' : 'login', err); return false; }
       const pref = A.info.user && A.info.user.prefs && A.info.user.prefs.theme;
       if (pref && BT.ui.theme && pref !== BT.ui.theme.choice()) BT.ui.theme.set(pref, { remote: false }); // tema salvo no usuário
+      if (A.info.user && A.info.user.prefs && A.info.user.prefs.ui && BT.ui.prefs) BT.ui.prefs.fromUser(A.info.user.prefs.ui); // interface salva no usuário
       return true;
     },
     async logout() {

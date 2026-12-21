@@ -49,15 +49,14 @@
     return { fixed, managed, summary };
   }
 
-  const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'm365', 'gws', 'snmp', 'zabbix', 'glpi', 'wazuh', 'defender'];
+  const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'm365', 'gws', 'snmp', 'fortigate', 'pfsense', 'veeam', 'commvault', 'zabbix', 'glpi', 'wazuh', 'defender'];
   // categorias das fontes (abas das Conexões e fontes da sincronização)
   // Microsoft 365 e Google Workspace ficam por último e separados: poucos clientes usam
   const CATS = [['Cloud', ['oci', 'aws', 'azure', 'gcp']], ['On-premises', ['vmware', 'ovm', 'snmp']],
+    ['Network e firewall', ['fortigate', 'pfsense']], ['Backup', ['veeam', 'commvault']],
     ['Monitoramento e segurança', ['zabbix', 'glpi', 'wazuh', 'defender']], ['Microsoft 365 e Google Workspace', ['m365', 'gws'], 'sep']];
   /** Agrupa itens (ou chaves "aws~hml") pelas categorias, na ordem de CATS; grupos vazios saem. */
   const byCat = (keys) => CATS.map(([label, ps, sep]) => [label, keys.filter((k) => ps.includes(typeOf(k))), sep]).filter(([, l]) => l.length);
-  /** Bloco de uma categoria: título pequeno em cima e os botões numa grade de 4 colunas (alinhados entre as categorias). */
-  const catBlock = (label, kids, sep) => h('div', { class: 'src-cat' + (sep ? ' src-cat-sep' : '') }, [h('div', { class: 'src-cat-lbl' }, label), h('div', { class: 'src-grid' }, kids)]);
 
   // Google Workspace: escopos da delegação em todo o domínio (iguais a server/cloud/gws.js › SCOPES)
   const GWS_SCOPES = ['admin.directory.user.readonly', 'admin.directory.domain.readonly', 'admin.directory.customer.readonly', 'admin.reports.usage.readonly', 'apps.licensing', 'apps.alerts'].map((x) => 'https://www.googleapis.com/auth/' + x).join(',');
@@ -129,6 +128,26 @@
       fields: [['url', 'URL da API do manager', 'https://wazuh.empresa.com:55000'], ['user', 'Usuário da API', 'wazuh-wui'], ['password', 'Senha', '', 'secret'], ['group', 'Grupo de agentes (opcional)', 'default'],
         ['indexerUrl', 'URL do indexer (Wazuh 4.8+)', 'https://wazuh.empresa.com:9200'], ['indexerUser', 'Usuário do indexer (vazio = o da API)', 'admin'], ['indexerPassword', 'Senha do indexer', '', 'secret'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
     },
+    fortigate: {
+      help: 'Preenche o <b>Network</b>: painel do firewall (modelo, versão, CPU/memória, sessões, regras, VPNs e licenças), <b>Endereçamento IP</b> (interfaces), <b>VPN Site-to-Site</b> (túneis IPsec), as <b>regras de firewall</b> com o contador de acessos e os <b>pontos de atenção</b> (regras "qualquer → qualquer", sem uso ou sem log, VPN fora do ar, licença vencendo, firmware desatualizado). No FortiGate: <i>System › Administrators › Create New › REST API Admin</i> com um perfil <b>somente leitura</b> e o IP deste servidor em <i>Trusted hosts</i>.',
+      fields: [['url', 'URL do FortiGate', 'https://fw.empresa.com:443'], ['apiToken', 'Token da API (REST API Admin)', '', 'secret'], ['vdom', 'VDOM (opcional)', 'root'],
+        ['licenseDays', 'Avisar licença que vence em até (dias)', '30'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    pfsense: {
+      help: 'Preenche o <b>Network</b> igual ao FortiGate: painel do firewall, interfaces, <b>gateways</b> (links e perda de pacotes), túneis IPsec/OpenVPN, regras e pontos de atenção. O pfSense não tem API nativa: instale o pacote <b>REST API</b> (<i>System › Package Manager</i>) e crie uma chave em <i>System › REST API › Keys</i> — ou informe um usuário com o privilégio da API. A versão 1 do pacote também funciona.',
+      fields: [['url', 'URL do pfSense', 'https://pfsense.empresa.com'], ['apiKey', 'Chave da API (REST API › Keys)', '', 'secret'], ['user', 'ou usuário', ''], ['password', 'senha', '', 'secret'],
+        ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    veeam: {
+      help: 'Preenche o <b>Backup</b>: indicadores (taxa de sucesso, jobs, repositórios), gráfico das execuções por dia, <b>Status dos backups</b> (cada job com a última execução, resultado e duração), <b>Consumo</b> dos repositórios, <b>Falhas de backup</b> do período e os <b>pontos de atenção</b>. A API REST fica no servidor do Veeam Backup &amp; Replication (v12 ou mais novo), porta <b>9419</b>. Um usuário com a função <b>Backup Viewer</b> basta.',
+      fields: [['url', 'URL da API do Veeam', 'https://vbr.empresa.local:9419'], ['user', 'Usuário', 'DOMINIO\\leitura'], ['password', 'Senha', '', 'secret'],
+        ['repoWarn', 'Avisar repositório acima de (% usado)', '85'], ['apiVersion', 'Versão da API (avançado)', '1.1-rev0'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    commvault: {
+      help: 'Preenche o <b>Backup</b> igual ao Veeam: indicadores, execuções por dia, status de cada cliente/subclient, storage pools, falhas e pontos de atenção. Use a URL da API do Web Server (<code>…/webconsole/api</code> ou <code>…/commandcenter/api</code>) e um usuário com permissão de <b>visualização</b> nos clientes e jobs.',
+      fields: [['url', 'URL da API do Commvault', 'https://commserve.empresa.com/webconsole/api'], ['user', 'Usuário', ''], ['password', 'Senha', '', 'secret'],
+        ['repoWarn', 'Avisar storage pool acima de (% usado)', '85'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
     defender: {
       help: 'Preenche <b>Vulnerabilidades</b> com os CVEs dos dispositivos do <b>Microsoft Defender for Endpoint</b> (gerenciamento de vulnerabilidades). Crie um <b>App Registration</b> com a permissão de <b>aplicativo</b> <code>Vulnerability.Read.All</code> da API <i>WindowsDefenderATP</i> e dê o consentimento de administrador. Para os CVEs das VMs pelo <b>Defender for Cloud</b>, use a conexão Azure com a opção Vulnerabilidades.',
       fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['deviceGroup', 'Grupo de dispositivos (filtra pelo nome, opcional)', '']]
@@ -186,17 +205,54 @@
     data.nome = nome || data.nome || clienteSlug; data.providers = data.providers || {};
     let cur = typeOf(startTab || 'oci');
     let curKey = cur; // conta aberta dentro da aba
-    const tabs = h('div', { class: 'cx-tabs' });
+    // duas telas: a lista de conexões (com pesquisa) e o formulário da conexão clicada — evita mostrar tudo de uma vez
+    let view = startTab ? 'form' : 'list';
+    let q = '';
+    const tabs = h('div', { class: 'cx-list', role: 'list' });
     const form = h('div', { class: 'cx-form' });
     const result = h('div');
+    const listView = h('div', { class: 'cx-list-view' });
+    const countEl = h('span', { class: 'cx-list-count muted', 'aria-live': 'polite' });
+    const formView = h('div', { class: 'cx-form-view' });
+    const formHead = h('div', { class: 'cx-form-head' });
+    const fold = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const summaryOf = (p) => {
+      const keys = accountsOf(data.providers, p); const on = keys.filter((k) => isOn(data.providers[k]));
+      return { on: on.length };
+    };
+    const openForm = (p) => { cur = p; curKey = p; view = 'form'; drawTabs(); drawForm(); showView(); };
     const drawTabs = () => {
       tabs.innerHTML = '';
-      byCat(ORDER).forEach(([label, ps, sep]) => tabs.appendChild(catBlock(label, ps.map((p) => {
-        const n = accountsOf(data.providers, p).length; const on = accountsOf(data.providers, p).some((k) => isOn(data.providers[k]));
-        return h('button', { class: 'src-tile' + (p === cur ? ' on' : ''), 'aria-pressed': String(p === cur), title: on ? 'Conectado' : 'Não configurado', onclick: () => { cur = p; curKey = p; drawTabs(); drawForm(); } },
-          [h('span', { class: 'src-ic', 'aria-hidden': 'true' }, P()[p].icon), h('span', { class: 'src-name', title: P()[p].label }, P()[p].label + (n > 1 ? ` (${n})` : '')), h('span', { class: 'dot' + (on ? ' ok' : '') })]);
-      }), sep)));
-
+      const words = fold(q).split(/\s+/).filter(Boolean);
+      const hit = (p) => { const hay = fold([P()[p].label, P()[p].display, (CATS.find(([, ps]) => ps.includes(p)) || [''])[0]].join(' ')); return words.every((w) => hay.includes(w)); };
+      let shown = 0;
+      byCat(ORDER.filter(hit)).forEach(([label, ps, sep]) => {
+        tabs.appendChild(h('div', { class: 'cx-list-cat' + (sep ? ' src-cat-sep' : '') }, label));
+        ps.forEach((p) => {
+          shown++;
+          const st = summaryOf(p);
+          tabs.appendChild(h('button', { type: 'button', role: 'listitem', class: 'cx-row' + (st.on ? ' on' : ''), onclick: () => openForm(p), title: 'Abrir a conexão ' + P()[p].label }, [
+            h('span', { class: 'cx-row-ic', 'aria-hidden': 'true' }, P()[p].icon),
+            h('span', { class: 'cx-row-txt' }, [h('b', {}, P()[p].label), h('small', {}, P()[p].display)]),
+            h('span', { class: 'cx-row-st' + (st.on ? ' ok' : '') }, st.on ? `✓ ${st.on > 1 ? st.on + ' contas' : 'Conectado'}` : 'Não configurado'),
+            h('span', { class: 'cx-row-go', 'aria-hidden': 'true' }, '›')]));
+        });
+      });
+      countEl.textContent = `${ORDER.filter((p) => summaryOf(p).on).length} de ${ORDER.length} conectadas`;
+      if (!shown) tabs.appendChild(h('div', { class: 'cx-help', style: { margin: '10px 4px' } }, `Nenhuma conexão encontrada para "${q}".`));
+      // formulário aberto: cabeçalho com o provedor e o estado
+      const st = summaryOf(cur);
+      formHead.replaceChildren(
+        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { view = 'list'; drawTabs(); showView(); } }, '← Todas as conexões'),
+        h('span', { class: 'cx-form-title' }, [h('span', { 'aria-hidden': 'true' }, P()[cur].icon + ' '), P()[cur].display]),
+        h('span', { class: 'cx-row-st' + (st.on ? ' ok' : '') }, st.on ? '✓ Conectado' : 'Não configurado'));
+    };
+    const search = h('input', { class: 'inp cx-search', type: 'search', placeholder: '🔎 Pesquisar conexão (ex.: firewall, backup, aws, zabbix)', 'aria-label': 'Pesquisar conexão', oninput: (e) => { q = e.target.value; drawTabs(); } });
+    let testBtn = null;
+    const showView = () => {
+      listView.hidden = view !== 'list'; formView.hidden = view !== 'form';
+      if (testBtn) testBtn.hidden = view !== 'form';
+      if (view === 'list') setTimeout(() => search.focus(), 0);
     };
     const drawForm = () => {
       if (!data.providers[curKey]) curKey = cur;
@@ -437,7 +493,7 @@
       e.target.value = '';
       if (!got.length) return BT.ui.toast('Nenhuma credencial reconhecida nos arquivos.', { type: 'err' });
       const nc = ORDER.find((p) => got.includes(P()[p].label)) || cur; if (nc !== cur) { cur = nc; curKey = nc; }
-      drawTabs(); drawForm();
+      view = 'form'; drawTabs(); drawForm(); showView();
       BT.ui.toast(`Chaves importadas: ${[...new Set(got)].join(', ')} — confira e clique em Salvar.`, { type: 'ok', ms: 6000 });
     } });
     const save = async () => { await BT.api.saveConnections(clienteSlug, data); drawTabs(); };
@@ -447,14 +503,20 @@
       catch (e) { result.innerHTML = ''; result.appendChild(h('div', { class: 'cx-result err' }, '✕ ' + e.message)); }
     };
     drawTabs(); drawForm();
+    listView.append(
+      h('div', { class: 'cx-list-top' }, [search, countEl]),
+      tabs,
+      h('div', { class: 'cx-import' }, [
+        h('button', { class: 'btn btn-sec btn-xs', onclick: () => fileIn.click() }, '📥 Importar chaves (arquivos)'),
+        h('span', { class: 'cx-help', style: { margin: 0 } }, '~/.oci/config, .pem, CSV de access key da AWS, ~/.aws/credentials, JSON da conta de serviço GCP, JSON do service principal Azure'), fileIn]));
+    formView.append(formHead, form, result);
+    testBtn = h('button', { class: 'btn btn-ghost btn-sm', onclick: test }, '⚡ Testar conexão');
+    showView();
     const m = BT.ui.modal.open({
       title: BT.editor.client.title({ slug: clienteSlug, nome: data.nome }), size: 'md',
-      body: [BT.editor.client.bar({ slug: clienteSlug, nome: data.nome }, 'conn'), tabs, h('div', { class: 'cx-import' }, [
-        h('button', { class: 'btn btn-sec btn-xs', onclick: () => fileIn.click() }, '📥 Importar chaves (arquivos)'),
-        h('span', { class: 'cx-help', style: { margin: 0 } }, '~/.oci/config, .pem, CSV de access key da AWS, ~/.aws/credentials, JSON da conta de serviço GCP, JSON do service principal Azure'), fileIn]),
-        form, result,
+      body: [BT.editor.client.bar({ slug: clienteSlug, nome: data.nome }, 'conn'), listView, formView,
         h('div', { class: 'cx-help', style: { marginTop: '12px' } }, '🔒 As credenciais ficam apenas no servidor (pasta data/connections). O navegador recebe os segredos mascarados.')],
-      footer: [h('button', { class: 'btn btn-ghost btn-sm', onclick: test }, '⚡ Testar conexão'), h('span', { class: 'spacer' }),
+      footer: [testBtn, h('span', { class: 'spacer' }),
         h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Fechar'),
         h('button', { class: 'btn btn-primary btn-sm', onclick: async () => { await save(); m.close(); BT.ui.toast('Conexões salvas ✓', { type: 'ok' }); } }, 'Salvar')]
     });
@@ -515,7 +577,9 @@
       items.push(Object.assign({}, base, {
         id: BT.uid('zi'), kind: 'blocks', path: 'GLPI · Indicadores e gráficos de chamados', destTitle: 'Incidentes', origin: 'glpi-tickets', entry: { name: 'Incidentes' },
         blocks: [
-          { type: 'kpi', data: { title: `Chamados (${g.periodLabel})`, items: [{ label: 'Chamados', value: String(g.total) }, { label: 'Incidentes', value: String(g.incidentes) }, { label: 'Requisições', value: String(g.requisicoes) }, { label: 'Resolvidos', value: String(g.resolvidos) }, { label: 'Em aberto', value: String(g.abertos) }, { label: 'Backlog anterior', value: String(g.backlog) }, ...(g.mttrHoras != null ? [{ label: 'Tempo médio (h)', value: String(g.mttrHoras) }] : [])] } },
+          { type: 'kpi', data: { title: `Chamados (${g.periodLabel})`, items: [{ label: 'Chamados', value: String(g.total) }, { label: 'Incidentes', value: String(g.incidentes) }, { label: 'Requisições', value: String(g.requisicoes) }, { label: 'Resolvidos', value: String(g.resolvidos) }, { label: 'Em aberto', value: String(g.abertos) }, { label: 'Backlog anterior', value: String(g.backlog) }, ...(g.mttrHoras != null ? [{ label: 'Tempo médio (h)', value: String(g.mttrHoras) }] : []),
+            ...(g.sla ? [{ label: 'No prazo (SLA)', value: fmtPct(g.sla.pct), sub: `${g.sla.late} de ${g.sla.total} estourado(s)` }] : []),
+            ...(g.firstResponseHours != null ? [{ label: '1ª resposta (h)', value: String(g.firstResponseHours).replace('.', ',') }] : [])] } },
           chart('Chamados por status', 'donut', ent(g.byStatus).map((e) => e[0]), [{ name: 'Chamados', values: ent(g.byStatus).map((e) => e[1]) }], { height: 220 }),
           chart('Chamados por categoria', 'bar', ent(g.byCategory).slice(0, 10).map((e) => e[0]), [{ name: 'Chamados', values: ent(g.byCategory).slice(0, 10).map((e) => e[1]) }]),
           chart('Abertos × resolvidos por dia', 'line', g.perDay.map((d) => d.label), [{ name: 'Abertos', values: g.perDay.map((d) => d.abertos) }, { name: 'Resolvidos', values: g.perDay.map((d) => d.resolvidos) }])
@@ -523,9 +587,19 @@
       }));
       items.push(dataItem(res.sheets.tickets, 'Incidentes', 'Incidentes', 'Chamados do período'));
     }
-    // período sem nada (0 chamados, nenhum alerta): não cria gráfico vazio
+    if (p === 'fortigate' || p === 'pfsense') items.push(...firewallItems(p, res, opts, base, dataItem, chart));
+    if (p === 'veeam' || p === 'commvault') items.push(...backupItems(p, res, opts, base, dataItem, chart));
+    // período sem nada (0 chamados, nenhum alerta, nenhuma execução): não cria gráfico vazio;
+    // no lugar entra um aviso "Nenhum … no período" (dá para desligar em Padrões da equipe / Importação padrão)
     const hasData = (b) => b.type !== 'chart' || (b.data.labels.length && b.data.series.some((s) => s.values.some((v) => Number(v))));
-    items.forEach((it) => { if (it.kind === 'blocks' && /^(zabbix|glpi)$/.test(p)) it.blocks = it.blocks.filter(hasData); });
+    const EMPTY = { zabbix: ['nenhum alerta', (r) => !r.summary.totalAlerts], glpi: ['nenhum chamado', (r) => !r.summary.total && !r.summary.backlog],
+      veeam: ['nenhuma execução de backup', (r) => !r.summary.sessions.total], commvault: ['nenhuma execução de backup', (r) => !r.summary.sessions.total] };
+    const notice = (BT.auth && BT.auth.importDefaults ? BT.auth.importDefaults() : {}).emptyNotice !== false;
+    items.forEach((it) => {
+      if (it.kind !== 'blocks' || !EMPTY[p]) return;
+      it.blocks = it.blocks.filter(hasData);
+      if (notice && EMPTY[p][1](res)) it.blocks.push({ type: 'callout', data: { tone: 'ok', title: '', html: `<p>${P()[p].label}: ${EMPTY[p][0]} no período (${BT.esc(res.summary.periodLabel || '')}). A coleta foi feita normalmente em ${BT.esc(res.summary.fetchedAt || '')}.</p>` } });
+    });
     if (p === 'snmp' && res.summary && (res.summary.devices || []).length) {
       // storages físicos: menu Storage Físico › SAN / NAS / On-Premises (cria o menu se o book não tiver)
       const onprem = { groupHint: 'storage fisico', groupNew: { title: 'Storage Físico', icon: '🗄️' }, sourceLabel: 'SNMP dos storages' };
@@ -552,6 +626,68 @@
   /** Planilhas de uma cloud (do servidor ou do ZIP do baseline) → itens da revisão, iguais aos da sincronização:
    *  Geral › Tenant, topologia, painéis (backup, VMs, Object Storage), auto scaling separado, Cloud Security Score…
    *  c = { label, account, primary, k (chave da conexão), key (book), pf (escolhas), vsev (severidades de CVE) } */
+  // book sem os menus do template Network / Backup (ex.: Infra Cloud): os dados entram num menu próprio
+  const NET_GROUP = { title: 'Network', icon: '🧱' }, BK_GROUP = { title: 'Backup', icon: '💾' };
+  const fmtPct = (v) => (v == null ? '—' : String(v).replace('.', ',') + '%');
+  /** Firewall (FortiGate, pfSense) → Network: painel (indicadores + pontos de atenção + gráficos), interfaces, VPNs, regras, licenças e recomendações. */
+  function firewallItems(p, res, opts, base, dataItem, chart) {
+    const f = res.summary; const many = String(opts.key || '').includes('~');
+    const sfx = many ? ` (${f.device})` : '';
+    // tableTitle: cada firewall tem a sua planilha (dois firewalls na mesma seção não se sobrescrevem na próxima sincronização)
+    const one = (sheet, destTitle, hint, label, extra = {}) => (sheet && sheet.rows.length ? [Object.assign(dataItem(sheet, destTitle + sfx, hint + sfx, label), { groupHint: extra.group || 'equipamentos', groupNew: NET_GROUP, tableTitle: sheet.name, adoptEmpty: true, shareSection: true }, extra.more || {})] : []);
+    const att = (res.sheets.recommendations || { rows: [] }).rows;
+    const kpis = [
+      { label: 'Versão', value: f.version || '—', sub: f.model || f.vendor },
+      ...(f.cpu != null ? [{ label: 'CPU', value: fmtPct(f.cpu) }] : []), ...(f.mem != null ? [{ label: 'Memória', value: fmtPct(f.mem) }] : []),
+      ...(f.sessions != null ? [{ label: 'Sessões', value: String(f.sessions) }] : []),
+      { label: 'Regras ativas', value: String(f.rules.enabled), sub: f.rules.disabled ? `${f.rules.disabled} desativada(s)` : '' },
+      ...(f.vpn.total ? [{ label: 'VPNs no ar', value: `${f.vpn.up}/${f.vpn.total}` }] : []),
+      ...(f.gateways.total ? [{ label: 'Links com falha', value: String(f.gateways.down) }] : []),
+      { label: 'Pontos de atenção', value: String(f.attention) }];
+    const blocks = [
+      { type: 'kpi', data: { title: `${f.vendor} · ${f.device}`, items: kpis } },
+      att.length ? { type: 'callout', data: { tone: att.some((r) => r.Prioridade === 'Alta') ? 'risk' : 'warn', title: 'Pontos de atenção', html: '<ul>' + att.slice(0, 8).map((r) => `<li><b>${BT.esc(r.Item)}:</b> ${BT.esc(r['Situação'])}</li>`).join('') + '</ul>' } }
+        : { type: 'callout', data: { tone: 'ok', title: '', html: `<p>${BT.esc(f.vendor)} ${BT.esc(f.device)}: nenhum ponto de atenção encontrado (regras, VPNs, links, licenças e firmware).</p>` } },
+      chart('Regras ativas por ação', 'donut', ['Permitir', 'Bloquear'], [{ name: 'Regras', values: [f.rules.byAction.Permitir, f.rules.byAction.Bloquear] }], { height: 200 }),
+      f.rules.total ? chart('Saúde das regras', 'bar', ['Qualquer → qualquer', 'Sem uso', 'Sem log', 'Desativadas'], [{ name: 'Regras', values: [f.rules.anyAny, f.rules.unused || 0, f.rules.noLog, f.rules.disabled] }], { height: 200 }) : null
+    ].filter(Boolean);
+    return [
+      Object.assign({}, base, { id: BT.uid('zi'), kind: 'blocks', path: `${P()[p].label} · Painel do firewall (${f.device})`, destTitle: 'Firewall' + sfx, newTitleHint: 'Firewall' + sfx, groupHint: 'equipamentos', groupNew: NET_GROUP, shareSection: true, origin: 'fw-' + (opts.key || p), entry: { name: 'Firewall' }, blocks }),
+      ...one(res.sheets.interfaces, 'Endereçamento IP', 'Endereçamento IP', 'Interfaces', { group: 'conectividade' }),
+      ...one(res.sheets.vpn, 'VPN Site-to-Site', 'VPN Site-to-Site', 'VPNs', { group: 'conectividade' }),
+      ...one(res.sheets.gateways, 'Links de Internet', 'Links de Internet', 'Links / gateways', { group: 'conectividade' }),
+      ...one(res.sheets.rules, 'Regras de firewall', 'Regras de firewall', 'Regras de firewall', { more: { include: (BT.auth && BT.auth.importDefaults ? BT.auth.importDefaults() : {}).firewallRules !== false } }),
+      ...one(res.sheets.licenses, 'Licenças e contratos', 'Licenças e contratos', 'Licenças / contratos'),
+      ...one(res.sheets.recommendations, 'Firewall — pontos de atenção', 'Firewall — pontos de atenção', 'Pontos de atenção', { group: 'opera' })
+    ];
+  }
+  /** Backup (Veeam, Commvault) → Backup: indicadores + execuções por dia, status dos jobs, repositórios, falhas e pontos de atenção. */
+  function backupItems(p, res, opts, base, dataItem, chart) {
+    const b = res.summary; const many = String(opts.key || '').includes('~');
+    const sfx = many ? ` (${b.server})` : '';
+    const one = (sheet, destTitle, label, group) => (sheet && sheet.rows.length ? [Object.assign(dataItem(sheet, destTitle + sfx, destTitle + sfx, label), { groupHint: group, groupNew: group === 'opera' ? null : BK_GROUP, tableTitle: sheet.name, adoptEmpty: true, shareSection: true })] : []);
+    const att = (res.sheets.recommendations || { rows: [] }).rows;
+    const blocks = [
+      { type: 'kpi', data: { title: `${b.vendor} · ${b.server} (${b.periodLabel})`, items: [
+        { label: 'Taxa de sucesso', value: fmtPct(b.successRate), sub: `${b.sessions.total} execução(ões)` },
+        { label: 'Falhas', value: String(b.sessions.fail), sub: b.sessions.warn ? `${b.sessions.warn} com aviso` : '' },
+        { label: 'Jobs ativos', value: String(b.jobs.enabled), sub: b.jobs.disabled ? `${b.jobs.disabled} desativado(s)` : '' },
+        ...(b.repos.total ? [{ label: 'Repositórios', value: String(b.repos.total), sub: b.repos.capacity ? `${b.repos.used || '0'} de ${b.repos.capacity}` : '' }] : []),
+        ...(b.protectedSize ? [{ label: 'Volume copiado', value: b.protectedSize }] : []),
+        { label: 'Pontos de atenção', value: String(b.attention) }] } },
+      chart(`Execuções por dia (${b.periodLabel})`, 'stacked', b.perDay.map((d) => d.label), [{ name: 'Sucesso', values: b.perDay.map((d) => d.ok) }, { name: 'Aviso', values: b.perDay.map((d) => d.warn) }, { name: 'Falha', values: b.perDay.map((d) => d.fail) }], { showValues: false }),
+      chart('Resultado das execuções', 'donut', ['Sucesso', 'Aviso', 'Falha'], [{ name: 'Execuções', values: [b.sessions.ok, b.sessions.warn, b.sessions.fail] }], { height: 200 }),
+      att.length ? { type: 'callout', data: { tone: att.some((r) => r.Prioridade === 'Alta') ? 'risk' : 'warn', title: 'Pontos de atenção', html: '<ul>' + att.slice(0, 8).map((r) => `<li><b>${BT.esc(r.Item)}:</b> ${BT.esc(r['Situação'])}</li>`).join('') + '</ul>' } } : null
+    ].filter(Boolean);
+    return [
+      Object.assign({}, base, { id: BT.uid('zi'), kind: 'blocks', path: `${P()[p].label} · Indicadores e execuções (${b.server})`, destTitle: 'Status dos backups' + sfx, newTitleHint: 'Status dos backups' + sfx, groupHint: 'execu', groupNew: BK_GROUP, shareSection: true, origin: 'bk-' + (opts.key || p), entry: { name: 'Backup' }, blocks }),
+      ...one(res.sheets.jobs, 'Status dos backups', 'Status dos jobs', 'execu'),
+      ...one(res.sheets.repos, 'Consumo dos buckets', 'Repositórios', 'execu'),
+      ...one(res.sheets.failures, 'Falhas de backup', 'Falhas de backup do período', 'opera'),
+      ...one(res.sheets.recommendations, 'Backup — pontos de atenção', 'Pontos de atenção', 'opera')
+    ];
+  }
+
   async function cloudItems(p, results, c) {
     const { label, account = '', primary = true, k = p, key = {}, pf = {}, vsev = ['Crítica', 'Alta'] } = c;
     const items = [];
@@ -658,13 +794,15 @@
       // progresso: cada tipo de dado de cada cloud é um passo (ferramentas como Zabbix e GLPI: um passo só)
       const total = sources.reduce((n, k) => n + (P()[typeOf(k)].tool ? 1 : kindsOf(typeOf(k)).length), 0) || 1;
       let done = 0;
+      const stats = []; // por conexão: quanto tempo levou, quantos itens/linhas vieram e se falhou algo
       for (const k of sources) {
         const p = typeOf(k); const label = labelOf(k); const kinds = kindsOf(p);
+        const t0 = Date.now(), before = items.length, errBefore = errors.length;
         const account = multiOf(p) ? accName(provs, k) : '';
         const primary = k === p; // a 1ª conta assume o menu da cloud que já existe no book
         const who = `${P()[p].display}${account ? ' · ' + account : ''}`;
         try {
-          const extra = p === 'zabbix' ? Object.assign({}, per, { severities: (pf.zabbix && pf.zabbix.severities) || [0, 1, 2, 3, 4, 5], onlyWithAlerts: !!(pf.zabbix && pf.zabbix.onlyWithAlerts) }) : Object.assign({}, per, { newOnly: !!pf.newOnly, backupMode: pf.backupMode || 'both' });
+          const extra = p === 'zabbix' ? Object.assign({}, per, { severities: (pf.zabbix && pf.zabbix.severities) || [0, 1, 2, 3, 4, 5], onlyWithAlerts: !!(pf.zabbix && pf.zabbix.onlyWithAlerts) }) : Object.assign({}, per, { newOnly: !!pf.newOnly, backupMode: pf.backupMode || 'both' }, p === 'glpi' && pf.glpi && pf.glpi.slaHours ? { slaHours: pf.glpi.slaHours } : {});
           let r;
           if (P()[p].tool) {
             onStatus(`Importando ${who}…`, done, total);
@@ -696,8 +834,11 @@
           else if (p === 'gws') items.push(...await BT.importer.gws.items(r.results, { label, account, primary, k, key }));
           else items.push(...await cloudItems(p, r.results, { label, account, primary, k, key, pf, vsev }));
         } catch (e) { errors.push(`${label}: ${e.message}`); }
+        const got = items.slice(before);
+        stats.push({ key: k, label, icon: P()[p].icon, ms: Date.now() - t0, items: got.length,
+          rows: got.reduce((n, it) => n + (it.kind === 'data' ? ((it.parsed && it.parsed.sheets[0] && it.parsed.sheets[0].rows) || []).length : 0), 0), errors: errors.length - errBefore });
       }
-    return { items, errors, configured };
+    return { items, errors, configured, stats };
   }
 
   /** Puxa dados das conexões configuradas e abre a revisão (mesma do ZIP). */
@@ -763,7 +904,7 @@
     const refresh = () => {
       kindsBox.hidden = ![...selP].some((k) => !P()[typeOf(k)].tool && !P()[typeOf(k)].saas);
       vulnBox.hidden = !([...selP].some((k) => ['wazuh', 'defender'].includes(typeOf(k))) || (selK.has('vulns') && !kindsBox.hidden));
-      periodBox.hidden = ![...selP].some((k) => ['zabbix', 'glpi'].includes(typeOf(k)));
+      periodBox.hidden = ![...selP].some((k) => ['zabbix', 'glpi', 'veeam', 'commvault'].includes(typeOf(k)));
       zbxBox.hidden = ![...selP].some((k) => typeOf(k) === 'zabbix');
     };
     // durante a busca as escolhas ficam travadas (mudar no meio não teria efeito e confundia)
@@ -775,18 +916,18 @@
       if (!zbxBox.hidden && !zbxSev.size) return BT.ui.toast('Escolha ao menos uma severidade do Zabbix.', { type: 'err' });
       if (!vulnBox.hidden && !vulnSev.size) return BT.ui.toast('Escolha ao menos uma severidade das vulnerabilidades.', { type: 'err' });
       btn.disabled = true; lock(true);
-      const pf = { sources: [...selP], kinds: [...selK], newOnly, backupMode, managed: managedMode, zabbix: { severities: [...zbxSev].map(Number), onlyWithAlerts: !zbxAll.checked }, vulns: { severities: [...vulnSev] }, period: per };
+      const pf = { sources: [...selP], kinds: [...selK], newOnly, backupMode, managed: managedMode, zabbix: { severities: [...zbxSev].map(Number), onlyWithAlerts: !zbxAll.checked }, vulns: { severities: [...vulnSev] }, glpi: { slaHours: Number(defs.glpiSlaHours) || 0 }, period: per };
       let res;
       try { res = await collect(key, pf, onStatus); }
       catch (e) { btn.disabled = false; lock(false); bar.hidden = true; statusTxt.textContent = ''; return BT.ui.toast('Não foi possível sincronizar: ' + e.message, { type: 'err', ms: 10000 }); }
       onStatus('Pronto — abrindo a revisão…', 1, 1);
-      const { items, errors } = res;
+      const { items, errors, stats } = res;
       m.close();
       // sem itens: o aviso vai num toast; com itens, fica dentro da revisão (o toast cobria o botão Aplicar)
       if (!items.length) { if (errors.length) BT.ui.toast('Alguns itens falharam: ' + errors.join(' | '), { type: 'err', ms: 14000 }); return; }
       // guarda as escolhas desta sincronização: a geração automática do book do próximo mês usa as mesmas
       const saveProfile = ({ risks }) => { const prof = Object.assign({}, pf, { risks, area: key.area }); delete prof.period; BT.api.saveSyncProfile && BT.api.saveSyncProfile(key.cliente, prof).catch(() => {}); };
-      BT.importer.zip.review(items, null, null, '🔄 Sincronizar — revisar e escolher itens', { onApplied: saveProfile, warnings: errors });
+      BT.importer.zip.review(items, null, null, '🔄 Sincronizar — revisar e escolher itens', { onApplied: saveProfile, warnings: errors, stats });
     };
     const btn = h('button', { class: 'btn btn-primary btn-sm', onclick: go }, '🔄 Buscar dados');
     const KCATS = [['Infraestrutura', ['servers', 'storage', 'network', 'backup']], ['Inventário', ['baseline', 'tenant']], ['Segurança', ['score', 'vulns']]];
@@ -799,14 +940,26 @@
         row('Servidores, storage e redes', scope),
         row('Auto scaling e clusters', [mgScope, help('VMs de Auto Scaling, instance pool, scale set e nós de Kubernetes (EKS, OKE, AKS, GKE) mudam o tempo todo: por padrão saem da lista de servidores e entram numa tabela "Auto scaling e clusters" com um resumo por grupo.')]),
         row('Backup', [bkScope, help('Busca em todos os compartimentos/grupos/projetos. Os backups feitos são só os do mês do book.')])]));
-    periodBox.append(sec('Período (Zabbix / GLPI)'), h('div', { class: 'src-rows' }, [row('Datas', h('div', { class: 'src-dates' }, [
+    periodBox.append(sec('Período (Zabbix, GLPI e backup)'), h('div', { class: 'src-rows' }, [row('Datas', h('div', { class: 'src-dates' }, [
       h('div', { class: 'fd' }, [h('label', {}, 'De'), h('input', { type: 'date', value: per.from, onchange: (e) => (per.from = e.target.value) })]),
       h('div', { class: 'fd' }, [h('label', {}, 'Até'), h('input', { type: 'date', value: per.to, onchange: (e) => (per.to = e.target.value) })])]))]));
     refresh();
+    // pesquisa nas fontes (útil com muitas contas): esconde as que não batem; marcar/desmarcar vale para as encontradas
+    const fold = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const srcRows = h('div', { class: 'src-rows' }, byCat(configured).map(([label, l, sep]) => row(label, h('div', { class: 'src-grid' }, l.map((k) => { const el = chk(selP, k, P()[typeOf(k)].icon + ' ' + labelOf(k), refresh); el.dataset.q = fold([labelOf(k), P()[typeOf(k)].display, label].join(' ')); el.dataset.k = k; return el; })), sep)));
+    const found = () => [...srcRows.querySelectorAll('[data-k]')].filter((el) => !el.hidden);
+    const setAll = (on) => found().forEach((el) => { const i = el.querySelector('input'); if (i && i.checked !== on) i.click(); });
+    const srcSearch = configured.length > 5 ? h('div', { class: 'src-search' }, [
+      h('input', { class: 'inp inp-sm', type: 'search', placeholder: '🔎 Pesquisar fonte (ex.: aws, firewall, backup)', 'aria-label': 'Pesquisar fonte', oninput: (e) => {
+        const words = fold(e.target.value).split(/\s+/).filter(Boolean);
+        srcRows.querySelectorAll('[data-k]').forEach((el) => { el.hidden = !words.every((w) => el.dataset.q.includes(w)); });
+        srcRows.querySelectorAll('.src-row').forEach((r) => { r.hidden = !r.querySelector('[data-k]:not([hidden])'); });
+      } }),
+      h('button', { class: 'btn btn-ghost btn-xs', onclick: () => setAll(true) }, '☑ Marcar encontradas'),
+      h('button', { class: 'btn btn-ghost btn-xs', onclick: () => setAll(false) }, '☐ Desmarcar')]) : null;
     const m = BT.ui.modal.open({
       title: '🔄 Sincronizar dados', size: 'md sync-modal',
-      body: [sec('Fontes configuradas'),
-        h('div', { class: 'src-rows' }, byCat(configured).map(([label, l, sep]) => row(label, h('div', { class: 'src-grid' }, l.map((k) => chk(selP, k, P()[typeOf(k)].icon + ' ' + labelOf(k), refresh))), sep))),
+      body: [sec('Fontes configuradas'), srcSearch, srcRows,
         kindsBox, vulnBox, periodBox, zbxBox,
         help('Na próxima tela você confere o destino de cada item no book e escolhe as linhas antes de aplicar.')],
       footer: [h('button', { class: 'btn btn-ghost btn-sm', onclick: () => connections(key.cliente, BT.store.state.meta.cliente) }, '🔑 Conexões'), status, h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Cancelar'), btn]

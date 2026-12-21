@@ -18,6 +18,11 @@
     const chip = BT.auth.chip(); if (chip) $('tb-user').appendChild(chip);
     $('sb-ver').textContent = BT.api.version ? 'v' + BT.api.version : '';
     await BT.session.remote.restore();
+    // Preferências › Ao entrar: abrir o último book editado (só quando o endereço não pede outra tela)
+    const p0 = BT.url.get(), last = BT.session.pointer.get();
+    if (BT.ui.prefs.get('startView') === 'last' && !BT.url.isBook(p0) && !Object.values(p0).some(Boolean) && last && last.id) {
+      try { if (await BT.session.get(last.id)) { await route(Object.assign({}, BT.api.keyOf(last.id), { secao: last.route && last.route !== 'cover' ? last.route : '' }), { replace: true }); window.addEventListener('popstate', () => route(BT.url.get(), { replace: true })); return; } } catch (e) { /* abre a lista de clientes */ }
+    }
     await route(BT.url.get(), { replace: true });
     window.addEventListener('popstate', () => route(BT.url.get(), { replace: true }));
   }

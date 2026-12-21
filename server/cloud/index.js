@@ -5,10 +5,11 @@
  * Os resultados têm colunas com os mesmos nomes dos exports das consoles,
  * então os mapeadores do front (js/import/mappers) funcionam igual a um CSV.
  */
-const connectors = { oci: require('./oci'), aws: require('./aws'), azure: require('./azure'), gcp: require('./gcp'), vmware: require('./vmware'), ovm: require('./ovm'), zabbix: require('./zabbix'), gws: require('./gws'), glpi: require('./glpi'), wazuh: require('./wazuh'), defender: require('./defender'), snmp: require('./snmp'), m365: require('./m365') };
+const connectors = { oci: require('./oci'), aws: require('./aws'), azure: require('./azure'), gcp: require('./gcp'), vmware: require('./vmware'), ovm: require('./ovm'), zabbix: require('./zabbix'), gws: require('./gws'), glpi: require('./glpi'), wazuh: require('./wazuh'), defender: require('./defender'), snmp: require('./snmp'), m365: require('./m365'), fortigate: require('./fortigate'), pfsense: require('./pfsense'), veeam: require('./veeam'), commvault: require('./commvault') };
 // monitoramento / chamados / vulnerabilidades: um único "tipo" de dado, com período
 // snmp = storages físicos (Dell, Seagate, Synology, QNAP, TrueNAS) via SNMP
-const TOOLS = ['zabbix', 'glpi', 'wazuh', 'defender', 'snmp'];
+// fortigate / pfsense = firewalls (Network); veeam / commvault = ferramentas de backup
+const TOOLS = ['zabbix', 'glpi', 'wazuh', 'defender', 'snmp', 'fortigate', 'pfsense', 'veeam', 'commvault'];
 const ALL = ['servers', 'storage', 'network', 'baseline', 'backup', 'tenant', 'score', 'vulns'];
 const NEW_ONLY = ['servers', 'storage', 'network']; // dá para trazer só o que foi criado no mês
 // tenant = dados da conta/tenancy/assinatura; score = Cloud Security Score (Cloud Guard, Security Hub, Defender)

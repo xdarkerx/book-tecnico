@@ -200,7 +200,8 @@
         it.mapper = it.forceMapper || 'raw';
         // tableTitle (ex.: "Pools" no SAN / NAS): só substitui a planilha com esse título; sem ela, cria uma nova
         const tables = hit ? hit.section.blocks.filter((b) => b.type === 'table') : [];
-        it.how = (it.tableTitle ? tables.some((b) => norm(b.data.title) === norm(it.tableTitle)) : tables.length) ? 'replace' : 'new';
+        // adoptEmpty (firewalls, backup): sem a planilha com o título, ocupa a planilha vazia do template (e ganha o título)
+        it.how = (it.tableTitle ? tables.some((b) => norm(b.data.title) === norm(it.tableTitle)) || (it.adoptEmpty && tables.some((b) => !tableRowsFilled(b))) : tables.length) ? 'replace' : 'new';
         remap(it);
       }
       return;
@@ -333,12 +334,14 @@
         const cloudP0 = it.provider && !it.global && it.provider !== 'generic' && !BT.data.providers[it.provider]?.tool;
         // nome final antes da chave: a planilha ("Redes") e a topologia ("Networking") da mesma conta caem na MESMA seção
         if (cloudP0 && /^redes?$/i.test(norm(it.newTitle || ''))) it.newTitle = 'Networking';
-        const key = (it.provider || '') + '|' + (it.account || '') + '|' + norm(it.newTitle);
+        // shareSection (firewalls, backup): FortiGate e pfSense (ou Veeam e Commvault) dividem a mesma seção nova
+        const key = (it.shareSection ? 'shared|' : (it.provider || '') + '|' + (it.account || '') + '|') + norm(it.newTitle);
         if (newSections[key]) return newSections[key];
         const cloudP = it.provider && !it.global && it.provider !== 'generic' && !BT.data.providers[it.provider]?.tool;
         let g = cloudP ? accountGroups(T, it)[0] || null : null;
         if (!g && it.groupHint) g = T.groups.find((x) => norm(x.title).includes(norm(it.groupHint)));
         // menu próprio quando o book não tem (ex.: "Storage Físico" para os storages via SNMP)
+        if (!g && it.groupNew) g = T.groups.find((x) => norm(x.title) === norm(it.groupNew.title)) || null; // já criado por outro item desta importação
         if (!g && it.groupNew) { g = BT.store.makeGroup(Object.assign({ separator: true }, it.groupNew)); T.groups.push(g); }
         if (!g && cloudP) { const p = BT.data.providers[it.provider]; g = BT.store.makeGroup({ title: (it.provider === 'vmware' ? 'VMware / On-Prem' : it.provider === 'ovm' ? 'On-Premises (Oracle VM)' : p.label) + (it.account ? ' · ' + it.account : ''), icon: p.icon, provider: it.provider, account: it.account || '', separator: true });
           // fica logo depois do último menu da mesma cloud (ex.: AWS · HML depois de AWS · PRD)
@@ -412,6 +415,7 @@
               const free = (b) => b.type === 'table' && !filledTables.has(b.id);
               // planilha pelo título (ex.: "Pools"); 'append' também aceita a que já foi preenchida nesta importação
               table = it.tableTitle ? sec.blocks.find((b) => b.type === 'table' && norm(b.data.title) === norm(it.tableTitle) && (it.how === 'append' || !filledTables.has(b.id))) || null : sec.blocks.find(free);
+              if (!table && it.adoptEmpty) { table = sec.blocks.find((b) => free(b) && !tableRowsFilled(b)) || null; if (table) table.data.title = it.tableTitle || table.data.title; }
             }
             if (table) BT.importer._applyToTable(table, it.how, columns, rows, note);
             else { table = BT.importer._tableBlock(it.tableTitle || '', columns, rows, note); sec.blocks.push(table); }
@@ -525,6 +529,16 @@
   }
 
   /** Tela de revisão + aplicação. Usada pelo ZIP e pela sincronização com a cloud (API). */
+  /** Resumo da busca (sincronização): quanto cada conexão levou e quanto trouxe — ajuda a diagnosticar clientes grandes. */
+  function statsBox(stats) {
+    const sec = (ms) => (ms < 1000 ? ms + ' ms' : (Math.round(ms / 100) / 10).toString().replace('.', ',') + ' s');
+    const total = stats.reduce((a, s) => a + s.ms, 0), slow = Math.max(...stats.map((s) => s.ms));
+    return h('details', { class: 'wz-stats' }, [
+      h('summary', {}, `⏱ Resumo da busca: ${stats.length} conexão(ões) em ${sec(total)} · ${stats.reduce((a, s) => a + s.rows, 0)} linha(s) de planilha`),
+      h('table', { class: 'wz-table' }, [h('tr', {}, ['Conexão', 'Tempo', 'Itens', 'Linhas', 'Falhas'].map((x) => h('th', {}, x))),
+        ...stats.map((s) => h('tr', { class: s.errors ? 'wz-stats-err' : '' }, [h('td', {}, `${s.icon} ${s.label}`), h('td', { class: s.ms === slow && stats.length > 1 ? 'wz-stats-slow' : '' }, sec(s.ms)), h('td', {}, String(s.items)), h('td', {}, String(s.rows)), h('td', {}, s.errors ? '⚠ ' + s.errors : '—')]))])]);
+  }
+
   function review(items, ctx, T, title, hooks = {}) {
     T = T || (ctx ? BT.store.migrate(ctx.base || BT.data.defaultTemplate()) : BT.store.state);
     prepare(items, T);
@@ -582,18 +596,23 @@
       }
 
       if (introEl) body.appendChild(introEl);
+      if (hooks.stats && hooks.stats.length) body.appendChild(statsBox(hooks.stats));
       if (hooks.warnings && hooks.warnings.length) body.appendChild(h('div', { class: 'wz-warn', role: 'status' }, [h('b', {}, `⚠ ${hooks.warnings.length === 1 ? 'Um item não veio' : hooks.warnings.length + ' itens não vieram'} — o resto pode ser aplicado normalmente:`), h('ul', {}, hooks.warnings.map((w) => h('li', {}, w)))]));
-      const usable = items.filter((i) => i.kind !== 'error' && !(i.kind === 'data' && !i.items.length));
+      // com pesquisa: "Selecionar tudo" e "Nenhum" valem só para os itens encontrados
+      const shown = (i) => !query || matches(i);
+      const usable = items.filter((i) => i.kind !== 'error' && !(i.kind === 'data' && !i.items.length) && shown(i));
       const allOn = usable.length && usable.every((i) => i.include);
       body.appendChild(h('div', { class: 'wz-toolbar', style: { marginBottom: '8px' } }, [
-        h('button', { class: 'btn btn-sec btn-xs', onclick: () => { usable.forEach((i) => (i.include = true)); draw(); } }, '☑ Selecionar tudo'),
-        h('button', { class: 'btn btn-sec btn-xs', onclick: () => { items.forEach((i) => (i.include = false)); draw(); } }, '☐ Nenhum')
+        h('button', { class: 'btn btn-sec btn-xs', onclick: () => { usable.forEach((i) => (i.include = true)); draw(); } }, query ? '☑ Selecionar encontrados' : '☑ Selecionar tudo'),
+        h('button', { class: 'btn btn-sec btn-xs', onclick: () => { items.filter(shown).forEach((i) => (i.include = false)); draw(); } }, query ? '☐ Desmarcar encontrados' : '☐ Nenhum'),
+        items.length > 6 ? searchEl : null, items.length > 6 ? foundEl : null
       ]));
       const t = h('table', { class: 'wz-table zip-table' });
       t.appendChild(h('tr', {}, [h('th', {}, h('input', { type: 'checkbox', checked: allOn, title: 'Selecionar tudo / nenhum', onchange: (e) => { usable.forEach((i) => (i.include = e.target.checked)); draw(); } })),
         ...['Arquivo', 'Tipo', 'Provedor', 'Destino', 'Como', 'Itens'].map((x) => h('th', {}, x))]));
       items.forEach((it) => {
-        const tr = h('tr', { class: it.include ? '' : 'off' });
+        const tr = h('tr', { class: it.include ? '' : 'off', hidden: !shown(it) });
+        rowOf.set(it, tr);
         const chk = h('input', { type: 'checkbox', checked: it.include, disabled: it.kind === 'error', onchange: (e) => { it.include = e.target.checked; tr.classList.toggle('off', !it.include); updCount(); } });
         const icon = { data: '▦', image: '🖼️', text: '📝', logo: '🏷️', manifest: '📘', error: '⚠️', blocks: '🧩', clear: '🧹' }[it.kind];
         const fileCell = h('td', { title: it.path }, [h('div', { class: 'zf-name' }, `${icon} ${it.path}`), it.note ? h('small', { class: 'muted' }, it.note) : null]);
@@ -621,6 +640,7 @@
         t.appendChild(tr);
       });
       body.appendChild(h('div', { class: 'wz-table-wrap', style: { maxHeight: '52vh' } }, t));
+      filter();
       body.appendChild(h('div', { class: 'wz-toolbar', style: { marginTop: '12px' } }, [
         BT.ui.opt.toggle(opts.kpi, 'Gerar indicadores (KPIs) para dados de cloud', (on) => (opts.kpi = on)),
         BT.ui.opt.toggle(opts.charts, 'Gráficos de distribuição', (on) => (opts.charts = on)),
@@ -647,6 +667,20 @@
       updCount();
     }
     const countEl = h('span', { class: 'wz-count' });
+    // pesquisa: filtra a lista pelo nome, provedor, tipo e destino (sem redesenhar: o campo não perde o foco)
+    let query = ''; const rowOf = new Map();
+    const fold = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const matches = (it) => { const hay = fold([it.path, it.destTitle, it.newTitle, it.provider && BT.data.providers[it.provider] ? BT.data.providers[it.provider].label : '', (it.blocks || []).map((b) => b.type).join(' ')].join(' ')); return fold(query).split(/\s+/).filter(Boolean).every((w) => hay.includes(w)); };
+    const foundEl = h('span', { class: 'wz-hint', style: { margin: 0 }, 'aria-live': 'polite' });
+    const searchEl = h('input', { class: 'inp inp-sm wz-search', type: 'search', placeholder: '🔎 Pesquisar itens (ex.: firewall, zabbix, vpn)', 'aria-label': 'Pesquisar itens', oninput: (e) => {
+      const had = !!query; query = e.target.value.trim();
+      if (had !== !!query) { const pos = e.target.selectionStart; draw(); searchEl.focus(); try { searchEl.setSelectionRange(pos, pos); } catch (x) { /* nada */ } return; } // muda o texto dos botões
+      filter();
+    } });
+    function filter() {
+      let n = 0; rowOf.forEach((tr, it) => { const on = !query || matches(it); tr.hidden = !on; if (on) n++; });
+      foundEl.textContent = query ? `${n} de ${items.length} encontrado(s)` : '';
+    }
     const textsEl = h('label', { class: 'switch' });
     const applyBtn = h('button', { class: 'btn btn-primary btn-sm', onclick: () => apply() }, 'Aplicar');
     const unit = legacy ? 'item(ns)' : 'arquivo(s)';

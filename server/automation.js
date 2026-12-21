@@ -62,6 +62,7 @@ async function saveProfile(cliente, p = {}) {
     managed: p.managed === 'list' ? 'list' : 'split', // auto scaling e clusters: resumo à parte ou junto com as VMs
     vulns: { severities: Array.isArray(p.vulns && p.vulns.severities) ? levels.clean('vulns', p.vulns.severities) : ['Crítica', 'Alta'] },
     zabbix: { severities: Array.isArray(p.zabbix && p.zabbix.severities) ? levels.clean('zabbix', p.zabbix.severities).map(Number) : levels.values('zabbix'), onlyWithAlerts: !!(p.zabbix && p.zabbix.onlyWithAlerts) },
+    glpi: { slaHours: Math.min(8760, Math.max(0, Number(p.glpi && p.glpi.slaHours) || 0)) }, // prazo padrão quando o chamado não tem SLA no GLPI
     risks: Array.isArray(p.risks) ? levels.clean('risks', p.risks) : undefined, savedAt: Date.now()
   };
   await db().kvSet('automation', cur.cliente, Object.assign(cur, { profile: prof, area: cur.area || String(p.area || '') }));

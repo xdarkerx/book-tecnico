@@ -25,6 +25,7 @@
     const ociOthersSw = O.toggle(!!d.ociExportOthers, 'Outros CSVs do export (identidade, limites, rotas, security lists…)');
     const ociOthers = ociOthersSw.input;
     let zipNew = d.zipNewSections !== false;
+    const extra = { emptyNotice: d.emptyNotice !== false, firewallRules: d.firewallRules !== false, glpiSlaHours: Number(d.glpiSlaHours) || 0 };
     const rv = Object.assign({ kpi: true, charts: true, note: false, texts: true }, d.review || {});
     const rvSw = (k, label, help) => Object.assign(O.toggle(!!rv[k], label, (on) => (rv[k] = on)), { title: help || '' });
     const msg = h('div');
@@ -35,7 +36,7 @@
       if (!sev.size) return msg.appendChild(h('div', { class: 'db-result err' }, 'Escolha ao menos uma severidade do Zabbix.'));
       try {
         await BT.auth.saveImportDefaults(Object.assign({}, BT.auth.myImportDefaults() || {}, { review: rv, zabbixSeverities: [...sev].map(Number), risks: [...risks], vulnSeverities: [...vsev], newOnly, zabbixAllHosts: allHosts.checked, backupMode, managed,
-          ociExportParts: [...ociParts], ociExportOthers: ociOthers.checked, zipNewSections: zipNew }));
+          ociExportParts: [...ociParts], ociExportOthers: ociOthers.checked, zipNewSections: zipNew }, extra));
         BT.ui.toast(BT.auth.user ? 'Padrões de importação salvos no seu usuário ✓' : 'Padrões de importação salvos neste navegador ✓', { type: 'ok' });
         render(); // mostra que agora são os seus
       } catch (e) { msg.appendChild(h('div', { class: 'db-result err' }, e.message)); }
@@ -52,7 +53,12 @@
         O.group('☁️ Servidores, storage e redes', O.radios([[false, 'Todos os recursos'], [true, 'Só os criados no mês do book']], newOnly, (v) => (newOnly = v))),
         O.group('🗄️ Backup', O.radios([['policies', 'Só as políticas / agendamentos'], ['jobs', 'Só os backups feitos no mês'], ['both', 'Backups feitos e políticas']], backupMode, (v) => (backupMode = v)),
           [h('div', { class: 'set-help', style: { marginTop: '8px' } }, 'Os backups feitos são sempre só os do mês do book.')]),
-        O.group('⚙️ Auto scaling e clusters (EKS, OKE, AKS, GKE)', O.radios([['split', 'Separar (resumo por grupo / cluster)'], ['list', 'Listar junto com as VMs']], managed, (v) => (managed = v)))
+        O.group('⚙️ Auto scaling e clusters (EKS, OKE, AKS, GKE)', O.radios([['split', 'Separar (resumo por grupo / cluster)'], ['list', 'Listar junto com as VMs']], managed, (v) => (managed = v))),
+        O.group('🧱 Firewalls, backup e chamados', [
+          O.check(extra.emptyNotice, 'Aviso "Nenhum chamado / alerta / execução no período" quando a fonte não traz dados', (on) => (extra.emptyNotice = on)),
+          O.check(extra.firewallRules, 'Planilha de regras do firewall (FortiGate, pfSense) vem marcada', (on) => (extra.firewallRules = on))],
+          [h('div', { class: 'fd', style: { maxWidth: '360px', marginTop: '10px' } }, [h('label', {}, '🎫 GLPI: prazo padrão (horas) para chamados sem SLA — 0 = só o SLA do GLPI'),
+            h('input', { class: 'inp inp-sm', type: 'number', min: 0, max: 8760, step: 1, value: String(extra.glpiSlaHours), oninput: (e) => (extra.glpiSlaHours = Math.max(0, Math.round(Number(e.target.value) || 0))) })])])
       ]),
       // ── como os dados entram no book (revisão da sincronização e do ZIP) ──
       h('div', { class: 'card set-card' }, [

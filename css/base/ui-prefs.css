@@ -1,0 +1,12 @@
+/* ═══ Preferências da interface (⚙️ Configurações › Preferências › Interface) — js/ui/ui-prefs.js ═══ */
+/* área de edição mais larga (telas grandes) */
+html[data-width="wide"] .ct{max-width:1280px}
+/* compacta: menos espaço em volta da página, dos blocos e das listas */
+html[data-density="compact"] .ct{padding:16px 22px 96px}
+html[data-density="compact"] .ni{padding-top:4px;padding-bottom:4px}
+html[data-density="compact"] .modal-bd{padding-top:14px;padding-bottom:14px}
+html[data-density="compact"] .cx-row{padding-top:6px;padding-bottom:6px}
+/* texto maior: só a página em edição e as janelas (menus e posições do mouse ficam iguais) */
+html[data-text="large"] .ct,html[data-text="large"] .modal{zoom:1.12}
+/* sem animações nem transições */
+html[data-motion="reduce"] *,html[data-motion="reduce"] *::before,html[data-motion="reduce"] *::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}

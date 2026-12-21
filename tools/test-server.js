@@ -328,7 +328,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, 30));
     const got = sent.find((m) => m.tickets);
     assert.ok(asked.startsWith('https://glpi.acme.com/glpi/front/report.dynamic.php?') && /criteria%5B1%5D%5Bvalue%5D=notold/.test(asked));
-    assert.deepStrictEqual(JSON.parse(JSON.stringify(got.tickets)), [{ id: 12, name: 'VPN', status: 5, priority: 4, type: 1, date: '2026-11-03 10:00:00', solvedate: '2026-11-03 12:30:00', itilcategories_id: 'Rede > VPN', entities_id: 'Acme' }]);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(got.tickets)), [{ id: 12, name: 'VPN', status: 5, priority: 4, type: 1, date: '2026-11-03 10:00:00', solvedate: '2026-11-03 12:30:00', itilcategories_id: 'Rede > VPN', entities_id: 'Acme', time_to_resolve: '' }]);
     ok('GLPI navegador: favorito exporta o CSV da aba e entrega os chamados');
     const GL = require('../server/cloud/glpi-login');
     const ck = GL.cookieHeader([{ name: 'glpi_a', value: '1', domain: 'glpi.acme.com' }, { name: 'sso', value: '2', domain: '.acme.com', expires: 2e9 }, { name: 'x', value: '3', domain: 'outro.com' }, { name: 'y', value: '4', domain: 'evilacme.com' }], 'glpi.acme.com');
@@ -608,6 +608,10 @@ async function main() {
   // preferências do usuário (tema)
   assert.strictEqual((await call('PUT', '/api/auth/prefs', { theme: 'light' }, ana3b)).data.prefs.theme, 'light');
   assert.strictEqual((await call('GET', '/api/auth/me', null, ana3b)).data.user.prefs.theme, 'light'); ok('tema salvo nas preferências do usuário');
+  const pr = (await call('PUT', '/api/auth/prefs', { ui: { density: 'compact', text: 'huge', startView: 'last', confirmDelete: true, evil: '<x>' } }, ana3b)).data.prefs;
+  assert.deepStrictEqual(pr.ui, { density: 'compact', startView: 'last', confirmDelete: true }); ok('interface nas preferências: só valores conhecidos ficam');
+  const im = (await call('PUT', '/api/auth/prefs', { importDefaults: { review: { kpi: false, charts: true, x: 1 }, emptyNotice: false, glpiSlaHours: '24.4', firewallRules: 0 } }, ana3b)).data.prefs.importDefaults;
+  assert.deepStrictEqual([im.review, im.emptyNotice, im.glpiSlaHours, im.firewallRules], [{ kpi: false, charts: true }, false, 24, false]); ok('importação padrão: opções da revisão, aviso sem dados, SLA do GLPI e regras do firewall ficam no usuário');
   await call('PUT', '/api/auth/config', { enabled: false, lock: { enabled: false } }, ana3b);
   const sqlDel = (await call('POST', '/api/settings/storage/delete', { storage: 'sqlite', confirm: 'SQLITE' })).data;
   assert.ok(sqlDel.active && (await call('GET', '/api/clients')).data.length === 0); ok('excluir o banco em uso (SQLite) zera os dados');
@@ -642,6 +646,89 @@ async function main() {
     const [zz] = await require('../server/cloud/zabbix').pull({ url: 'https://z.x', apiToken: 't' }, 'capacity', { from: '2026-11-01', to: '2026-11-30' });
     assert.strictEqual(zz.summary.totalAlerts, 0); ok('Zabbix: evento sem horário válido é ignorado (não derruba a coleta)');
     assert.deepStrictEqual([zz.summary.topCpu[0].avg, zz.summary.topCpu[0].peak], [40, 95]); ok('Zabbix: pico de CPU de item "idle" vem do menor valor ocioso');
+  }
+
+  // Firewalls e backup (FortiGate, pfSense, Veeam, Commvault) com respostas simuladas
+  {
+    const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st });
+    const now = Date.now(), sec = (d) => Math.floor((now + d * 86400000) / 1000);
+    global.fetch = async (url, o = {}) => {
+      const u = new URL(String(url)); const p = u.pathname;
+      if (u.hostname === 'fg.x') {
+        assert.strictEqual(o.headers.authorization, 'Bearer TK');
+        if (p.endsWith('/monitor/system/status')) return J({ results: { hostname: 'FW-MATRIZ', model_name: 'FortiGate', model_number: '100F' }, version: 'v7.2.5', serial: 'FG100F' });
+        if (p.endsWith('/resource/usage')) return J({ results: { cpu: [{ current: 91 }], mem: [{ current: 40 }], session: [{ current: 1200 }] } });
+        if (p.endsWith('/monitor/system/interface')) return J({ results: { port1: { name: 'port1', ip: '10.0.0.1', mask: '255.255.255.0', link: true, speed: 1000 }, port2: { name: 'port2', ip: '192.168.9.1', mask: 24, link: false } } });
+        if (p.endsWith('/cmdb/firewall/policy')) return J({ results: [{ policyid: 1, name: 'any-any', srcintf: [{ name: 'port1' }], dstintf: [{ name: 'wan1' }], srcaddr: [{ name: 'all' }], dstaddr: [{ name: 'all' }], service: [{ name: 'ALL' }], action: 'accept', status: 'enable', logtraffic: 'disable' },
+          { policyid: 2, name: 'web', srcaddr: [{ name: 'LAN' }], dstaddr: [{ name: 'WEB' }], service: [{ name: 'HTTPS' }], action: 'accept', status: 'enable', logtraffic: 'all' }, { policyid: 3, name: 'old', srcaddr: [{ name: 'X' }], dstaddr: [{ name: 'Y' }], service: [{ name: 'SSH' }], action: 'deny', status: 'disable' }] });
+        if (p.endsWith('/monitor/firewall/policy')) return J({ results: [{ policyid: 1, hit_count: 50 }, { policyid: 2, hit_count: 0 }] });
+        if (p.endsWith('/monitor/vpn/ipsec')) return J({ results: [{ name: 'VPN-FILIAL', rgwy: '200.1.1.1', proxyid: [{ status: 'down' }] }, { name: 'VPN-AWS', rgwy: '3.3.3.3', proxyid: [{ status: 'up' }] }] });
+        if (p.endsWith('/monitor/license/status')) return J({ results: { forticare: { status: 'registered', expires: sec(10) }, ips: { status: 'licensed', expires: sec(300) } } });
+        if (p.endsWith('/monitor/system/firmware')) return J({ results: { current: { version: 'v7.2.5' }, available: [{ version: 'v7.2.8' }, { version: 'v7.0.1' }] } });
+      }
+      if (u.hostname === 'pf.x') {
+        assert.strictEqual(o.headers['x-api-key'], 'K');
+        if (p === '/api/v2/status/system') return J({ status: 'ok', data: { hostname: 'pf-filial', platform: 'Netgate 4100', cpu_usage: 12.5, mem_usage: 88, disk_usage: 30 } });
+        if (p === '/api/v2/system/version') return J({ data: { version: '2.7.2-RELEASE' } });
+        if (p === '/api/v2/status/interfaces') return J({ data: [{ name: 'wan', descr: 'WAN', status: 'up', ipaddr: '200.2.2.2', subnet: '29' }, { name: 'opt1', descr: 'DMZ', status: 'no carrier', ipaddr: '172.16.0.1', subnet: '24' }] });
+        if (p === '/api/v2/firewall/rules') return J({ data: [{ tracker: 10, type: 'pass', interface: ['wan'], source: 'any', destination: 'any', protocol: null, descr: 'liberar tudo', disabled: false, log: false }, { tracker: 11, type: 'block', interface: ['lan'], source: 'lan', destination: 'any', descr: 'bloq', disabled: true, log: true }] });
+        if (p === '/api/v2/status/gateways') return J({ data: [{ name: 'WAN_GW', monitorip: '8.8.8.8', status: 'online', loss: '0.0%', delay: '3ms' }, { name: 'LINK2', status: 'down', loss: '100%' }] });
+        if (p === '/api/v2/status/ipsec/sas') return J({ data: [] });
+        if (p === '/api/v2/status/openvpn/servers') return J({ data: [{ name: 'RA', conns: [{}, {}] }] });
+      }
+      if (u.hostname === 'vb.x') {
+        if (p === '/api/oauth2/token') { assert.ok(String(o.body).includes('username=leitura')); return J({ access_token: 'AT' }); }
+        if (p === '/api/oauth2/logout') return J({});
+        assert.strictEqual(o.headers.authorization, 'Bearer AT');
+        if (p === '/api/v1/serverInfo') return J({ name: 'VBR01', buildVersion: '12.1.2' });
+        if (p === '/api/v1/jobs/states') return J({ data: [{ name: 'Job SQL', type: 'Backup', status: 'Inactive', lastResult: 'Failed', lastRun: '2026-11-20T01:00:00Z', nextRun: '2026-11-21T01:00:00Z' }, { name: 'Job FS', type: 'Backup', status: 'Disabled', lastResult: 'Success' }, { name: 'Job VMs', type: 'Backup', status: 'Inactive', lastResult: 'Success' }], pagination: { total: 3 } });
+        if (p === '/api/v1/sessions') return J({ data: [
+          { name: 'Job VMs', sessionType: 'BackupJob', creationTime: '2026-11-10T01:00:00Z', endTime: '2026-11-10T01:40:00Z', state: 'Stopped', result: { result: 'Success' } },
+          { name: 'Job VMs', sessionType: 'BackupJob', creationTime: '2026-11-11T01:00:00Z', endTime: '2026-11-11T01:30:00Z', state: 'Stopped', result: { result: 'Warning', message: 'VM sem tools' } },
+          { name: 'Job SQL', sessionType: 'BackupJob', creationTime: '2026-11-20T01:00:00Z', endTime: '2026-11-20T01:05:00Z', state: 'Stopped', result: { result: 'Failed', message: 'Erro de VSS' } }], pagination: { total: 3 } });
+        if (p.endsWith('/repositories/states')) return J({ data: [{ name: 'REPO-01', type: 'WinLocal', capacityGB: 1000, freeGB: 40, isOnline: true }] });
+      }
+      if (u.hostname === 'cv.x') {
+        if (p === '/webconsole/api/Login') { assert.strictEqual(JSON.parse(o.body).password, Buffer.from('pw').toString('base64')); return J({ token: 'QSDK 1', userName: 'leitor' }); }
+        if (p === '/webconsole/api/Logout') return J({});
+        assert.strictEqual(o.headers.authtoken, 'QSDK 1');
+        if (p === '/webconsole/api/Job') return J({ jobs: [
+          { jobSummary: { jobId: 1, status: 'Completed', jobType: 'Backup', jobStartTime: Date.parse('2026-11-05T02:00:00Z') / 1000, jobEndTime: Date.parse('2026-11-05T03:00:00Z') / 1000, sizeOfApplication: 5 * 1024 ** 3, subclient: { clientName: 'srv-db', subclientName: 'default', appName: 'SQL Server' } } },
+          { jobSummary: { jobId: 2, status: 'Failed', jobType: 'Backup', jobStartTime: Date.parse('2026-11-06T02:00:00Z') / 1000, jobEndTime: Date.parse('2026-11-06T02:10:00Z') / 1000, subclient: { clientName: 'srv-db', subclientName: 'default', appName: 'SQL Server' }, pendingReason: 'Falha de rede' } },
+          { jobSummary: { jobId: 3, status: 'Completed', jobType: 'Restore', jobStartTime: Date.parse('2026-11-07T02:00:00Z') / 1000 } }] });
+        if (p === '/webconsole/api/StoragePool') return J({ storagePoolList: [{ storagePoolEntity: { storagePoolName: 'POOL-DISK' }, totalCapacity: 1024 * 1024, totalFreeSpace: 512 * 1024 }] });
+      }
+      throw new Error('inesperado ' + url);
+    };
+    const C = require('../server/cloud');
+    const fg = await C.pull('fortigate', { url: 'https://fg.x', apiToken: 'TK', licenseDays: 30 }, [], {});
+    const f = fg.results[0];
+    assert.deepStrictEqual(fg.errors, []);
+    assert.ok(f.kind === 'firewall' && f.summary.device === 'FW-MATRIZ' && f.summary.version === 'v7.2.5' && f.summary.firmwareUpdate === 'v7.2.8');
+    assert.deepStrictEqual([f.summary.rules.enabled, f.summary.rules.disabled, f.summary.rules.anyAny, f.summary.rules.unused, f.summary.rules.noLog, f.summary.vpn.down, f.summary.licenses.soon], [2, 1, 1, 1, 1, 1, 1]);
+    ok('FortiGate: equipamento, regras (qualquer → qualquer, sem uso, sem log), VPN fora, licença vencendo e firmware novo');
+    const rec = f.sheets.recommendations.rows.map((r) => r.Item + ':' + r.Prioridade);
+    assert.ok(rec[0].endsWith(':Alta') && rec.includes('CPU:Média') && rec.includes('Firmware:Média') && f.sheets.interfaces.rows.find((r) => r['Interface / VLAN'] === 'port2')['Faixa de IP'] === '192.168.9.1/24'); ok('FortiGate: pontos de atenção por prioridade e interfaces com a máscara em bits');
+    const pf = (await C.pull('pfsense', { url: 'https://pf.x/', apiKey: 'K' }, [], {})).results[0];
+    assert.deepStrictEqual([pf.summary.device, pf.summary.version, pf.summary.mem, pf.summary.rules.anyAny, pf.summary.rules.disabled, pf.summary.gateways.down, pf.summary.vpn.total, pf.summary.interfaces.down], ['pf-filial', '2.7.2-RELEASE', 88, 1, 1, 1, 1, 1]);
+    ok('pfSense (API v2): versão, memória, regra any → any, gateway fora, OpenVPN e interface sem link');
+    const vb = (await C.pull('veeam', { url: 'https://vb.x:9419', user: 'leitura', password: 'x' }, [], { from: '2026-11-01', to: '2026-11-30' })).results[0];
+    assert.deepStrictEqual([vb.summary.server, vb.summary.sessions.total, vb.summary.sessions.fail, vb.summary.successRate, vb.summary.jobs.disabled, vb.summary.jobs.failing, vb.summary.repos.full], ['VBR01', 3, 1, 66.7, 1, 1, 1]);
+    assert.ok(vb.sheets.jobs.rows.find((r) => r.Job === 'Job SQL').Resultado === 'Falha' && vb.sheets.failures.rows.length === 2 && vb.sheets.failures.rows[0]['Descrição'] === 'Erro de VSS');
+    assert.strictEqual(vb.summary.perDay[19].fail, 1); ok('Veeam: sessões do período, taxa de sucesso, job com falha, repositório cheio e falhas com a mensagem');
+    const cv = (await C.pull('commvault', { url: 'https://cv.x/webconsole', user: 'u', password: 'pw' }, [], { from: '2026-11-01', to: '2026-11-30' })).results[0];
+    assert.deepStrictEqual([cv.summary.sessions.total, cv.summary.sessions.ok, cv.summary.sessions.fail, cv.summary.repos.total, cv.summary.jobs.total], [2, 1, 1, 1, 1]);
+    assert.ok(cv.sheets.repos.rows[0]['% usado'] === '50%' && cv.sheets.jobs.rows[0].Job === 'srv-db · SQL Server' && cv.sheets.jobs.rows[0].Resultado === 'Falha'); ok('Commvault: login com senha em base64, jobs de backup (restore fica de fora), storage pool e último resultado por cliente');
+    global.fetch = async (url) => { const u = new URL(String(url)); if (u.hostname === 'fg.x') return J({ error: 'x' }, 401); throw new Error('x'); };
+    assert.match((await C.test('fortigate', { url: 'https://fg.x', apiToken: 'TK' })).message, /Trusted hosts/); ok('FortiGate: token recusado vira mensagem clara');
+    // GLPI: SLA (prazo do GLPI ou o padrão da equipe) e primeira resposta
+    const g = require('../server/cloud/glpi');
+    const [sl] = g.summarize([
+      { id: 1, date: '2026-11-02 08:00:00', solvedate: '2026-11-02 10:00:00', time_to_resolve: '2026-11-02 12:00:00', status: 5, takeintoaccount_delay_stat: 1800 },
+      { id: 2, date: '2026-11-03 08:00:00', solvedate: '2026-11-04 10:00:00', time_to_resolve: '2026-11-03 12:00:00', status: 5, takeintoaccount_delay_stat: 5400 },
+      { id: 3, date: '2026-11-04 08:00:00', status: 2 }], { slaHours: 8 }, new Date('2026-11-01T00:00:00'), new Date('2026-11-30T23:59:59'));
+    assert.deepStrictEqual([sl.summary.sla.total, sl.summary.sla.late, sl.summary.sla.pct, sl.summary.firstResponseHours], [3, 2, 33.3, 1]);
+    assert.ok(sl.sheets.tickets.rows[0].SLA === 'No prazo' && sl.sheets.tickets.rows[1].SLA === 'Estourado'); ok('GLPI: SLA no prazo / estourado (prazo do GLPI ou o padrão em horas) e tempo da 1ª resposta');
   }
 
   // AWS
