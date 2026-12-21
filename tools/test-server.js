@@ -620,8 +620,8 @@ async function main() {
   // preferências do usuário (tema)
   assert.strictEqual((await call('PUT', '/api/auth/prefs', { theme: 'light' }, ana3b)).data.prefs.theme, 'light');
   assert.strictEqual((await call('GET', '/api/auth/me', null, ana3b)).data.user.prefs.theme, 'light'); ok('tema salvo nas preferências do usuário');
-  const pr = (await call('PUT', '/api/auth/prefs', { ui: { density: 'compact', text: 'huge', startView: 'last', confirmDelete: true, evil: '<x>' } }, ana3b)).data.prefs;
-  assert.deepStrictEqual(pr.ui, { density: 'compact', startView: 'last', confirmDelete: true }); ok('interface nas preferências: só valores conhecidos ficam');
+  const pr = (await call('PUT', '/api/auth/prefs', { ui: { screen: 'small', density: 'compact', text: 'huge', startView: 'last', skipDeleteConfirm: true, confirmDelete: true, evil: '<x>' } }, ana3b)).data.prefs;
+  assert.deepStrictEqual(pr.ui, { screen: 'small', startView: 'last', skipDeleteConfirm: true }); ok('interface nas preferências: só valores conhecidos ficam');
   const im = (await call('PUT', '/api/auth/prefs', { importDefaults: { review: { kpi: false, charts: true, x: 1 }, emptyNotice: false, glpiSlaHours: '24.4', firewallRules: 0 } }, ana3b)).data.prefs.importDefaults;
   assert.deepStrictEqual([im.review, im.emptyNotice, im.glpiSlaHours, im.firewallRules], [{ kpi: false, charts: true }, false, 24, false]); ok('importação padrão: opções da revisão, aviso sem dados, SLA do GLPI e regras do firewall ficam no usuário');
   await call('PUT', '/api/auth/config', { enabled: false, lock: { enabled: false } }, ana3b);

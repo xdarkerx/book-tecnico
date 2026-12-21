@@ -379,10 +379,10 @@ async function savePrefs(req, body = {}) {
   if (['light', 'dark', 'system'].includes(body.theme)) prefs.theme = body.theme;
   // interface (Configurações › Preferências › Interface): só valores conhecidos
   if (body.ui && typeof body.ui === 'object') {
-    const UI = { density: ['normal', 'compact'], text: ['normal', 'large'], width: ['normal', 'wide'], motion: ['normal', 'reduce'], startView: ['clients', 'last'] };
+    const UI = { screen: ['auto', 'small', 'large'], motion: ['normal', 'reduce'], startView: ['clients', 'last'] };
     const ui = {};
     Object.entries(UI).forEach(([k, ok]) => { if (ok.includes(body.ui[k])) ui[k] = body.ui[k]; });
-    if (typeof body.ui.confirmDelete === 'boolean') ui.confirmDelete = body.ui.confirmDelete;
+    if (typeof body.ui.skipDeleteConfirm === 'boolean') ui.skipDeleteConfirm = body.ui.skipDeleteConfirm; // padrão: avisa antes de excluir
     prefs.ui = ui;
   }
   // padrões de importação (Configurações › Usuário › Importação padrão)

@@ -69,17 +69,22 @@
   function drawUi() {
     const box = $('set-ui'); if (!box || !BT.ui.prefs) return; box.innerHTML = '';
     const P = BT.ui.prefs, O = BT.ui.opt;
-    const pick = (k, opts, label) => O.group(label, O.radios(opts, P.get(k), (v) => { P.set({ [k]: v }); BT.ui.toast('Preferência salva ✓', { type: 'ok', ms: 1200 }); }, 'set-ui-' + k));
+    const note = (t) => h('div', { class: 'set-help set-ui-note' }, t);
+    const pick = (k, opts, label, desc) => O.group(label, O.radios(opts, P.get(k), (v) => { P.set({ [k]: v }); BT.ui.toast('Preferência salva ✓', { type: 'ok', ms: 1200 }); }, 'set-ui-' + k), desc ? [note(desc)] : []);
     box.append(
       h('div', { class: 'subt', style: { marginTop: 0 } }, '🖥️ Interface'),
       h('div', { class: 'set-help' }, 'Só para você, valem na hora. ' + (BT.auth.user ? 'Ficam salvas no seu usuário (valem em qualquer computador).' : 'Sem login, ficam neste navegador.')),
-      pick('density', [['normal', '🛋️ Confortável'], ['compact', '📏 Compacta (mais coisa na tela)']], '↕️ Densidade'),
-      pick('text', [['normal', 'Aa Normal'], ['large', 'Aa Grande (página e janelas)']], '🔠 Tamanho do texto'),
-      pick('width', [['normal', '▭ Normal'], ['wide', '⬌ Larga (telas grandes)']], '📐 Largura da área de edição'),
-      pick('startView', [['clients', '👥 Lista de clientes'], ['last', '📖 Último book editado']], '🚪 Ao entrar no Book Técnico, abrir'),
+      O.group('🖥️ Tamanho da tela', O.radios([['small', '💻 Tela menor (notebook)'], ['large', '🖥️ Tela grande (monitor)']], P.screenOf(P.get('screen')),
+        (v) => { P.set({ screen: v }); drawUi(); BT.ui.toast('Preferência salva ✓', { type: 'ok', ms: 1200 }); }, 'set-ui-screen'), [
+        note('Tela menor: os itens ficam mais unidos (menos margem em volta da página e linhas mais baixas no menu de seções, nas janelas e na lista de Conexões), para caber mais coisa sem rolar. Tela grande: a página em edição fica mais larga (até 1280 px em vez de 980 px, com tabelas e gráficos maiores) e o texto da página e das janelas cerca de 12% maior, para ler de mais longe. Menus e barras não mudam, e o book exportado (PDF, Word) também não.'),
+        note(P.get('screen') === 'auto' ? `Escolhido automaticamente pela largura do seu monitor (${(window.screen && window.screen.width) || '?'} px; tela grande a partir de 1680 px) até você trocar.` : 'Você escolheu; "↺ Voltar ao padrão" volta a escolher pela largura do monitor.')]),
+      pick('startView', [['clients', '👥 Lista de clientes'], ['last', '📖 Último book editado']], '🚪 Ao entrar no Book Técnico, abrir',
+        'O que aparece quando você abre o Book Técnico: a lista de clientes ou direto o último book em que você mexeu.'),
       O.group('⚙️ Comportamento', [
-        O.check(P.get('confirmDelete'), 'Confirmar antes de excluir um bloco preenchido', (on) => P.set({ confirmDelete: on })),
-        O.check(P.get('motion') === 'reduce', 'Reduzir animações e transições', (on) => P.set({ motion: on ? 'reduce' : 'normal' }))]),
+        O.check(P.get('skipDeleteConfirm'), 'Não avisar antes de excluir um bloco preenchido', (on) => P.set({ skipDeleteConfirm: on })),
+        O.check(P.get('motion') === 'reduce', 'Reduzir animações e transições', (on) => P.set({ motion: on ? 'reduce' : 'normal' }))], [
+        note('Excluir um bloco com conteúdo sempre pede confirmação; marque "Não avisar" para excluir direto (também dá para marcar na própria janela de confirmação). Em qualquer caso, o aviso de bloco excluído traz ↶ Desfazer.'),
+        note('Reduzir animações: tira as transições e os efeitos de movimento (para quem se incomoda com movimento na tela ou em computadores mais lentos).')]),
       h('div', { class: 'set-foot' }, h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { P.reset(); drawUi(); BT.ui.toast('Interface voltou ao padrão ✓', { type: 'ok' }); } }, '↺ Voltar ao padrão')));
   }
 

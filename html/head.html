@@ -1,6 +1,6 @@
 <!-- ═══ html/head.html — Fontes e folhas de estilo (ordem importa: base → layout → componentes → editor → book) ═══ -->
 <!-- Tema antes de pintar (evita piscar): escolha salva ou preferência do sistema. Lógica: js/ui/theme.js -->
-<script>try{document.documentElement.dataset.theme=localStorage.getItem("bt-theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");var u=JSON.parse(localStorage.getItem("bt-ui")||"{}");["density","text","width","motion"].forEach(function(k){if(typeof u[k]==="string"&&/^[a-z]{1,10}$/.test(u[k]))document.documentElement.dataset[k]=u[k]})}catch(e){}</script>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem("bt-theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");var u=JSON.parse(localStorage.getItem("bt-ui")||"{}"),d=document.documentElement.dataset,s=u.screen==="small"||u.screen==="large"?u.screen:(screen.width>=1680?"large":"small");if(s==="small")d.density="compact";else{d.width="wide";d.text="large"}if(u.motion==="reduce")d.motion="reduce"}catch(e){}</script>
 <!-- Fontes -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Trispace:wght@300;400;600;700&display=swap" rel="stylesheet">

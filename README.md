@@ -902,9 +902,10 @@ desmarcado. "Outros CSVs do export" faz os demais virem marcados.
 Pelo botão **⚙️** no topo do editor ou **⚙️ Configurações** na tela de clientes.
 
 **Usuário** (todos):
-- **Preferências:** tema claro, escuro ou igual ao sistema, e **🖥️ Interface**: densidade (confortável/compacta),
-  tamanho do texto, largura da área de edição, o que abrir ao entrar (lista de clientes ou o último book editado),
-  confirmar antes de excluir um bloco preenchido e reduzir animações. Com login, as escolhas ficam no seu usuário (vale em qualquer computador).
+- **Preferências:** tema claro, escuro ou igual ao sistema, e **🖥️ Interface**: tamanho da tela (*tela menor*: itens mais unidos;
+  *tela grande*: página mais larga e texto maior; sem escolha, decide pela largura do monitor), o que abrir ao entrar (lista de clientes ou o último book editado),
+  aviso antes de excluir um bloco preenchido (padrão; dá para desligar ali ou com *Não avisar de novo* na própria janela) e
+  reduzir animações, cada opção com uma explicação do que muda. Com login, as escolhas ficam no seu usuário (vale em qualquer computador).
 - **Opções de book:** template padrão, menus/seções de cada template, menus extras e comparativo mensal (valem para os novos books de todos).
 
 **Administrador** (só aparece para admins; com o login desligado, todos são admin):
