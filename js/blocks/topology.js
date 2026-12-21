@@ -222,7 +222,10 @@
   const pathOffOf = (d) => new Set(Array.isArray(d.pathOff) ? d.pathOff.filter((k) => PATH[k]) : []);
   /** Linhas das redes até as saídas: 'all' (todas), 'hubs' (só hubs, firewall e VPN; internet/NAT/serviços ficam nas etiquetas), 'none'. */
   const LINES = [['all', 'Todas'], ['hubs', 'Só hubs, firewall e VPN'], ['none', 'Nenhuma (só as etiquetas)']];
-  const linesOf = (d) => (LINES.some(([k]) => k === d.pathLines) ? d.pathLines : 'all');
+  /** Visão da zona: resumida (padrão: só as linhas de hubs/firewall/VPN, túneis repetidos numa linha com "+N", redes
+   *  agrupadas pelo hub) ou completa (como antes: todas as linhas, cada túnel com o seu rótulo, redes na ordem da sync). */
+  const fullOf = (d) => d.zoneView === 'full';
+  const linesOf = (d) => (fullOf(d) ? 'all' : LINES.some(([k]) => k === d.pathLines) ? d.pathLines : 'hubs');
   function zone(d, pos, frag) {
     const m = d.model || {};
     const hidden = new Set(d.hidden || []);
@@ -258,7 +261,7 @@
     const hubIdx = Object.fromEntries((m.hubs || []).map((x, i) => [x.id, i]));
     const firstHub = (n) => Math.min(99, ...Object.keys(hubKids).filter((hb) => hubKids[hb].has(n.id)).map((hb) => hubIdx[hb]));
     const order = new Map(nets.map((n, i) => [n.id, i]));
-    nets = nets.slice().sort((a, b) => firstHub(a) - firstHub(b) || order.get(a.id) - order.get(b.id));
+    if (!fullOf(d)) nets = nets.slice().sort((a, b) => firstHub(a) - firstHub(b) || order.get(a.id) - order.get(b.id));
     const hubs = (m.hubs || []).filter((x) => hubKids[x.id] || outer.some((l) => l.a === x.id));
     if (exits['x:internet']) outer.push({ a: 'x:internet', b: 'internet', type: 'internet', label: 'Internet' });
     if (exits['x:nat']) outer.push({ a: 'x:nat', b: 'internet', type: 'internet', label: 'Saída NAT' });
@@ -368,6 +371,7 @@
     // vários túneis entre o mesmo hub e o on-premises: uma linha só, com o 1º rótulo e "+N" (os rótulos não se amontoam)
     const merged = []; const byPair = {};
     dedupe(outer).forEach((l) => { const k = [l.a, l.b, l.type].join('|'); if (byPair[k]) { byPair[k].n++; return; } byPair[k] = Object.assign({}, l, { n: 1 }); merged.push(byPair[k]); });
+    if (fullOf(d)) { merged.length = 0; dedupe(outer).forEach((l) => merged.push(Object.assign({}, l))); }
     merged.forEach((l) => { if (l.n > 1) l.label = `${cut(l.label || (l.type === 'dedicated' ? 'Dedicado' : 'VPN'), 18)} +${l.n - 1}`; });
     const bk = (l) => [l.a, l.b, l.type].join('~');
     edges.concat(merged).forEach((l) => { l.bk = bk(l); frag.edges.push([l.a, l.b, l.type, l.label, l.nolabel]); });
@@ -1495,8 +1499,9 @@
         if (o.size) d.pathOff = [...o]; else delete d.pathOff; save();
       }));
       const pathRow = BT.ui.opt.group('Caminhos da subnet no desenho (desmarque para esconder etiquetas, linhas e saída)', pathChecks);
-      const linesRow = BT.ui.opt.group('Linhas das redes até as saídas', BT.ui.opt.radios(LINES.map(([k, t]) => [k, t]), linesOf(d), (k) => { if (k === 'all') delete d.pathLines; else d.pathLines = k; save(); }));
-      const showSub = () => { const z = styleOf(d) === 'tree' && zoneable() && d.zone !== false; pathRow.style.display = linesRow.style.display = z ? '' : 'none'; subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; subLbl.input.checked = subOn(); zoneLbl.style.display = styleOf(d) === 'tree' && zoneable() ? '' : 'none'; zoneLbl.input.checked = d.zone !== false; };
+      const linesRow = BT.ui.opt.group('Linhas das redes até as saídas', BT.ui.opt.radios(LINES.map(([k, t]) => [k, t]), linesOf(d), (k) => { if (k === 'hubs') delete d.pathLines; else d.pathLines = k; save(); }));
+      const viewRow = BT.ui.opt.group('Visão da zona da cloud', BT.ui.opt.radios([['sum', '📋 Resumida (padrão)'], ['full', '🗺️ Completa (como antes: todas as linhas e túneis)']], fullOf(d) ? 'full' : 'sum', (k) => { if (k === 'full') d.zoneView = 'full'; else delete d.zoneView; showSub(); save(); }));
+      const showSub = () => { const z = styleOf(d) === 'tree' && zoneable() && d.zone !== false; pathRow.style.display = viewRow.style.display = z ? '' : 'none'; linesRow.style.display = z && !fullOf(d) ? '' : 'none'; subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; subLbl.input.checked = subOn(); zoneLbl.style.display = styleOf(d) === 'tree' && zoneable() ? '' : 'none'; zoneLbl.input.checked = d.zone !== false; };
       // só Detalhado e Compacto (os dois já se editam arrastando); "Livre" só aparece no bloco que já estava nele, até trocar
       const STYLES = [['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']].concat(styleOf(d) === 'free' ? [['free', '✋ Livre (antigo)']] : []);
       const radios = BT.ui.opt.radios(STYLES, styleOf(d), (k) => { d.style = k; d.styleByUser = true; if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); });
@@ -1523,7 +1528,7 @@
         styleRow,
         tools, wrap,
         BT.ui.opt.group('Mostrar no desenho', [subLbl, BT.ui.opt.check(d.showGateways !== false, '🚪 Mostrar gateways', (on) => { d.showGateways = on; save(); })]),
-        pathRow, linesRow,
+        viewRow, linesRow, pathRow,
         nets.length ? list : null,
         BT.ui.opt.section('Itens e ligações manuais', [(extraBox = extraEditor(d, () => save(true)))])
       ]);
