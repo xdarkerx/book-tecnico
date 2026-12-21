@@ -566,7 +566,7 @@ copiado (⧉ próximo mês) mantém o que estava no original e os books antigos 
 |---|---|
 | Comparativo mensal | "Ocultar itens sem mudança" ligado. Liga sozinho quando existe o book do mês anterior; sem ele, fica desligado |
 | Cloud Security Score (todas as clouds) | Recomendações ligadas; problemas/alertas desligados; comparativo e evolução ligados (só aparecem com pontuação de um mês anterior) |
-| Topologia de rede | Detalhado |
+| Topologia de rede | Livre |
 | Sincronização e importação | Zabbix só Desastre e Alta; servidores sem alerta de fora; riscos de segurança só Crítica e Alta; backup só políticas / agendamentos |
 | Firewalls, backup e chamados | Aviso de período sem dados ligado; planilha de regras do firewall marcada; prazo padrão do GLPI 0 (só o SLA do GLPI) |
 
@@ -586,7 +586,7 @@ desenhado a partir da API, no lugar da imagem vazia de topologia:
 **Zona da cloud e caminho de cada subnet (OCI, AWS e Azure):** a sincronização lê as **tabelas de rota** e descobre o
 caminho de cada subnet pela rota padrão (0.0.0.0/0): **Internet** (Internet Gateway), **NAT**, **VPN**, **DRG/Transit
 Gateway**, **Firewall/NVA** (UDR da Azure ou IP privado da OCI) ou **isolada**, além das rotas privadas (ex.: on-premises
-pela VPN ou pelo DRG). No Detalhado tudo fica **dentro da zona da cloud** (moldura com o nome da cloud e as regiões):
+pela VPN ou pelo DRG). No Livre e no Detalhado tudo fica **dentro da zona da cloud** (moldura com o nome da cloud e as regiões):
 em cima as saídas usadas (Internet Gateway, NAT Gateway, Service Gateway, VPN Gateway, DRG/Transit Gateway), embaixo as
 redes com a lista de subnets e uma etiqueta do caminho de cada uma (ex.: `NAT · VPN`). Cada rede liga só às saídas que
 usa, e só as saídas saem da zona: para a **Internet** e para o **On-premises** (com o nome da VPN/IPSec/FastConnect).
@@ -594,22 +594,31 @@ Na Azure, subnet sem UDR nem NAT Gateway aparece com a saída padrão para a int
 rotas (GCP) usam os gateways e as ligações já conhecidos. Para voltar ao desenho antigo, desligue **☁️ Zona da cloud**
 nas opções do bloco (as posições arrastadas de cada desenho ficam guardadas à parte).
 
-Dois estilos: **Detalhado** (padrão: nas clouds, a zona acima; no vCenter/Oracle VM, árvore de cima para baixo — os switches/hubs
-como vDS, vSwitch, DRG e Transit Gateway desenhados como equipamentos, e as redes embaixo, com linhas em ângulo reto),
-e **Compacto** (cartões com etiquetas); os dois se editam arrastando, como no draw.io. No editor dá para trocar o
-estilo, esconder redes e ligar/desligar subnets e gateways; a escolha feita no editor continua na próxima sincronização.
+Três estilos, nesta ordem no editor:
+- **✋ Livre** (padrão): a zona acima com linhas curvas e tudo o que a sincronização achou (internet, NAT, VPN, hubs,
+  firewall, Service Gateway, peering), com as opções de resumo abaixo.
+- **🗺️ Detalhado**: a mesma zona com **linhas retas** (ângulo reto) e só os caminhos principais (internet, NAT, VPN, hubs
+  e firewall); serviços da cloud e peering ficam de fora. No vCenter/Oracle VM é a árvore de cima para baixo (switches
+  como vDS/vSwitch desenhados como equipamentos e as redes embaixo).
+- **▦ Compacto**: um **cartão por tipo de caminho** (Internet, NAT, VPN/on-premises, cada hub com o nº de VPNs,
+  firewall, serviços, peering, isoladas) listando as redes de cada um; a mesma rede aparece em todos os cartões que
+  usa. No vCenter/Oracle VM, um cartão por switch com as VLANs.
 
-**Editar também no Detalhado e no Compacto.** A barra de edição (＋ Equipamento, Área, Ligar a…, Remover, desfazer,
-zoom e Reorganizar) aparece nos dois estilos. No Detalhado e no Compacto, o desenho automático continua até você mexer:
+Os três se editam arrastando, como no draw.io. No editor dá para trocar o estilo, esconder redes e ligar/desligar
+subnets e gateways; a escolha feita no editor continua na próxima sincronização. Quem salvou *Detalhado* como padrão
+da equipe em Configurações continua com ele.
+
+**Editar em qualquer estilo.** A barra de edição (＋ Equipamento, Área, Ligar a…, Remover, desfazer,
+zoom e Reorganizar) aparece nos três estilos. O desenho automático continua até você mexer:
 ao arrastar algo ou criar uma área, as posições passam a ficar guardadas **para aquele estilo** (cada estilo tem as
-suas), o estilo fica fixo no bloco e as linhas do Detalhado continuam em ângulo reto. *↺ Reorganizar* volta ao desenho
-automático do estilo (as áreas ficam). A edição está descrita abaixo. O antigo estilo *Livre* saiu (fazia o mesmo):
-um bloco que já estava nele continua igual e mostra a opção "Livre (antigo)" até você trocar de estilo.
+suas), o estilo fica fixo no bloco e as linhas continuam como no desenho automático (curvas no Livre; retas no Detalhado,
+no Compacto e na árvore do vCenter). Os nomes das linhas procuram um lugar livre ao longo da linha, sem cair uns em cima
+dos outros nem dos cartões. *↺ Reorganizar* volta ao desenho automático do estilo (as áreas ficam). A edição está
+descrita abaixo.
 
-**Desenho menos poluído (zona da cloud).** Abaixo do desenho:
+**Desenho menos poluído (zona da cloud, estilo Livre).** No editor:
 - Caixa **📋 Resumir linhas** (junto do estilo, marcada por padrão): resume como descrito abaixo. Desmarcada, o desenho
   fica completo como era antes (todas as linhas, cada túnel com o seu rótulo e as redes na ordem da sincronização).
-  Os estilos **Detalhado** e **Compacto** continuam os mesmos.
 - *Caminhos da subnet no desenho*: desmarque um tipo (ex.: *Hub* ou *Peering* de redes de teste ou só internas) e
   somem as etiquetas desse tipo nas subnets, as linhas e a saída correspondente; a legenda acompanha.
 - *Linhas das redes até as saídas* (com *Resumir linhas* marcada): **Só hubs, firewall e VPN** (padrão; internet, NAT e serviços
@@ -622,7 +631,7 @@ VMware…) e equipamentos como FortiGate, Veeam, Hyper-V e Kubernetes com o do f
 *🎨 Trocar ícone…*; *↩ Voltar ao ícone original* devolve o logotipo. A janela de ícones tem a categoria
 *🏷️ Fabricantes*, com os mesmos logotipos do catálogo de Conexões.
 
-**☁️ Zona da cloud: sim ou não.** No Detalhado de uma cloud, o editor tem, logo abaixo do estilo, a opção *☁️ Zona da
+**☁️ Zona da cloud: sim ou não.** No Livre e no Detalhado de uma cloud, o editor tem, logo abaixo do estilo, a opção *☁️ Zona da
 cloud (caminhos NAT, internet, VPN)*. Desmarcada, o desenho vira a árvore simples (cloud → hubs → redes), sem a moldura
 da zona.
 
@@ -641,7 +650,7 @@ estrutura*, a topologia de rede vem sem as redes (elas voltam na próxima sincro
 ligações, áreas, redes escondidas e posições arrastadas, que se aplicam de novo às mesmas redes. A topologia livre não
 depende da sincronização e vem igual nos dois casos.
 
-**✋ Editar o desenho (Detalhado e Compacto).** O desenho é uma área de edição parecida com a do draw.io, com o
+**✋ Editar o desenho (Livre, Detalhado e Compacto).** O desenho é uma área de edição parecida com a do draw.io, com o
 desenho automático como ponto de partida:
 - **Arraste** a cloud, os hubs, as redes e os equipamentos. Eles se alinham numa grade de 10 px e as ligações
   acompanham, saindo pela lateral quando os elementos ficam lado a lado.
