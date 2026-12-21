@@ -914,7 +914,7 @@
     const C = composeLayout(d, styleOf(d), opt.editor);
     if (!C) return emptySvg(width, d);
     let y = C.y;
-    const L = linksSvg(C.ex.links, C.pos, false, opt.editor, opt.selLink);
+    const L = linksSvg(C.ex.links, C.pos, false, opt.editor, opt.selLink, false, false, viewRead(d, styleOf(d)).bends, true); // ligações manuais também com a dobra arrastada
     let leg = '';
     if (L.used.length) { leg = linkLegend(L.used, y + 8); y += 22; }
     const H = Math.ceil(y);
@@ -1388,6 +1388,7 @@
             dragVB = null;
             if (movedB) { if (!isFree() && !d.styleByUser) { d.style = styleOf(d); d.styleByUser = true; } save(); return; }
             if (lk) { selLink = lk.getAttribute('data-link'); sel.clear(); redraw(); drawTools(); linkPop(ev, selLink); }
+            else if (!add) { sel.clear(); selLink = null; redraw(); drawTools(); } // clique (sem arrastar) numa linha automática: como clicar no vazio
           };
           preview.addEventListener('pointermove', mvB); preview.addEventListener('pointerup', upB); preview.addEventListener('pointercancel', upB);
           return;
@@ -1500,12 +1501,19 @@
       }));
       const pathRow = BT.ui.opt.group('Caminhos da subnet no desenho (desmarque para esconder etiquetas, linhas e saída)', pathChecks);
       const linesRow = BT.ui.opt.group('Linhas das redes até as saídas', BT.ui.opt.radios(LINES.map(([k, t]) => [k, t]), linesOf(d), (k) => { if (k === 'hubs') delete d.pathLines; else d.pathLines = k; save(); }));
-      const viewRow = BT.ui.opt.group('Visão da zona da cloud', BT.ui.opt.radios([['sum', '📋 Resumida (padrão)'], ['full', '🗺️ Completa (como antes: todas as linhas e túneis)']], fullOf(d) ? 'full' : 'sum', (k) => { if (k === 'full') d.zoneView = 'full'; else delete d.zoneView; showSub(); save(); }));
-      const showSub = () => { const z = styleOf(d) === 'tree' && zoneable() && d.zone !== false; pathRow.style.display = viewRow.style.display = z ? '' : 'none'; linesRow.style.display = z && !fullOf(d) ? '' : 'none'; subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; subLbl.input.checked = subOn(); zoneLbl.style.display = styleOf(d) === 'tree' && zoneable() ? '' : 'none'; zoneLbl.input.checked = d.zone !== false; };
+      // marcado (padrão): resumido · desmarcado: tudo como antes (todas as linhas, cada túnel com o seu rótulo)
+      const sumLbl = BT.ui.opt.check(!fullOf(d), '📋 Resumir linhas (túneis repetidos com +N)', (on) => { if (on) delete d.zoneView; else d.zoneView = 'full'; showSub(); save(); });
+      const showSub = () => { const z = styleOf(d) === 'tree' && zoneable() && d.zone !== false; pathRow.style.display = sumLbl.style.display = z ? '' : 'none'; sumNote.style.display = z && !fullOf(d) ? '' : 'none'; sumLbl.input.checked = !fullOf(d); linesRow.style.display = z && !fullOf(d) ? '' : 'none'; subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; subLbl.input.checked = subOn(); zoneLbl.style.display = styleOf(d) === 'tree' && zoneable() ? '' : 'none'; zoneLbl.input.checked = d.zone !== false; };
       // só Detalhado e Compacto (os dois já se editam arrastando); "Livre" só aparece no bloco que já estava nele, até trocar
       const STYLES = [['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']].concat(styleOf(d) === 'free' ? [['free', '✋ Livre (antigo)']] : []);
       const radios = BT.ui.opt.radios(STYLES, styleOf(d), (k) => { d.style = k; d.styleByUser = true; if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); });
-      const styleRow = BT.ui.opt.group('Estilo do desenho', radios, [zoneLbl]);
+      // com "Resumir linhas" marcada: em que ela se baseia e que é uma simplificação (menos precisa)
+      const sumNote = h('div', { class: 'muted topo-sum-note' }, [h('b', {}, 'Como o resumo funciona: '),
+        'túneis do mesmo tipo entre o mesmo hub (DRG/TGW) e o on-premises viram uma linha só, com o nome do 1º e "+N"; ',
+        'as linhas até Internet, NAT e Service Gateway saem do desenho (o caminho continua nas etiquetas de cada subnet); ',
+        'as redes ficam agrupadas pelo hub. ', h('b', {}, 'É uma simplificação, menos precisa: '),
+        'nomes de túneis e algumas ligações não aparecem. Para ver tudo, desmarque.']);
+      const styleRow = BT.ui.opt.group('Estilo do desenho', radios, [h('div', { class: 'src-grid' }, [zoneLbl, sumLbl]), sumNote]); // as duas opções da zona lado a lado
       styleRadio = { sync: () => { const at = STYLES.map((x) => x[0]).indexOf(styleOf(d)); radios.forEach((r, j) => { const i = r.input || r.querySelector('input'); if (i) i.checked = j === at; }); showSub(); } };
       showSub();
       drawTools();
@@ -1528,7 +1536,7 @@
         styleRow,
         tools, wrap,
         BT.ui.opt.group('Mostrar no desenho', [subLbl, BT.ui.opt.check(d.showGateways !== false, '🚪 Mostrar gateways', (on) => { d.showGateways = on; save(); })]),
-        viewRow, linesRow, pathRow,
+        linesRow, pathRow,
         nets.length ? list : null,
         BT.ui.opt.section('Itens e ligações manuais', [(extraBox = extraEditor(d, () => save(true)))])
       ]);
