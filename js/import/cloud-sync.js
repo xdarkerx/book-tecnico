@@ -55,6 +55,34 @@
   const CATS = [['Cloud', ['oci', 'aws', 'azure', 'gcp']], ['On-premises', ['vmware', 'ovm', 'snmp']],
     ['Network e firewall', ['fortigate', 'pfsense']], ['Backup', ['veeam', 'commvault']],
     ['Monitoramento e segurança', ['zabbix', 'glpi', 'wazuh', 'defender']], ['Microsoft 365 e Google Workspace', ['m365', 'gws'], 'sep']];
+  // catálogo das Conexões (estilo marketplace): ficha com a cor e a sigla de cada solução + o que ela traz para o book
+  // (fichas genéricas de js/blocks/topology-icons.js — não são os logotipos oficiais)
+  const BRAND = {
+    oci: ['#c74634', 'OCI', 'cloud', 'Oracle', 'Servidores, storage, redes e topologia, backup, Cloud Guard e baseline da tenancy.'],
+    aws: ['#e07b00', 'AWS', 'cloud', 'Amazon', 'EC2, EBS/S3, VPCs com rotas e topologia, AWS Backup, Security Hub e baseline.'],
+    azure: ['#0078d4', 'AZURE', 'cloud', 'Microsoft', 'VMs, discos e storage, VNets com rotas, Azure Backup, Secure Score e baseline.'],
+    gcp: ['#1a73e8', 'GCP', 'cloud', 'Google', 'Compute Engine, discos e buckets, VPCs, snapshots e Security Command Center.'],
+    vmware: ['#607078', 'vSphere', 'compute', 'Broadcom', 'VMs, hosts, datastores, port groups e topologia do vCenter.'],
+    ovm: ['#c74634', 'OVM', 'compute', 'Oracle', 'VMs, servidores e repositórios do Oracle VM Manager 3.x.'],
+    snmp: ['#4f6a85', 'SNMP', 'storage', 'Dell · Synology · QNAP', 'Saúde e uso de storages físicos: discos, RAID e volumes.'],
+    fortigate: ['#da291c', 'FGT', 'wall', 'Fortinet', 'Painel do firewall, interfaces, VPN IPsec, regras com acessos e licenças.'],
+    pfsense: ['#1d3f72', 'pfSense', 'wall', 'Netgate', 'Interfaces, gateways (perda/latência), IPsec/OpenVPN e regras.'],
+    veeam: ['#00b336', 'VEEAM', 'backup', 'Veeam', 'Jobs, sessões do período (sucesso/falha) e repositórios do VBR.'],
+    commvault: ['#e35205', 'CV', 'backup', 'Commvault', 'Jobs de backup do período por cliente e storage pools.'],
+    zabbix: ['#d40000', 'ZABBIX', 'mon', 'Zabbix', 'Relatório de capacidade: alertas, CPU, memória, disco e recomendações.'],
+    glpi: ['#2c5aa0', 'GLPI', 'chat', 'Teclib', 'Chamados do período, SLA, primeira resposta, categorias e status.'],
+    wazuh: ['#3595f9', 'WAZUH', 'shield', 'Wazuh', 'Vulnerabilidades (CVEs) dos agentes, por severidade.'],
+    defender: ['#0f6cbd', 'MDE', 'shield', 'Microsoft', 'Vulnerabilidades do Microsoft Defender for Endpoint.'],
+    m365: ['#d83b01', 'M365', 'doc', 'Microsoft', 'Licenças, usuários, caixas, OneDrive/SharePoint e Secure Score.'],
+    gws: ['#1a73e8', 'GWS', 'mail', 'Google', 'Licenças, usuários, armazenamento e alertas do Workspace.']
+  };
+  const logoSvg = (p, s = 44) => {
+    const b = BRAND[p]; const T = BT.topoIcons;
+    if (!b || !T) return h('span', { class: 'cx-card-emoji', 'aria-hidden': 'true' }, (P()[p] || {}).icon || '🔌');
+    const el = h('span', { class: 'cx-card-logo', 'aria-hidden': 'true' });
+    el.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">${T.tile(b[1], b[2])(0, 0, s, b[0])}</svg>`;
+    return el;
+  };
   /** Agrupa itens (ou chaves "aws~hml") pelas categorias, na ordem de CATS; grupos vazios saem. */
   const byCat = (keys) => CATS.map(([label, ps, sep]) => [label, keys.filter((k) => ps.includes(typeOf(k))), sep]).filter(([, l]) => l.length);
 
@@ -208,7 +236,7 @@
     // duas telas: a lista de conexões (com pesquisa) e o formulário da conexão clicada — evita mostrar tudo de uma vez
     let view = startTab ? 'form' : 'list';
     let q = '';
-    const tabs = h('div', { class: 'cx-list', role: 'list' });
+    const tabs = h('div', { class: 'cx-list' });
     const form = h('div', { class: 'cx-form' });
     const result = h('div');
     const listView = h('div', { class: 'cx-list-view' });
@@ -224,19 +252,22 @@
     const drawTabs = () => {
       tabs.innerHTML = '';
       const words = fold(q).split(/\s+/).filter(Boolean);
-      const hit = (p) => { const hay = fold([P()[p].label, P()[p].display, (CATS.find(([, ps]) => ps.includes(p)) || [''])[0]].join(' ')); return words.every((w) => hay.includes(w)); };
+      const hit = (p) => { const hay = fold([P()[p].label, P()[p].display, (CATS.find(([, ps]) => ps.includes(p)) || [''])[0], ...(BRAND[p] || []).slice(3)].join(' ')); return words.every((w) => hay.includes(w)); };
       let shown = 0;
       byCat(ORDER.filter(hit)).forEach(([label, ps, sep]) => {
         tabs.appendChild(h('div', { class: 'cx-list-cat' + (sep ? ' src-cat-sep' : '') }, label));
+        const grid = h('div', { class: 'cx-grid', role: 'list' });
         ps.forEach((p) => {
           shown++;
-          const st = summaryOf(p);
-          tabs.appendChild(h('button', { type: 'button', role: 'listitem', class: 'cx-row' + (st.on ? ' on' : ''), onclick: () => openForm(p), title: 'Abrir a conexão ' + P()[p].label }, [
-            h('span', { class: 'cx-row-ic', 'aria-hidden': 'true' }, P()[p].icon),
-            h('span', { class: 'cx-row-txt' }, [h('b', {}, P()[p].label), h('small', {}, P()[p].display)]),
-            h('span', { class: 'cx-row-st' + (st.on ? ' ok' : '') }, st.on ? `✓ ${st.on > 1 ? st.on + ' contas' : 'Conectado'}` : 'Não configurado'),
-            h('span', { class: 'cx-row-go', 'aria-hidden': 'true' }, '›')]));
+          const st = summaryOf(p); const b = BRAND[p] || [];
+          grid.appendChild(h('button', { type: 'button', role: 'listitem', class: 'cx-card' + (st.on ? ' on' : ''), onclick: () => openForm(p), title: 'Configurar ' + P()[p].display }, [
+            h('span', { class: 'cx-card-top' }, [logoSvg(p), h('span', { class: 'cx-card-name' }, [h('b', {}, P()[p].label), h('small', {}, b[3] || P()[p].display)])]),
+            h('span', { class: 'cx-card-desc' }, b[4] || P()[p].display),
+            h('span', { class: 'cx-card-foot' }, [
+              h('span', { class: 'cx-row-st' + (st.on ? ' ok' : '') }, st.on ? `✓ ${st.on > 1 ? st.on + ' contas' : 'Conectado'}` : 'Não configurado'),
+              h('span', { class: 'cx-card-go' }, st.on ? 'Editar ›' : 'Configurar ›')])]));
         });
+        tabs.appendChild(grid);
       });
       countEl.textContent = `${ORDER.filter((p) => summaryOf(p).on).length} de ${ORDER.length} conectadas`;
       if (!shown) tabs.appendChild(h('div', { class: 'cx-help', style: { margin: '10px 4px' } }, `Nenhuma conexão encontrada para "${q}".`));
@@ -244,7 +275,7 @@
       const st = summaryOf(cur);
       formHead.replaceChildren(
         h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { view = 'list'; drawTabs(); showView(); } }, '← Todas as conexões'),
-        h('span', { class: 'cx-form-title' }, [h('span', { 'aria-hidden': 'true' }, P()[cur].icon + ' '), P()[cur].display]),
+        h('span', { class: 'cx-form-title' }, [logoSvg(cur, 30), h('span', {}, [h('b', {}, P()[cur].display), BRAND[cur] ? h('small', {}, BRAND[cur][4]) : null])]),
         h('span', { class: 'cx-row-st' + (st.on ? ' ok' : '') }, st.on ? '✓ Conectado' : 'Não configurado'));
     };
     const search = h('input', { class: 'inp cx-search', type: 'search', placeholder: '🔎 Pesquisar conexão (ex.: firewall, backup, aws, zabbix)', 'aria-label': 'Pesquisar conexão', oninput: (e) => { q = e.target.value; drawTabs(); } });

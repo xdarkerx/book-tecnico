@@ -109,7 +109,25 @@ body.start-open{overflow:hidden}
 .cx-list-top{display:flex;gap:10px;align-items:center;margin-bottom:10px}
 .cx-search{flex:1;min-width:0}
 .cx-list-count{font-size:11px;white-space:nowrap}
-.cx-list{display:flex;flex-direction:column;gap:4px;max-height:52vh;overflow:auto;padding-right:2px;margin-bottom:12px}
+.cx-list{display:flex;flex-direction:column;gap:4px;max-height:58vh;overflow:auto;padding:2px 4px 2px 2px;margin-bottom:12px}
+/* catálogo (estilo marketplace): um cartão por solução, com a ficha/logo, o fabricante, o que traz e a situação */
+.cx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:10px}
+.cx-card{display:flex;flex-direction:column;gap:8px;min-height:148px;padding:12px;border-radius:calc(var(--r) + 2px);border:1px solid var(--bd);background:var(--sf2);text-align:left;color:var(--tx2);transition:border-color .15s,box-shadow .15s,transform .15s;cursor:pointer}
+.cx-card:hover{border-color:var(--p-bd,var(--bd2));box-shadow:0 6px 18px rgba(20,24,60,.08);transform:translateY(-1px);color:var(--tx)}
+.cx-card:focus-visible{outline:none;box-shadow:var(--focus)}
+.cx-card.on{border-color:color-mix(in srgb,var(--ok) 45%,var(--bd))}
+.cx-card-top{display:flex;align-items:center;gap:10px;min-width:0}
+.cx-card-logo{flex-shrink:0;line-height:0;filter:drop-shadow(0 1px 2px rgba(0,0,0,.12))}
+.cx-card-emoji{font-size:28px;width:44px;text-align:center;flex-shrink:0}
+.cx-card-name{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.cx-card-name b{font-size:13.5px;color:var(--tx)}
+.cx-card-name small{font-size:11px;color:var(--mt);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cx-card-desc{flex:1;font-size:11.5px;line-height:1.45;color:var(--tx2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.cx-card-foot{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.cx-card-go{font-size:11.5px;font-weight:600;color:var(--p-tx,var(--tx))}
+.cx-form-title{display:flex;align-items:center;gap:10px;min-width:0}
+.cx-form-title>span:last-child{display:flex;flex-direction:column;min-width:0;line-height:1.3}
+.cx-form-title small{font-weight:400;font-size:11px;color:var(--mt)}
 .cx-list-cat{font-size:11px;font-weight:600;color:var(--tx2);margin:10px 2px 4px;text-transform:uppercase;letter-spacing:.04em}
 .cx-list-cat:first-child{margin-top:0}
 .cx-list-cat.src-cat-sep{border-top:1px dashed var(--bd2);padding-top:10px}

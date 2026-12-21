@@ -202,8 +202,11 @@ daquele ambiente; as dos outros ficam. Sem arquivo de baseline no ZIP, as planil
 
 ### Dados de cloud direto das APIs (sem ZIP)
 1. No editor, clique em **👤 Cliente › 🔑 Conexões** (ou, na página do cliente, **🧰 Mais › ⚙️ Configurações do cliente › 🔑 Conexões**) e configure OCI, AWS, Azure e/ou GCP. Depois use **⚡ Testar conexão**.
-   As conexões aparecem numa **lista** (ícone, nome e situação: ✓ Conectado / Não configurado), agrupada por tipo, com
-   **🔎 pesquisa** (ex.: "firewall", "backup", "aws"). Clique numa conexão para ver só os campos dela; **← Todas as conexões** volta à lista.
+   As conexões aparecem como um **catálogo** (no estilo de um marketplace): um cartão por solução, agrupado por tipo,
+   com a ficha da solução (cor e sigla do fabricante), o fabricante, o que ela traz para o book e a situação
+   (✓ Conectado / Não configurado), e **🔎 pesquisa** no topo (ex.: "firewall", "backup", "aws", "fortinet").
+   Clique no cartão para ver só os campos daquela conexão; **← Todas as conexões** volta ao catálogo.
+   As fichas são desenhos genéricos, não os logotipos oficiais dos fabricantes.
 2. No editor, use **📥 Importar › 🔄 Sincronizar**, escolha as clouds e o que buscar
    (servidores, storage, redes, backup, baseline, Geral, Security Score). Com muitas conexões, a caixa **🔎 Pesquisar fonte**
    filtra a lista e marca/desmarca só as encontradas. Na tela de revisão, confira o destino e escolha
