@@ -606,6 +606,14 @@ suas), o estilo fica fixo no bloco e as linhas do Detalhado continuam em ângulo
 automático do estilo (as áreas ficam). A edição está descrita abaixo. O antigo estilo *Livre* saiu (fazia o mesmo):
 um bloco que já estava nele continua igual e mostra a opção "Livre (antigo)" até você trocar de estilo.
 
+**☁️ Zona da cloud: sim ou não.** No Detalhado de uma cloud, o editor tem, logo abaixo do estilo, a opção *☁️ Zona da
+cloud (caminhos NAT, internet, VPN)*. Desmarcada, o desenho vira a árvore simples (cloud → hubs → redes), sem a moldura
+da zona.
+
+**🧹 Limpar o quadro.** Para montar o desenho do zero: *🧹 Limpar* na barra (ou clique direito no vazio › *Limpar
+quadro*) esconde todas as redes e hubs e apaga equipamentos, ligações e áreas. As redes voltam em *🌐 Redes no
+desenho*; **Ctrl+Z** desfaz a limpeza.
+
 **🧩 Topologia livre (backup, VMs…).** Bloco à parte, sem redes da cloud: um desenho de arrastar para mostrar o fluxo
 de backup, as VMs de um host, uma aplicação… Tem, além dos equipamentos da topologia de rede, **VM**, **host /
 hypervisor**, **servidor de backup**, **repositório de backup**, **fita / LTO**, **bucket / storage em cloud** e **banco
@@ -621,7 +629,10 @@ depende da sincronização e vem igual nos dois casos.
 desenho automático como ponto de partida:
 - **Arraste** a cloud, os hubs, as redes e os equipamentos. Eles se alinham numa grade de 10 px e as ligações
   acompanham, saindo pela lateral quando os elementos ficam lado a lado.
-- **Selecionar vários:** arraste no vazio para laçar, ou use Shift+clique para somar. Arrastar qualquer um move todos.
+- **Selecionar vários:** arraste no vazio para laçar, ou use **Ctrl+clique** (ou Shift+clique) para somar ou tirar
+  um item. Arrastar qualquer um move todos; um clique simples num deles deixa só ele selecionado. Com vários
+  selecionados, *🗑️ Remover* (ou Delete) vale para todos e *✏️ Editar* abre nome e detalhe de todos de uma vez
+  (campo vazio mantém o de cada um).
   **Ctrl+A** seleciona tudo. **Duplo clique** num hub (ou na cloud) seleciona também as redes dele, para mover o grupo.
 - **Áreas:** *▭ Área* cria um retângulo com título (ex.: *Matriz SP*, *DMZ*, *Região sa-saopaulo-1*). Com itens
   selecionados, a área já nasce em volta deles. Arrastar a área leva junto o que está dentro; o canto inferior direito

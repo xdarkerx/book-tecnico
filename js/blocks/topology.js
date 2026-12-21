@@ -1147,6 +1147,27 @@
           h('label', { class: 'topo-pop-f' }, [h('span', {}, 'Detalhe'), h('input', { class: 'inp inp-sm', value: it.sub || '', placeholder: 'ex.: Matriz · 10.0.0.1', oninput: (e) => { it.sub = e.target.value; save(true); }, onkeydown: (e) => { if (e.key === 'Enter') done(); } })])
         ]);
       }
+      /** Vários itens selecionados: o mesmo nome e/ou detalhe para todos (campo vazio = cada um mantém o seu). */
+      function bulkPop(ev, ids) {
+        const its = extraOf(d).items.filter((i) => ids.includes(i.id)); if (!its.length) return;
+        const done = () => { closePop(); extraBox && extraBox.refresh(); redraw(); };
+        const f = (label, key, ph) => h('label', { class: 'topo-pop-f' }, [h('span', {}, label), h('input', { class: 'inp inp-sm', placeholder: ph,
+          value: its.every((i) => (i[key] || '') === (its[0][key] || '')) ? its[0][key] || '' : '',
+          oninput: (e) => { its.forEach((i) => { i[key] = e.target.value; }); save(true); }, onkeydown: (e) => { if (e.key === 'Enter') done(); } })]);
+        openPop(ev, `${its.length} itens`, [f('Nome de todos', 'name', '(diferentes: escreva para trocar em todos)'), f('Detalhe de todos', 'sub', 'ex.: Matriz')]);
+      }
+      const editSel = (ev) => { const its = [...sel].filter(isItem); if (its.length === 1) namePop(ev, its[0]); else if (its.length) bulkPop(ev, its); };
+      /** Quadro do zero: oculta redes, hubs e a cloud (voltam por "Mostrar ocultos") e apaga equipamentos, ligações e áreas. Ctrl+Z desfaz. */
+      function clearBoard() {
+        const keys = Object.keys(positions(d)).filter((k) => !isItem(k));
+        hideNodes(keys);
+        const ex = ensureEx(); ex.items = []; ex.links = [];
+        V().areas = []; V().layout = {};
+        if (!isFree()) { d.style = styleOf(d); d.styleByUser = true; }
+        sel.clear(); selLink = null; linking = false; closePop(); drawList(); extraBox && extraBox.refresh(); save();
+        preview.focus({ preventScroll: true }); // Ctrl+Z em seguida desfaz a limpeza (e não outra coisa do book)
+        BT.ui.toast('Quadro limpo: monte do zero com ＋ Equipamento. As redes da cloud só foram ocultadas (botão direito › Mostrar ocultos). Ctrl+Z desfaz.', { ms: 7000 });
+      }
       function duplicate(ids) {
         const ex = ensureEx(), P = positions(d); ensureLayout(); const made = [];
         ids.filter(isItem).forEach((id) => {
@@ -1177,6 +1198,7 @@
           const ids = [...sel], nodes = ids.filter((k) => !k.startsWith('area:'));
           if (ids.length > 1) {
             return BT.ui.contextMenu(X, Y, [{ head: `${ids.length} selecionados` },
+              nodes.some(isItem) ? { label: '✏️ Nome e detalhe de todos…', onClick: () => bulkPop(e, nodes.filter(isItem)) } : null,
               nodes.length ? { label: '🎨 Trocar o ícone de todos…', onClick: () => swapIcon(nodes) } : null,
               { label: '▭ Criar área em volta', onClick: () => addArea() },
               nodes.some(isItem) ? { label: '⧉ Duplicar itens', onClick: () => duplicate(nodes) } : null,
@@ -1216,7 +1238,8 @@
           { label: '☑ Selecionar tudo', onClick: () => { Object.keys(positions(d)).forEach((k) => sel.add(k)); redraw(); drawTools(); } },
           { label: '👁 Camadas…', onClick: () => layersMenu(tools.querySelector('.topo-layers') || preview) },
           hiddenCount() ? { label: `👁 Mostrar ocultos (${hiddenCount()})`, onClick: () => showHidden() } : null,
-          { label: '↺ Reorganizar', onClick: () => { if (isFree()) { d.layout = {}; freeze(d); } else V().layout = {}; sel.clear(); save(); } }
+          { label: '↺ Reorganizar', onClick: () => { if (isFree()) { d.layout = {}; freeze(d); } else V().layout = {}; sel.clear(); save(); } },
+          diagram ? null : { label: '🧹 Limpar quadro (montar do zero)', onClick: () => clearBoard() }
         ]);
       }
       const tools = h('div', { class: 'topo-tools' });
@@ -1230,7 +1253,9 @@
         tools.append(addBtn, layBtn,
           B('▭ Área', 'Cria uma área (ex.: Matriz, DMZ). Com itens selecionados, a área já nasce em volta deles', () => addArea()),
           B(linking ? '✖ Cancelar ligação' : '🔗 Ligar a…', 'Também dá para puxar a ligação pelas bolinhas do item selecionado', () => { linking = !linking; drawTools(); redraw(); }, { disabled: !(one && !one.startsWith('area:')), class: 'btn btn-ghost btn-xs' + (linking ? ' on' : '') }),
-          B('🗑️ Remover', 'Remove equipamentos, ligações e áreas; esconde redes (Delete)', () => removeSel(), { disabled: !sel.size && !selLink }),
+          B('✏️ Editar', 'Nome e detalhe do item; com vários selecionados (Ctrl+clique), de todos de uma vez', (ev) => editSel(ev), { disabled: ![...sel].some(isItem) }),
+          B('🗑️ Remover', 'Remove equipamentos, ligações e áreas; esconde redes (Delete)', () => { removeSel(); preview.focus({ preventScroll: true }); }, { disabled: !sel.size && !selLink }),
+          diagram ? null : B('🧹 Limpar', 'Limpar o quadro para montar do zero: oculta as redes da cloud e apaga equipamentos, ligações e áreas (Ctrl+Z desfaz)', () => clearBoard()),
           h('span', { class: 'topo-sep' }),
           B('↶', 'Desfazer (Ctrl+Z)', undo, { disabled: !undoS.length, 'aria-label': 'Desfazer' }),
           B('↷', 'Refazer (Ctrl+Shift+Z / Ctrl+Y)', redo, { disabled: !redoS.length, 'aria-label': 'Refazer' }),
@@ -1241,9 +1266,9 @@
           h('span', { class: 'topo-sep' }),
           B('↺ Reorganizar', isFree() ? 'Volta todos para a posição automática (dá para desfazer)' : 'Volta ao desenho automático do estilo (as áreas continuam; dá para desfazer)', () => { if (isFree()) { d.layout = {}; freeze(d); } else V().layout = {}; sel.clear(); save(); }),
           h('span', { class: 'topo-hint' }, linking ? `Clique no destino da ligação de “${cut(nameOf(one || ''), 24)}”.`
-            : sel.size > 1 ? `${sel.size} selecionados · arraste qualquer um para mover todos`
+            : sel.size > 1 ? `${sel.size} selecionados · arraste para mover todos · ✏️ Editar ou 🗑️ Remover vale para todos`
               : one ? `${cut(nameOf(one), 26)} · puxe as bolinhas para ligar · duplo clique ${one.startsWith('area:') ? 'edita' : 'pega os filhos'}`
-                : 'Arraste para mover · arraste no vazio para selecionar vários · Shift+clique soma'));
+                : 'Arraste para mover · arraste no vazio ou Ctrl+clique para selecionar vários'));
       }
       const newLink = (a, b) => { const l = { id: BT.uid('lnk'), a, b, type: 'vpn', label: '' }; ensureEx().links.push(l); return l; };
       preview.addEventListener('pointerdown', (e) => {
@@ -1320,7 +1345,7 @@
           const up = (ev) => {
             preview.removeEventListener('pointermove', mv); preview.removeEventListener('pointerup', up); preview.removeEventListener('pointercancel', up);
             dragVB = null;
-            if (moved) save(); else { redraw(); drawTools(); if (!node && area) areaPop(ev, key.slice(5)); }
+            if (moved) save(); else { if (sel.size > 1 && !linking) { sel.clear(); sel.add(key); } redraw(); drawTools(); if (!node && area) areaPop(ev, key.slice(5)); } // clique sem arrastar num de vários: fica só ele (como no draw.io)
           };
           preview.addEventListener('pointermove', mv); preview.addEventListener('pointerup', up); preview.addEventListener('pointercancel', up);
           redraw(); drawTools();
@@ -1384,11 +1409,14 @@
       const subOn = () => d.showSubnets === true && !!d.styleByUser;
       // a lista de subnets só existe no compacto: no detalhado a opção some (não faria nada)
       const subLbl = BT.ui.opt.check(subOn(), '🔀 Mostrar subnets', (on) => { d.style = styleOf(d); d.styleByUser = true; d.showSubnets = on; save(); });
-      const showSub = () => { subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; subLbl.input.checked = subOn(); };
+      // Detalhado das clouds: com ou sem a zona da cloud (caminho de cada rede: NAT, internet, VPN); cada um guarda as suas posições
+      const zoneable = () => d.provider !== 'vmware' && !((BT.data.providers || {})[d.provider] || {}).onprem;
+      const zoneLbl = BT.ui.opt.check(d.zone !== false, '☁️ Zona da cloud (caminhos NAT, internet, VPN)', (on) => { if (on) delete d.zone; else d.zone = false; d.style = styleOf(d); d.styleByUser = true; sel.clear(); closePop(); save(); });
+      const showSub = () => { subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; subLbl.input.checked = subOn(); zoneLbl.style.display = styleOf(d) === 'tree' && zoneable() ? '' : 'none'; zoneLbl.input.checked = d.zone !== false; };
       // só Detalhado e Compacto (os dois já se editam arrastando); "Livre" só aparece no bloco que já estava nele, até trocar
       const STYLES = [['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']].concat(styleOf(d) === 'free' ? [['free', '✋ Livre (antigo)']] : []);
       const radios = BT.ui.opt.radios(STYLES, styleOf(d), (k) => { d.style = k; d.styleByUser = true; if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); });
-      const styleRow = BT.ui.opt.group('Estilo do desenho', radios);
+      const styleRow = BT.ui.opt.group('Estilo do desenho', radios, [zoneLbl]);
       styleRadio = { sync: () => { const at = STYLES.map((x) => x[0]).indexOf(styleOf(d)); radios.forEach((r, j) => { const i = r.input || r.querySelector('input'); if (i) i.checked = j === at; }); showSub(); } };
       showSub();
       drawTools();
@@ -1410,7 +1438,7 @@
         nets.length ? null : h('div', { class: 'muted', style: { margin: '6px 0' } }, 'Preenchido ao sincronizar "🌐 Redes" desta cloud (Sincronizar dados).'),
         styleRow,
         tools, wrap,
-        BT.ui.opt.group('Mostrar no desenho', [subLbl, BT.ui.opt.check(d.showGateways !== false, '🚪 Mostrar gateways', (on) => { d.showGateways = on; save(); }), ...(d.provider !== 'vmware' && !(BT.data.providers[d.provider] || {}).onprem ? [BT.ui.opt.check(d.zone !== false, '☁️ Zona da cloud com o caminho de cada subnet (NAT, internet, VPN)', (on) => { if (on) delete d.zone; else d.zone = false; save(); })] : [])]),
+        BT.ui.opt.group('Mostrar no desenho', [subLbl, BT.ui.opt.check(d.showGateways !== false, '🚪 Mostrar gateways', (on) => { d.showGateways = on; save(); })]),
         nets.length ? list : null,
         BT.ui.opt.section('Itens e ligações manuais', [(extraBox = extraEditor(d, () => save(true)))])
       ]);
