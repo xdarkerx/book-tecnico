@@ -1385,9 +1385,11 @@
       // a lista de subnets só existe no compacto: no detalhado a opção some (não faria nada)
       const subLbl = BT.ui.opt.check(subOn(), '🔀 Mostrar subnets', (on) => { d.style = styleOf(d); d.styleByUser = true; d.showSubnets = on; save(); });
       const showSub = () => { subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; subLbl.input.checked = subOn(); };
-      const radios = BT.ui.opt.radios([['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto'], ['free', '✋ Livre (arrastar)']], styleOf(d), (k) => { d.style = k; d.styleByUser = true; if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); });
+      // só Detalhado e Compacto (os dois já se editam arrastando); "Livre" só aparece no bloco que já estava nele, até trocar
+      const STYLES = [['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']].concat(styleOf(d) === 'free' ? [['free', '✋ Livre (antigo)']] : []);
+      const radios = BT.ui.opt.radios(STYLES, styleOf(d), (k) => { d.style = k; d.styleByUser = true; if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); });
       const styleRow = BT.ui.opt.group('Estilo do desenho', radios);
-      styleRadio = { sync: () => { const at = ['tree', 'compact', 'free'].indexOf(styleOf(d)); radios.forEach((r, j) => { const i = r.input || r.querySelector('input'); if (i) i.checked = j === at; }); showSub(); } };
+      styleRadio = { sync: () => { const at = STYLES.map((x) => x[0]).indexOf(styleOf(d)); radios.forEach((r, j) => { const i = r.input || r.querySelector('input'); if (i) i.checked = j === at; }); showSub(); } };
       showSub();
       drawTools();
       redraw();
