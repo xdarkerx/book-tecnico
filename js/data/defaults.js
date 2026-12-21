@@ -13,7 +13,7 @@
       // Cloud Security Score: recomendações ligadas; problemas/alertas desligados (muitos itens);
       // comparativo e evolução ligados, mas só aparecem quando há pontuação de um mês anterior
       scoreShow: { recs: true, alerts: false, compare: true, evolution: true },
-      topologyStyle: 'tree' // hierárquico: raiz → switches/hubs → redes, com ícones
+      topologyStyle: 'free' // Livre (padrão): tudo, com curvas e arrastar; Detalhado: linhas retas e caminhos principais; Compacto: cartões por tipo
     },
     import: {
       zabbixSeverities: [5, 4],   // Desastre e Alta
@@ -58,7 +58,7 @@
       if (!blk || !blk.data) return blk;
       if (blk.type === 'compare') blk.data.hideUnchanged = !!b.compareHideUnchanged;
       if (blk.type === 'score' && !blk.data.show) blk.data.show = Object.assign({}, b.scoreShow);
-      if (blk.type === 'topology') blk.data.style = b.topologyStyle || 'tree';
+      if (blk.type === 'topology') blk.data.style = b.topologyStyle || 'free';
       return blk;
     }
   };

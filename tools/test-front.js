@@ -492,14 +492,20 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   const dr = JSON.parse(JSON.stringify(d));
   dr.model.networks[0].subnets = [{ name: 'pub', cidr: '10.0.1.0/24', egress: 'internet', via: 'igw-prd' }, { name: 'app', cidr: '10.0.2.0/24', egress: 'nat', via: 'nat-a', private: ['vpn'] }, { name: 'db', cidr: '10.0.3.0/24', egress: 'none', private: ['hub'] }];
   // visão resumida (padrão): só as linhas de hubs/firewall/VPN; NAT e internet ficam nas etiquetas
-  const zs = T.svg(dr);
+  const LV = (x, o) => T.svg(Object.assign({}, x, { style: 'free', styleByUser: true }, o || {})); // Livre (padrão)
+  const zs = LV(dr);
   assert.ok(/NAT GATEWAY/.test(zs) && />NAT · VPN</.test(zs) && !/stroke-dasharray="4 3"/.test(zs)); ok('topologia em zona: visão resumida (padrão) sem as linhas de NAT/internet, com as etiquetas');
   // túneis repetidos hub ↔ on-premises: uma linha com "+N" na resumida; cada um com o seu rótulo na completa
   const dt = JSON.parse(JSON.stringify(dr)); dt.model.links.push({ a: 'tgw', b: 'onprem', type: 'vpn', label: 'VPN · filial' });
-  assert.ok(/VPN · matriz \+1/.test(T.svg(dt)) && !/VPN · filial/.test(T.svg(dt)) && /VPN · filial/.test(T.svg(Object.assign({}, dt, { zoneView: 'full' }))));
+  assert.ok(/VPN · matriz \+1/.test(LV(dt)) && !/VPN · filial/.test(LV(dt)) && /VPN · filial/.test(LV(dt, { zoneView: 'full' })));
   // esconder um tipo de caminho: some a etiqueta
-  assert.ok(!/>NAT · VPN</.test(T.svg(Object.assign({}, dr, { pathOff: ['vpn'] }))) && />NAT</.test(T.svg(Object.assign({}, dr, { pathOff: ['vpn'] })))); ok('topologia em zona: túneis repetidos com +N (completa mostra todos) e tipos de caminho escondidos');
-  const zr = T.svg(Object.assign({}, dr, { zoneView: 'full' }));
+  assert.ok(!/>NAT · VPN</.test(LV(dr, { pathOff: ['vpn'] })) && />NAT</.test(LV(dr, { pathOff: ['vpn'] }))); ok('topologia em zona: túneis repetidos com +N (completa mostra todos) e tipos de caminho escondidos');
+  const zr = LV(dr, { zoneView: 'full' });
+  // Detalhado: linhas retas (também as de NAT) e só os caminhos principais (sem serviços e peering)
+  const dd = JSON.parse(JSON.stringify(dr)); dd.model.networks[0].subnets.push({ name: 'svc', cidr: '10.0.4.0/24', egress: 'service' }); dd.model.links.push({ a: 'a', b: 'b', type: 'peering' });
+  const zd = T.svg(Object.assign({}, dd, { style: 'tree', styleByUser: true })), zl = LV(dd, { zoneView: 'full' });
+  assert.ok(/<path d="M[\d.]+,[\d.]+ L[^"]*" fill="none" stroke="#b86e00"[^>]*stroke-dasharray="4 3"/.test(zd) && !/SERVICE GATEWAY/.test(zd) && !/↔ vpc-hml/.test(zd) && /SERVICE GATEWAY/.test(zl) && /↔ vpc-hml/.test(zl));
+  ok('topologia: Detalhado com linhas retas e só os caminhos principais; o Livre mostra tudo');
   assert.ok(/NAT GATEWAY/.test(zr) && />NAT · VPN</.test(zr) && />TGW</.test(zr) && /nat-a · 1 rede/.test(zr) && /Saída NAT/.test(zr) && /stroke-dasharray="4 3"/.test(zr)); ok('topologia em zona: cada subnet mostra o caminho da rota (NAT · VPN, TGW) e a rede liga ao NAT Gateway');
   assert.ok(!/INTERNET GATEWAY/.test(T.svg(Object.assign({}, dr, { zone: false })))); ok('topologia: "Zona da cloud" desligada volta à árvore antiga');
   const dv = Object.assign(JSON.parse(JSON.stringify(dr)), { styleByUser: true, style: 'tree', views: { tree: { layout: { a: { x: 3, y: 3 } } }, zone: { layout: { b: { x: 900, y: 900 } } } } });
@@ -507,9 +513,11 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   d.zone = false;
   const tr = T.svg(d); // hierárquico (árvore antiga): raiz, switch do hub e redes com ícones
   assert.ok(/<path d="M/.test(tr) && /TRANSIT GATEWAY/.test(tr) && /vpc-prd/.test(tr) && /vpc-hml/.test(tr) && /on-premises: VPN/.test(tr) && />AWS</.test(tr)); ok('topologia hierárquica (padrão): raiz, switch do hub com o on-premises e as redes ligadas por linhas');
-  const c = T.svg(Object.assign({}, d, { style: 'compact', styleByUser: true })); // compacto, escolhido no editor
-  assert.ok(/vpc-prd/.test(c) && /TRANSIT GATEWAY/.test(c) && /1 rede anexada · on-premises:/.test(c) && />VPN</.test(c) && !/ON-PREMISES/.test(c) && />TGW</.test(c) && />Internet</.test(c) && />NAT</.test(c) === false && !/10\.0\.1\.0\/24/.test(c) && /1 subnet \(1 púb\.\)/.test(c));
-  assert.ok(/10\.0\.1\.0\/24/.test(T.svg(Object.assign({}, d, { style: 'compact', styleByUser: true, showSubnets: true })))); ok('topologia compacta: cartões com etiquetas (Internet, TGW), hub com redes anexadas, subnets só se pedir');
+  const c = T.svg(Object.assign({}, d, { style: 'compact', styleByUser: true })); // compacto: um cartão por tipo de caminho
+  assert.ok(/>INTERNET</.test(c) && /Saem direto para a internet/.test(c) && /TRANSIT GATEWAY/.test(c) && /tgw-core/.test(c) && /VPN ×1/.test(c) && /Chegam ao on-premises/.test(c) && /vpc-prd/.test(c) && /vpc-hml/.test(c) && !/NaN|undefined/.test(c));
+  assert.ok(!/Chegam ao on-premises/.test(T.svg(Object.assign({}, d, { style: 'compact', styleByUser: true, pathOff: ['vpn'] }))));
+  const cv = T.svg({ provider: 'vmware', style: 'compact', styleByUser: true, model: { networks: [{ id: 'p1', name: 'PG-APP', cidr: 'VLAN 20', group: 'vSwitch0' }, { id: 'p2', name: 'PG-DB', cidr: 'VLAN 30', group: 'vSwitch0' }], hubs: [], links: [] } });
+  assert.ok(/>SWITCH</.test(cv) && /vSwitch0/.test(cv) && /VLAN 20/.test(cv) && /VLAN 30/.test(cv)); ok('topologia compacta: cartões por tipo (internet, VPN, cada hub…), tipo escondido sai; no vCenter, por switch com as VLANs');
   d.style = 'tree'; d.styleByUser = true;
   const s = T.svg(d);
   assert.ok(T.isEmpty({ data: { model: { networks: [] } } }) && !T.isEmpty({ data: d }));
@@ -582,15 +590,15 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
       const auto = T.svg(td, 900);
       assert.ok(!/data-node/.test(auto) && /vpc-prd/.test(auto), st + ': automático sem marcação');
       const ed = T.svg(td, 900, { editor: true, selected: ['fw'] });
-      ['a', 'b', 'tgw', 'fw'].forEach((id) => assert.ok(ed.includes(`data-node="${id}"`), st + ': nó ' + id));
+      (st === 'tree' ? ['a', 'b', 'tgw', 'fw'] : ['c:internet', 'tgw', 'fw']).forEach((id) => assert.ok(ed.includes(`data-node="${id}"`), st + ': nó ' + id));
       assert.strictEqual((ed.match(/data-handle="fw"/g) || []).length, 4, st + ': alças no editor antes de editar');
       assert.ok(ed.replace(/<g data-node[\s\S]*?<\/g>/g, '').length > 0 && ed.includes(auto.slice(auto.indexOf('>') + 1, auto.indexOf('>') + 200)), st + ': o editor mostra o mesmo desenho do book');
-      td.views = { [st]: { layout: { a: { x: 1200, y: 700 } } } };
+      td.views = { [st]: { layout: { [st === 'tree' ? 'a' : 'c:internet']: { x: 1200, y: 700 } } } };
       const moved = T.svg(td, 900);
       assert.ok(/translate\(/.test(moved) && /vpc-prd/.test(moved) && />FW</.test(moved) && !/data-node|NaN|undefined/.test(moved), st + ': editado sai com as posições livres');
       const vb = moved.match(/viewBox="(-?\d+) (-?\d+) (\d+) (\d+)"/).slice(1).map(Number);
       assert.ok(vb[0] + vb[2] >= 1200 + 150, st + ': área cresce até a rede arrastada');
-      assert.ok(st === 'tree' ? / L[\d.]+,[\d.]+ L[\d.]+,[\d.]+ L/.test(moved) && /Switch \/ hub/.test(moved) : /Anexada ao hub/.test(moved), st + ': linhas em ângulo reto (detalhado) e a legenda do estilo');
+      assert.ok(st === 'tree' ? / L[\d.]+,[\d.]+ L[\d.]+,[\d.]+ L/.test(moved) && /Switch \/ hub/.test(moved) : /Cada cartão reúne/.test(moved), st + ': linhas em ângulo reto (detalhado) e a legenda do estilo');
       // outro estilo continua automático; Livre não é afetado
       assert.strictEqual(T.svg(Object.assign({}, td, { style: st === 'tree' ? 'compact' : 'tree' }), 900), T.svg(Object.assign({}, base, { style: st === 'tree' ? 'compact' : 'tree', styleByUser: true }), 900), st + ': o outro estilo segue automático');
     }
@@ -618,7 +626,7 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   const st = { groups: [{ sections: [{ blocks: [{ type: 'compare', data: { hideUnchanged: false } }, { type: 'score', data: {} }, { type: 'score', data: { show: { alerts: true } } }, { type: 'topology', data: { style: 'detailed' } }] }] }] };
   D.applyToNewBook(st);
   const [cmp, sc, scKept, topo] = st.groups[0].sections[0].blocks.map((b) => b.data);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify([cmp.hideUnchanged, sc.show, scKept.show, topo.style])), [true, { recs: true, alerts: false, compare: true, evolution: true }, { alerts: true }, 'tree']);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify([cmp.hideUnchanged, sc.show, scKept.show, topo.style])), [true, { recs: true, alerts: false, compare: true, evolution: true }, { alerts: true }, 'free']);
   ok('book novo: comparativo oculta itens sem mudança, Cloud Security só com recomendações (alertas desligados), topologia hierárquica');
   D.load({ blockDefaults: { topologyStyle: 'detailed', scoreShow: { alerts: true } }, importDefaults: { backupMode: 'both' } });
   assert.deepStrictEqual([D.blocks().topologyStyle, D.blocks().scoreShow.alerts, D.blocks().scoreShow.recs, D.import().backupMode, D.import().zabbixSeverities.length], ['detailed', true, true, 'both', 2]); ok('padrão da equipe salvo nas configurações substitui o de fábrica (o resto continua)');
@@ -1013,7 +1021,8 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     const pe = { title: 't', style: 'tree', styleByUser: true, provider: 'oci', hidden: [], model: { networks: [{ id: 'a1', name: 'vcn-a', subnets: [], gateways: [] }, { id: 'b1', name: 'vcn-b', subnets: [], gateways: [] }],
       hubs: [{ id: 'h1', type: 'DRG', name: 'drg-x' }], links: [{ a: 'a1', b: 'h1', type: 'attach' }, { a: 'a1', b: 'b1', type: 'peering' }] }, views: { tree: { layout: { a1: { x: 10, y: 300 } } } } };
     assert.ok(!TP.svg(pe, 760).includes('stroke-dasharray="5 3"'), 'detalhado editado não desenha o peering como linha');
-    pe.showPeering = true; assert.ok(TP.svg(pe, 760).includes('stroke-dasharray="5 3"')); delete pe.showPeering;
+    // peering como linha (👁 Camadas): no Livre; o Detalhado mostra só os caminhos principais (sem peering)
+    assert.ok(TP.svg(Object.assign({}, pe, { style: 'free', showPeering: true }), 760).includes('stroke-dasharray="5 3"') && !TP.svg(Object.assign({}, pe, { showPeering: true }), 760).includes('stroke-dasharray="5 3"'));
     assert.ok(TP.svg(pe, 760).includes('drg-x')); pe.hiddenNodes = ['h1', 'root'];
     const s3 = TP.svg(pe, 760); assert.ok(!s3.includes('drg-x') && !s3.includes('Oracle Cloud') && s3.includes('vcn-a'));
     ok('topologia: peering fica só como etiqueta (linha opcional) e hub/cloud podem ser ocultados um a um');

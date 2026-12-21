@@ -249,7 +249,7 @@
       O.group('🛡️ Cloud Security Score (todas as clouds)', [chk(b.scoreShow, 'recs', '💡 Recomendações'), chk(b.scoreShow, 'alerts', '🚨 Problemas / alertas'),
         chk(b.scoreShow, 'compare', '↔️ Comparativo com o mês passado'), chk(b.scoreShow, 'evolution', '📈 Gráfico de evolução')],
       [help('Comparativo e evolução só aparecem quando há pontuação de um mês anterior.')]),
-      O.group('🗺️ Topologia de rede', radio(b, 'topologyStyle', 'td-topo', [['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']])),
+      O.group('🗺️ Topologia de rede', radio(b, 'topologyStyle', 'td-topo', [['free', '✋ Livre'], ['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']])),
       h('div', { class: 'subt' }, '📥 Importação padrão da equipe'),
       help('O que já vem marcado ao sincronizar e ao revisar uma importação.'),
       O.section('📡 Zabbix — severidades dos alertas', [slider(L.zabbix, im, 'zabbixSeverities', 'Severidade mínima'),

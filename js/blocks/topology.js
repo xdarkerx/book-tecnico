@@ -29,109 +29,87 @@
   /** Sem redes para desenhar: aviso no lugar do desenho. */
   const emptySvg = (width, d) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="60" viewBox="0 0 ${W} 60"><text x="${W / 2}" y="34" font-size="12" text-anchor="middle" fill="#9098b8" font-family="${FONT}">${d && d.kind === 'diagram' ? 'Desenho vazio — use “＋ Equipamento…” para começar' : 'Sem redes para desenhar — sincronize "🌐 Redes" desta cloud'}</text></svg>`;
 
-  // ── Estilo compacto: cartões pequenos com a conectividade em etiquetas; linhas só entre hub e externos ──
+  // etiquetas curtas e cores usadas pela árvore do vCenter/Oracle VM
   const SHORT = { 'Internet GW': 'IGW', 'NAT GW': 'NAT', 'Service GW': 'SGW', 'VPN GW': 'VGW', 'VPN / ExpressRoute GW': 'VPN GW', 'Azure Firewall': 'Firewall', 'Cloud NAT': 'NAT', 'Cloud VPN': 'VPN', 'Route Server': 'Route Server', 'Bastion': 'Bastion' };
   const TAG = { internet: ['#eef0f6', '#4b5170'], hub: ['#f0ecff', '#5E3FE1'], peering: ['#e6f7f2', '#00845f'], vpn: ['#fdf0f4', '#c23b6c'], dedicated: ['#fff6e0', '#8a6408'], gw: ['#f4f5fa', '#6b7194'] };
-  function compact(d, pos, frag = { edges: [] }) {
+  // ── Compacto: um cartão por tipo de caminho (Internet, NAT, VPN, cada hub, firewall, serviços, peering, isoladas),
+  //    com as redes que usam cada um; no vCenter/Oracle VM, um cartão por switch com as VLANs. Sem linhas. ──
+  function byType(d, pos, frag = { edges: [] }) {
     const m = d.model || {};
     const hidden = new Set(d.hidden || []);
-    const all = (m.networks || []).filter((n) => !hidden.has(n.id));
-    const nets = all.slice().sort((a, b) => String(a.region).localeCompare(String(b.region)) || String(a.name).localeCompare(String(b.name))).slice(0, 60);
-    const ids = new Set(nets.map((n) => n.id));
-    const name = Object.fromEntries((m.networks || []).map((n) => [n.id, n.name]));
-    const hubById = Object.fromEntries((m.hubs || []).map((x) => [x.id, x]));
+    const nets = (m.networks || []).filter((n) => !hidden.has(n.id)).slice(0, 200);
     if (!nets.length) return null;
+    const off = pathOffOf(d);
     const accent = COLOR[d.provider] || '#5E3FE1';
-    const CW = 4, gap = 14;
-    const cols = Math.min(CW, nets.length);
-    const cw = (W - 2 * PAD - (cols - 1) * gap) / cols;
-    const parts = [];
-    let y = PAD;
-
-    // hubs: quantas redes cada um tem anexadas e as ligações com o on-premises
-    const attachedTo = {}; const hubOnprem = {};
-    (m.links || []).forEach((l) => {
-      const [x, o] = hubById[l.a] ? [l.a, l.b] : hubById[l.b] ? [l.b, l.a] : [null, null];
-      if (!x) return;
-      if (ids.has(o)) (attachedTo[x] = attachedTo[x] || []).push(o);
-      if (o === 'onprem') (hubOnprem[x] = hubOnprem[x] || []).push(l);
-    });
-    const hubs = (m.hubs || []).filter((x) => (attachedTo[x.id] || []).length);
-    if (hubs.length) {
-      // hubs (DRG, Transit Gateway) em grade, do mesmo tamanho dos cartões das redes: nome, redes anexadas e
-      // a ligação com o on-premises em etiquetas (VPN ×n, FastConnect…) — sem linhas cruzando o desenho
-      const hcols = Math.min(cols, hubs.length) || 1;
-      const hw = (W - 2 * PAD - (hcols - 1) * gap) / hcols, hh = 58;
-      for (let i = 0; i < hubs.length; i += hcols) {
-        hubs.slice(i, i + hcols).forEach((hb, j) => {
-          const x = PAD + j * (hw + gap);
-          pos[hb.id] = { x, y, w: hw, h: hh };
-          const n = attachedTo[hb.id].length;
-          const ls = hubOnprem[hb.id] || [];
-          const tags = [...new Set(ls.map((l) => l.type))].map((tp) => {
-            const k = ls.filter((l) => l.type === tp).length;
-            const base = tp === 'vpn' ? 'VPN' : String(ls.find((l) => l.type === tp).label || 'Link dedicado').split(' · ')[0];
-            return [tp === 'dedicated' ? 'dedicated' : 'vpn', base + (k > 1 ? ` ×${k}` : '')];
-          });
-          let s = `<rect x="${x}" y="${y}" width="${hw}" height="${hh}" rx="8" fill="#f8f6ff" stroke="#cfc6f7"/><rect x="${x}" y="${y}" width="4" height="${hh}" rx="2" fill="#5E3FE1"/>
-            <text x="${x + 12}" y="${y + 16}" font-size="11.5" font-weight="700" fill="#1f2547"><tspan fill="#5E3FE1" font-size="9" letter-spacing=".05em">${esc(String(hb.type).toUpperCase())}</tspan>  ${esc(cut(hb.name, Math.floor((hw - 50) / 6.6)))}</text>
-            <text x="${x + 12}" y="${y + 31}" font-size="9.5" fill="#6b7194">${n} rede${n !== 1 ? 's' : ''} anexada${n !== 1 ? 's' : ''}${tags.length ? ' · on-premises:' : ''}</text>`;
-          let tx = 12;
-          tags.forEach(([k, t]) => { const [bg, fg] = TAG[k]; const w = 12 + t.length * 5.4; if (tx + w > hw - 8) return; s += `<rect x="${x + tx}" y="${y + 38}" width="${w}" height="15" rx="7.5" fill="${bg}"/><text x="${x + tx + w / 2}" y="${y + 48.8}" font-size="9" font-weight="600" text-anchor="middle" fill="${fg}">${esc(t)}</text>`; tx += w + 4; });
-          parts.push(s); frag[hb.id] = s;
-        });
-        y += hh + gap;
-      }
-      y += 6;
-    }
-
-    // cartões das redes: nome, CIDR · subnets, e etiquetas de conectividade
-    const tagsOf = (n) => {
-      const t = [];
-      const ls = (m.links || []).filter((l) => l.a === n.id || l.b === n.id);
-      const other = (l) => (l.a === n.id ? l.b : l.a);
-      if (ls.some((l) => l.type === 'internet')) t.push(['internet', 'Internet']);
-      // com vários hubs, a etiqueta diz qual (ex.: "DRG · D_GW_PROD")
-      ls.filter((l) => hubById[other(l)]).forEach((l) => { const hb = hubById[other(l)]; const tp = hb.type === 'Transit Gateway' ? 'TGW' : hb.type; t.push(['hub', (m.hubs || []).length > 1 ? `${tp} · ${cut(hb.name, 16)}` : tp]); });
-      ls.filter((l) => l.type === 'peering' && name[other(l)]).forEach((l) => t.push(['peering', '↔ ' + cut(name[other(l)], 16)]));
-      ls.filter((l) => other(l) === 'onprem').forEach((l) => t.push([l.type === 'dedicated' ? 'dedicated' : 'vpn', String(l.label || 'VPN').split(' · ')[0]]));
-      const gw = [...new Set((n.gateways || []).map((g) => SHORT[g.type] || g.type).filter((g) => g !== 'IGW' && g !== 'LPG' && g !== 'VGW'))];
-      if (d.showGateways !== false) gw.forEach((g) => t.push(['gw', g]));
-      const seen = new Set(); return t.filter(([k, s]) => (seen.has(k + s) ? false : seen.add(k + s)));
-    };
-    const layout = (n) => { const rows = [[]]; let x = 10; tagsOf(n).forEach(([k, s]) => { const w = 12 + s.length * 5.4; if (x + w > cw - 8 && rows[rows.length - 1].length) { rows.push([]); x = 10; } rows[rows.length - 1].push({ k, s, x, w }); x += w + 4; }); return rows[0].length ? rows : []; };
-    // books sincronizados antes do estilo compacto (sem "style") saem sem a lista de subnets
-    const showSub = d.showSubnets === true && d.styleByUser; // lista de subnets no compacto: só se o usuário ligou
-    const subH = (n) => (showSub ? Math.min((n.subnets || []).length, 6) * 14 + ((n.subnets || []).length > 6 ? 14 : 0) + ((n.subnets || []).length ? 4 : 0) : 0);
-    for (let i = 0; i < nets.length; i += cols) {
-      const row = nets.slice(i, i + cols);
-      const rh = Math.max(...row.map((n) => 40 + subH(n) + layout(n).length * 18 + 6));
-      row.forEach((n, j) => {
-        const x = PAD + j * (cw + gap);
-        pos[n.id] = { x, y, w: cw, h: rh };
-        const subs = n.subnets || []; const pub = subs.filter((s) => s.public === true).length;
-        const line2 = [n.cidr, subs.length ? `${subs.length} subnet${subs.length !== 1 ? 's' : ''}${pub ? ` (${pub} púb.)` : ''}` : ''].filter(Boolean).join(' · ');
-        let s = `<rect x="${x}" y="${y}" width="${cw}" height="${rh}" rx="8" fill="#fff" stroke="#d8dbe8"/><rect x="${x}" y="${y}" width="4" height="${rh}" rx="2" fill="${accent}"/>
-          <text x="${x + 12}" y="${y + 17}" font-size="11.5" font-weight="700" fill="#1f2547">${esc(cut(n.name, Math.floor(cw / 6.8)))}</text>
-          <text x="${x + 12}" y="${y + 32}" font-size="9.5" fill="#6b7194">${esc(cut(line2, Math.floor(cw / 5.2)))}</text>`;
-        let yy = y + 40;
-        if (showSub && subs.length) {
-          subs.slice(0, 6).forEach((sb) => { s += `<circle cx="${x + 15}" cy="${yy + 4}" r="2.8" fill="${sb.public === true ? '#00a383' : '#8D92A7'}"/><text x="${x + 22}" y="${yy + 8}" font-size="9" fill="#3d4466">${esc(cut(sb.name, Math.floor((cw - 100) / 4.8)))}</text><text x="${x + cw - 8}" y="${yy + 8}" font-size="9" text-anchor="end" fill="#6b7194" font-family="Consolas, monospace">${esc(sb.cidr || '')}</text>`; yy += 14; });
-          if (subs.length > 6) { s += `<text x="${x + 22}" y="${yy + 8}" font-size="9" fill="#9098b8">+ ${subs.length - 6}</text>`; yy += 14; }
-          yy += 4;
-        }
-        layout(n).forEach((r) => { r.forEach(({ k, s: t, x: tx, w }) => { const [bg, fg] = TAG[k]; s += `<rect x="${x + tx}" y="${yy}" width="${w}" height="15" rx="7.5" fill="${bg}"/><text x="${x + tx + w / 2}" y="${yy + 10.8}" font-size="9" font-weight="600" text-anchor="middle" fill="${fg}">${esc(t)}</text>`; }); yy += 18; });
-        parts.push(s); frag[n.id] = s;
+    const onprem = d.provider === 'vmware' || !!(BT.data.providers[d.provider] || {}).onprem;
+    const hubById = Object.fromEntries((m.hubs || []).map((x) => [x.id, x]));
+    const cards = []; // { id, title, kicker, color, bg, rows: [[nome, detalhe]], foot }
+    const row = (n) => [n.name, n.cidr || ''];
+    if (onprem) {
+      const groups = {};
+      nets.forEach((n) => { const g = n.group || 'Sem switch'; (groups[g] = groups[g] || []).push(n); });
+      Object.entries(groups).forEach(([g, list]) => cards.push({ id: 'c:sw:' + g, kicker: 'SWITCH', title: g, color: '#0b6fa4', bg: '#e7f3fa', rows: list.map(row), foot: `${list.length} rede${list.length > 1 ? 's' : ''}` }));
+    } else {
+      const by = {}; const add = (k, n) => { (by[k] = by[k] || new Set()).add(n); };
+      const hubNets = {}, hubVpn = {};
+      (m.links || []).forEach((l) => {
+        const [hb, o] = hubById[l.a] ? [l.a, l.b] : hubById[l.b] ? [l.b, l.a] : [null, null];
+        if (!hb) return;
+        const n = nets.find((x) => x.id === o); if (n) (hubNets[hb] = hubNets[hb] || new Set()).add(n);
+        if (o === 'onprem') (hubVpn[hb] = hubVpn[hb] || []).push(l);
       });
-      y += rh + gap;
+      nets.forEach((n) => {
+        const p = netPaths(n, m);
+        ['internet', 'nat', 'firewall', 'service'].forEach((k) => { if (p.has(k)) add(k, n); });
+        const viaHubVpn = Object.keys(hubVpn).some((hb) => hubNets[hb] && hubNets[hb].has(n));
+        if (p.has('vpn') || viaHubVpn) add('vpn', n);
+        if ((m.links || []).some((l) => l.type === 'peering' && (l.a === n.id || l.b === n.id))) add('peering', n);
+        if (!p.size && !Object.values(hubNets).some((set) => set.has(n))) add('none', n);
+      });
+      const kick = { internet: 'INTERNET', nat: 'NAT', vpn: 'VPN · ON-PREMISES', firewall: 'FIREWALL', service: 'SERVIÇOS', peering: 'PEERING', none: 'ISOLADAS' };
+      const title = { internet: 'Saem direto para a internet', nat: 'Saem pelo NAT', vpn: 'Chegam ao on-premises', firewall: 'Passam pelo firewall', service: 'Usam serviços da cloud', peering: 'Peering entre redes', none: 'Sem saída' };
+      const push = (k) => { if (!by[k] || off.has(k)) return; const [, fg, bg] = PATH[k]; const list = [...by[k]]; cards.push({ id: 'c:' + k, kicker: kick[k], title: title[k], color: fg, bg, rows: list.map(row), foot: `${list.length} rede${list.length > 1 ? 's' : ''}` }); };
+      ['internet', 'nat', 'vpn', 'firewall'].forEach(push);
+      if (!off.has('hub')) (m.hubs || []).forEach((hb) => {
+        const list = [...(hubNets[hb.id] || [])]; if (!list.length) return;
+        const v = (hubVpn[hb.id] || []).length;
+        cards.push({ id: hb.id, kicker: String(hb.type || 'HUB').toUpperCase(), title: hb.name, color: '#5E3FE1', bg: '#f0ecff', rows: list.map(row), foot: `${list.length} rede${list.length > 1 ? 's' : ''} anexada${list.length > 1 ? 's' : ''}${v && !off.has('vpn') ? ` · VPN ×${v}` : ''}` });
+      });
+      ['service', 'peering', 'none'].forEach(push);
     }
-    // legenda das etiquetas e redes fora do desenho
-    let lx = PAD; const ly = y + 6;
-    const leg = [['internet', 'Internet'], ['hub', 'Anexada ao hub'], ['peering', 'Peering'], ['vpn', 'VPN'], ['dedicated', 'Link dedicado'], ['gw', 'Gateway']].map(([k, t]) => { const [bg, fg] = TAG[k]; const w = 14 + t.length * 5.6; const o = `<rect x="${lx}" y="${ly - 9}" width="${w}" height="14" rx="7" fill="${bg}"/><text x="${lx + w / 2}" y="${ly + 1}" font-size="9" text-anchor="middle" fill="${fg}">${t}</text>`; lx += w + 8; return o; }).join('');
-    const more = all.length - nets.length;
-    const H = ly + 14;
-    pos.root = { x: W / 2 - 40, y: PAD, w: 80, h: 0 }; // sem raiz no compacto: ligações com a "cloud" chegam ao topo
-    return { W, H, body: parts.join(''), legY: ly - 6, legend: `${leg}${more > 0 ? `<text x="${W - PAD}" y="${ly + 1}" font-size="9.5" text-anchor="end" fill="#9098b8">+ ${more} rede(s) fora do desenho</text>` : ''}` };
+    // grade de cartões (colunas com a mesma largura; a linha tem a altura do maior cartão)
+    const MAXR = 10, CW = 220, G = 16, cols = Math.max(1, Math.min(4, cards.length));
+    const Wt = Math.max(640, cols * CW + (cols - 1) * G + 2 * PAD);
+    const cw = (Wt - 2 * PAD - (cols - 1) * G) / cols;
+    const hOf = (c) => 54 + Math.min(c.rows.length, MAXR) * 15 + (c.rows.length > MAXR ? 14 : 0) + 8;
+    const parts = []; let y = PAD;
+    // cabeçalho: logotipo e nome da cloud (é a "cloud" das ligações manuais)
+    const title0 = (PROV_NAME[d.provider] || 'Rede') + (d.account ? ' · ' + d.account : '');
+    pos.root = { x: PAD, y, w: Math.min(360, 50 + title0.length * 7.4), h: 34 };
+    frag.root = logoAt(d.provider, PAD, y + 2, 30, () => ICON.cloud(PAD, y, 32, accent)) + `<text x="${PAD + 40}" y="${y + 22}" font-size="13" font-weight="800" fill="#1f2547">${esc(cut(title0, 44))}</text>`;
+    parts.push(frag.root); y += 48;
+    for (let r = 0; r * cols < cards.length; r++) {
+      const line = cards.slice(r * cols, r * cols + cols);
+      line.forEach((c, i) => {
+        const x = PAD + i * (cw + G), H = hOf(c);
+        pos[c.id] = { x, y, w: cw, h: H };
+        let t = `<rect x="${x}" y="${y}" width="${cw}" height="${H}" rx="10" fill="#fff" stroke="#d8dbe8"/><rect x="${x}" y="${y}" width="${cw}" height="30" rx="10" fill="${c.bg}"/><rect x="${x}" y="${y + 20}" width="${cw}" height="10" fill="${c.bg}"/>`
+          + `<text x="${x + 12}" y="${y + 13}" font-size="8.5" font-weight="800" letter-spacing=".05em" fill="${c.color}">${esc(cut(c.kicker, 30))}</text>`
+          + `<text x="${x + 12}" y="${y + 26}" font-size="11" font-weight="700" fill="#1f2547">${esc(cut(c.title, Math.floor(cw / 6.6)))}</text>`;
+        c.rows.slice(0, MAXR).forEach(([a, b], j) => { const yy = y + 46 + j * 15; t += `<circle cx="${x + 15}" cy="${yy - 3}" r="2.4" fill="${c.color}"/><text x="${x + 22}" y="${yy}" font-size="9.5" fill="#1f2547">${esc(cut(a, Math.floor(cw / 11)))}</text><text x="${x + cw - 10}" y="${yy}" font-size="8.8" text-anchor="end" fill="#8a91ad">${esc(cut(b, 18))}</text>`; });
+        if (c.rows.length > MAXR) t += `<text x="${x + 22}" y="${y + 46 + MAXR * 15}" font-size="9" fill="#8a91ad">+ ${c.rows.length - MAXR} rede(s)</text>`;
+        t += `<text x="${x + cw - 10}" y="${y + 13}" font-size="8.5" text-anchor="end" fill="${c.color}">${esc(c.foot)}</text>`;
+        parts.push(t); frag[c.id] = t;
+      });
+      y += Math.max(...line.map(hOf)) + G;
+    }
+    // ligação manual até uma rede: chega ao 1º cartão em que ela aparece
+    frag.alias = frag.alias || {};
+    nets.forEach((n) => { const c = cards.find((k) => k.rows.some(([a, b]) => a === n.name && b === (n.cidr || ''))); if (c && pos[c.id]) { pos[n.id] = Object.assign({}, pos[c.id]); frag.alias[n.id] = c.id; } });
+    const more = (m.networks || []).filter((n) => !hidden.has(n.id)).length - nets.length;
+    const ly = y + 4;
+    const legend = `<text x="${PAD}" y="${ly + 1}" font-size="10" fill="#6b7194">Cada cartão reúne as redes ${onprem ? 'de um switch (com a VLAN)' : 'por caminho: a mesma rede aparece em todos os que usa'}.</text>` + (more > 0 ? `<text x="${Wt - PAD}" y="${ly + 1}" font-size="10" text-anchor="end" fill="#9098b8">+ ${more} rede(s) fora do desenho</text>` : '');
+    return { W: Wt, H: ly + 14, body: parts.join(''), legY: ly - 6, legend };
   }
   // ── Estilo detalhado (padrão, hierárquico): árvore de cima para baixo, com ícones de equipamento e linhas em ângulo reto ──
   //   raiz (vCenter / a cloud) → hubs (vDS, vSwitch, DRG, Transit Gateway…) → redes (port groups, VCNs, VPCs, VNets)
@@ -229,7 +207,11 @@
   function zone(d, pos, frag) {
     const m = d.model || {};
     const hidden = new Set(d.hidden || []);
-    const off = pathOffOf(d), lines = linesOf(d);
+    // Livre: tudo (com "Resumir linhas"); Detalhado: linhas retas e só os caminhos principais (internet, NAT, VPN, hubs,
+    // firewall) — serviços da cloud e peering saem
+    const zst = frag.style || styleOf(d), det = zst === 'tree';
+    const off = pathOffOf(d); if (det) ['service', 'peering'].forEach((k) => off.add(k));
+    const lines = det ? 'all' : linesOf(d);
     const lineOk = (k) => lines === 'all' || (lines === 'hubs' && (k === 'hub' || k === 'firewall' || k === 'vpn'));
     let nets = (m.networks || []).filter((n) => !hidden.has(n.id)).slice(0, 80);
     if (!nets.length) return null;
@@ -376,9 +358,9 @@
     const bk = (l) => [l.a, l.b, l.type].join('~');
     edges.concat(merged).forEach((l) => { l.bk = bk(l); frag.edges.push([l.a, l.b, l.type, l.label, l.nolabel]); });
     if (!off.has('peering')) (m.links || []).forEach((l) => { if (l.type === 'peering' && ids.has(l.a) && ids.has(l.b)) frag.edges.push([l.a, l.b, 'peering']); });
-    const bends = viewRead(d, 'tree').bends;
-    const L1 = linksSvg(edges, pos, true, !!frag.hit, null, false, true, bends, true);
-    const L2 = linksSvg(merged, pos, true, !!frag.hit, null, false, false, bends, true);
+    const bends = viewRead(d, det ? 'tree' : 'free').bends;
+    const L1 = linksSvg(edges, pos, true, !!frag.hit, null, det ? 'all' : false, true, bends, true);
+    const L2 = linksSvg(merged, pos, true, !!frag.hit, null, det ? 'all' : false, false, bends, true);
     // legenda: caminhos
     const ly = ry + 8; let lx = PAD; let legend = `<text x="${lx}" y="${ly + 1}" font-size="10" font-weight="700" fill="#6b7194">Caminho da subnet:</text>`; lx += 104;
     const usedK = new Set(nets.flatMap((n) => (n.subnets || []).flatMap((s) => [s.egress === 'none' && (s.private || []).length ? '' : s.egress || (s.public === true ? 'internet' : ''), ...(s.private || [])]).filter(Boolean)));
@@ -651,6 +633,7 @@
   }
   /** Ligações. Uma acima da outra: de baixo de uma para cima da outra. Lado a lado (modo livre): pela lateral.
    *  Na mesma altura (faixa de itens): arco por baixo. Os rótulos não ficam um em cima do outro. */
+  const cb = (a, b, c, e, t) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * e; // ponto da curva de Bézier
   function linksSvg(links, pos, free, hit, selLink, elbow, noLabels, bends, avoid) {
     bends = bends || {};
     const ok = links.filter((l) => pos[l.a] && pos[l.b] && l.a !== l.b);
@@ -672,24 +655,24 @@
     plan.forEach(({ l, mode, p, q, sp, sq }) => {
       const [, c, dash, sw] = LINK[l.type] || LINK.lan;
       const P = pos[p], Q = pos[q];
-      let d, mx, my, x1, y1, x2, y2;
+      let d, mx, my, x1, y1, x2, y2, at = null; // at(t): ponto da linha (0 = começo, 1 = fim), para achar lugar ao rótulo
       const B = bends[l.bk || l.id]; const bent = !!(B && isFinite(B.dx) && isFinite(B.dy)); // dobra: deslocamento a partir do meio da ligação
-      if (mode === 'v' && elbow && l.type === 'auto') {
+      if (mode === 'v' && elbow && (l.type === 'auto' || elbow === 'all')) {
         // detalhado editado: linhas em ângulo reto, como na árvore (as redes da mesma linha dividem a barra de cima)
         x1 = P.x + P.w / 2; y1 = P.y + P.h; x2 = Q.x + Q.w / 2; y2 = Q.y; const ym = bent ? (y1 + y2) / 2 + B.dy : y2 - y1 > 40 ? y2 - 16 : (y1 + y2) / 2;
-        d = `M${x1},${y1} L${x1},${ym} L${x2},${ym} L${x2},${y2}`; mx = (x1 + x2) / 2 + (bent ? B.dx : 0); my = ym;
+        d = `M${x1},${y1} L${x1},${ym} L${x2},${ym} L${x2},${y2}`; mx = (x1 + x2) / 2 + (bent ? B.dx : 0); my = ym; at = (t) => [x1 + (x2 - x1) * t, ym];
       } else if (mode === 'v') {
         x1 = along(p, 'b', sp); y1 = P.y + P.h; x2 = along(q, 't', sq); y2 = Q.y; const k = Math.max(24, (y2 - y1) / 2);
-        d = `M${x1},${y1} C${x1},${y1 + k} ${x2},${y2 - k} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + y2) / 2;
+        d = `M${x1},${y1} C${x1},${y1 + k} ${x2},${y2 - k} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + y2) / 2; at = (t) => [cb(x1, x1, x2, x2, t), cb(y1, y1 + k, y2 - k, y2, t)];
       } else if (mode === 'h') {
         x1 = P.x + P.w; y1 = along(p, 'r', sp); x2 = Q.x; y2 = along(q, 'l', sq); const k = Math.max(24, (x2 - x1) / 2);
-        d = `M${x1},${y1} C${x1 + k},${y1} ${x2 - k},${y2} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + y2) / 2;
+        d = `M${x1},${y1} C${x1 + k},${y1} ${x2 - k},${y2} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + y2) / 2; at = (t) => [cb(x1, x1 + k, x2 - k, x2, t), cb(y1, y1, y2, y2, t)];
       } else {
         x1 = along(p, 'b', sp); x2 = along(q, 'b', sq); y1 = P.y + P.h; y2 = Q.y + Q.h; const dip = Math.max(y1, y2) + ARC + 16 * (arcs++ % 3);
-        d = `M${x1},${y1} C${x1},${dip} ${x2},${dip} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + 6 * dip + y2) / 8;
+        d = `M${x1},${y1} C${x1},${dip} ${x2},${dip} ${x2},${y2}`; mx = (x1 + x2) / 2; my = (y1 + 6 * dip + y2) / 8; at = (t) => [cb(x1, x1, x2, x2, t), cb(y1, dip, dip, y2, t)];
       }
       // ligação arrastada pelo meio (como no draw.io): a curva passa pelo ponto escolhido
-      if (bent && !(mode === 'v' && elbow && l.type === 'auto')) {
+      if (bent && !(mode === 'v' && elbow && (l.type === 'auto' || elbow === 'all'))) {
         const bx = (x1 + x2) / 2 + B.dx, by = (y1 + y2) / 2 + B.dy, cx = 2 * bx - (x1 + x2) / 2, cy = 2 * by - (y1 + y2) / 2;
         d = `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`; mx = bx; my = by;
       }
@@ -708,7 +691,15 @@
         const free1 = (x, y) => !placed.some((b) => Math.abs(b.x - x) < (b.w + w) / 2 + 4 && Math.abs(b.y - y) < 17)
           && !boxes.some((b) => x + w / 2 > b.x - 2 && x - w / 2 < b.x + b.w + 2 && y + 8 > b.y - 2 && y - 8 < b.y + b.h + 2);
         let spot = null;
-        if (!bent) for (const dx of [0, -0.6, 0.6, -1.2, 1.2]) { for (const off of [0, -18, 18, -36, 36, -54, 54]) { if (free1(mx + dx * w, my + off)) { spot = [mx + dx * w, my + off]; break; } } if (spot) break; }
+        // 1º perto do meio; depois ao longo da própria linha (muitos túneis para o mesmo lugar se separam perto de cada
+        // ponta); por fim, mais longe. Assim os rótulos não se empilham, nem depois de arrastar
+        if (!bent) {
+          const centers = [[mx, my], ...(at ? [0.65, 0.35, 0.8, 0.2, 0.9, 0.1].map(at) : [])];
+          const tries = [];
+          centers.forEach(([cx, cy], i) => { for (const dx of i ? [0] : [0, -0.6, 0.6, -1.2, 1.2]) for (const off of i ? [0, -12, 12] : [0, -18, 18, -36, 36, -54, 54]) tries.push([cx + dx * w, cy + off]); });
+          for (let k = 4; k <= 12; k++) for (const sgn of [-1, 1]) for (const dx of [0, -0.7, 0.7, -1.4, 1.4]) tries.push([mx + dx * w, my + sgn * k * 18]);
+          spot = tries.find(([x, y]) => free1(x, y)) || null;
+        }
         if (spot) [mx, my] = spot;
         placed.push({ x: mx, y: my, w });
         labels += `<g${hit && bk ? `${l.id ? ` data-link="${esc(l.id)}"` : ''} data-bend="${esc(bk)}" data-mid="${r((x1 + x2) / 2)},${r((y1 + y2) / 2)}" style="cursor:${l.id ? 'pointer' : 'grab'}"` : ''}><rect x="${r(mx - w / 2)}" y="${r(my - 8)}" width="${r(w)}" height="16" rx="8" fill="#fff" stroke="${c}"/><text x="${r(mx)}" y="${r(my + 3.6)}" font-size="9" font-weight="600" text-anchor="middle" fill="${c}">${esc(cut(t, 26))}</text></g>`;
@@ -724,7 +715,7 @@
 
   /** Posições automáticas de tudo (topologia em árvore + faixas de itens), usadas pelo modo livre como ponto de partida. */
   function autoLayout(d) {
-    const ex = extraOf(d), pos = {}, frag = { edges: [] };
+    const ex = extraOf(d), pos = {}, frag = { edges: [], style: 'free' };
     // Livre arrumado antes da zona da cloud: continua na árvore antiga (as posições salvas são dela)
     const old = d.layout && Object.keys(d.layout).length && !d.zoneFree;
     const base = tree(old ? Object.assign({}, d, { zone: false }) : d, pos, frag);
@@ -821,7 +812,7 @@
     const hide = hideOf(d), itemIds = new Set(ex.items.map((i) => i.id));
     const off = hiddenNodesOf(d);
     const layerOn = (id) => !off.has(id) && (itemIds.has(id) ? !hide.items : !hide.nets);
-    const shown = nodes.filter((id) => pos[id].h > 0 && layerOn(id)); // o compacto não desenha a "cloud" (só serve de ponta de ligação)
+    const shown = nodes.filter((id) => pos[id].h > 0 && layerOn(id) && !(frag.alias && frag.alias[id])); // o compacto não desenha a "cloud" (só serve de ponta de ligação)
     const areas = hide.areas ? [] : areasOf(V);
     const swap = nodeIconsOf(d);
     if (!shown.length && !areas.length) return emptySvg(width, d);
@@ -829,6 +820,7 @@
     const sel = new Set([].concat(opt.selected || []));
     const P = {};
     nodes.forEach((id) => { const a = pos[id], L = lay[id]; P[id] = L && isFinite(L.x) && isFinite(L.y) ? { x: Number(L.x), y: Number(L.y), w: a.w, h: a.h } : { x: a.x, y: a.y, w: a.w, h: a.h }; });
+    const alias = frag.alias || {}; Object.entries(alias).forEach(([id, to]) => { if (P[to]) P[id] = P[to]; }); // compacto: a rede é o cartão
     let body = '';
     shown.forEach((id) => {
       const a = pos[id], dx = P[id].x - a.x + (a.dx || 0), dy = P[id].y - a.y + (a.dy || 0);
@@ -842,7 +834,9 @@
     // peering entre redes: a rede já mostra a etiqueta "↔ outra-rede"; como linha só se pedir (👁 Camadas)
     const auto = hide.auto ? [] : frag.edges.filter(([a, b, t]) => endOk(a) && endOk(b) && (t !== 'peering' || d.showPeering)).map(([a, b, t, label, nolabel]) => ({ a, b, type: t === 'peering' ? 'peering' : LINK[t] && t !== 'lan' ? t : 'auto', label, nolabel, bk: [a, b, t].join('~') }));
     const manual = hide.links ? [] : ex.links.filter((l) => endOk(l.a) && endOk(l.b));
-    const Lb = linksSvg(auto, P, true, opt.editor, null, style === 'tree', !!hide.labels, V.bends, true), Lm = linksSvg(manual, P, true, opt.editor, opt.selLink, false, !!hide.labels, V.bends, true);
+    // linhas: curvas no Livre; ângulo reto no Detalhado (todas) e no Compacto/árvore do vCenter (as automáticas)
+    const elbow = style === 'compact' || (style === 'tree' && !isZone(d)) ? true : style === 'tree' ? 'all' : false; // Detalhado da zona: tudo em ângulo reto; Livre: curvas
+    const Lb = linksSvg(auto, P, true, opt.editor, null, elbow, !!hide.labels, V.bends, true), Lm = linksSvg(manual, P, true, opt.editor, opt.selLink, false, !!hide.labels, V.bends, true);
     const areaBody = areas.map((a) => areaSvg(a, opt.editor, sel.has('area:' + a.id))).join('');
     // zona da cloud: a moldura acompanha o que está dentro dela (cabeçalho, saídas e redes) depois de arrastar
     let zoneBody = '', zoneBox = null;
@@ -871,8 +865,8 @@
   /** Posição atual de cada nó (a gravada pelo arraste ou a automática) no estilo. */
   function positions(d, style = styleOf(d)) {
     const L0 = layoutFor(d, style); if (!L0) return {};
-    const { pos } = L0; const lay = viewRead(d, style).layout || {}; const out = {};
-    Object.keys(pos).forEach((id) => { const L = lay[id]; out[id] = L && isFinite(L.x) && isFinite(L.y) ? { x: Number(L.x), y: Number(L.y), w: pos[id].w, h: pos[id].h } : { x: pos[id].x, y: pos[id].y, w: pos[id].w, h: pos[id].h }; });
+    const { pos, frag } = L0; const lay = viewRead(d, style).layout || {}; const out = {}; const alias = (frag && frag.alias) || {};
+    Object.keys(pos).filter((id) => !alias[id]).forEach((id) => { const L = lay[id]; out[id] = L && isFinite(L.x) && isFinite(L.y) ? { x: Number(L.x), y: Number(L.y), w: pos[id].w, h: pos[id].h } : { x: pos[id].x, y: pos[id].y, w: pos[id].w, h: pos[id].h }; });
     return out;
   }
   /** Congela as posições atuais (ao começar a editar e depois de "Reorganizar"). */
@@ -882,8 +876,8 @@
    *  Devolve as posições de tudo (pos) e o desenho de cada nó (frag), usados também para editar o estilo. */
   function composeLayout(d, style, editor) {
     const ex = extraOf(d);
-    const pos = {}, frag = { edges: [], hit: !!editor };
-    const base = style === 'compact' ? compact(d, pos, frag) : tree(d, pos, frag);
+    const pos = {}, frag = { edges: [], hit: !!editor, style };
+    const base = style === 'compact' ? byType(d, pos, frag) : tree(d, pos, frag);
     if (!base && !ex.items.length) return null;
     const ids = new Set(ex.items.map((i) => i.id));
     const top = base ? ex.items.filter((i) => i.place !== 'bottom') : ex.items, bot = base ? ex.items.filter((i) => i.place === 'bottom') : [];
@@ -922,7 +916,7 @@
     let over = '';
     if (opt.editor) {
       const sel = new Set([].concat(opt.selected || []));
-      Object.entries(C.pos).forEach(([id, a]) => { if (a.h > 0) { const [hitR, ring, handles] = nodeDecor(id, a.x, a.y, a, sel, true); over += `<g data-node="${esc(id)}" style="cursor:move">${hitR}${ring}${handles}</g>`; } });
+      Object.entries(C.pos).forEach(([id, a]) => { if (a.h > 0 && !(C.frag.alias && C.frag.alias[id])) { const [hitR, ring, handles] = nodeDecor(id, a.x, a.y, a, sel, true); over += `<g data-node="${esc(id)}" style="cursor:move">${hitR}${ring}${handles}</g>`; } });
     }
     const wpx = Math.round(width * (opt.zoom || 1));
     return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${wpx}" height="${Math.round(H * wpx / C.Wt)}" viewBox="0 0 ${C.Wt} ${H}" font-family="${FONT}">${C.top}${C.baseBody}${L.body}${C.legend}${leg}${over}</svg>`;
@@ -988,7 +982,7 @@
 
   const TOPO = {
     label: 'Topologia de rede', icon: '🗺️', desc: 'Desenho das redes da cloud (pela sincronização), com equipamentos, ícones próprios e ligações manuais', order: 47,
-    create: () => ({ title: 'Topologia de rede', provider: '', style: 'tree', hidden: [], model: { networks: [], hubs: [], links: [] } }),
+    create: () => ({ title: 'Topologia de rede', provider: '', style: 'free', hidden: [], model: { networks: [], hubs: [], links: [] } }),
     isEmpty: (b) => !count(b.data) && !extraOf(b.data).items.length && !areasOf(viewRead(b.data, styleOf(b.data))).length,
     svg,
     editor(block, ctx) {
@@ -1011,7 +1005,7 @@
         preview.innerHTML = svg(d, 760, { editor: true, selected: [...sel], selLink, viewBox: dragVB, zoom });
       };
       // desfazer / refazer: fotografia do que o desenho guarda (posições, itens, ligações, áreas, redes ocultas)
-      const snapState = () => JSON.stringify({ layout: d.layout || {}, views: d.views || {}, extra: d.extra || null, areas: d.areas || [], hidden: d.hidden || [], style: d.style, styleByUser: !!d.styleByUser, hide: d.hide || null, nodeIcons: d.nodeIcons || null, hiddenNodes: d.hiddenNodes || null, showPeering: !!d.showPeering });
+      const snapState = () => JSON.stringify({ layout: d.layout || {}, bends: d.bends || null, views: d.views || {}, extra: d.extra || null, areas: d.areas || [], hidden: d.hidden || [], style: d.style, styleByUser: !!d.styleByUser, hide: d.hide || null, nodeIcons: d.nodeIcons || null, hiddenNodes: d.hiddenNodes || null, showPeering: !!d.showPeering });
       let undoS = [], redoS = [], lastSnap = snapState(), lastPush = 0, lastGroup = false;
       function track(group) {
         const now = snapState(); if (now === lastSnap) return;
@@ -1024,7 +1018,7 @@
       function restore(js) {
         const o = JSON.parse(js);
         d.layout = o.layout; d.views = o.views; if (o.extra) d.extra = o.extra; else delete d.extra; d.areas = o.areas; d.hidden = o.hidden;
-        ['hide', 'nodeIcons', 'hiddenNodes', 'showPeering'].forEach((k) => { if (o[k]) d[k] = o[k]; else delete d[k]; });
+        ['hide', 'nodeIcons', 'hiddenNodes', 'showPeering', 'bends'].forEach((k) => { if (o[k]) d[k] = o[k]; else delete d[k]; });
         if (!diagram && (o.style !== d.style || o.styleByUser !== !!d.styleByUser)) { d.style = o.style; d.styleByUser = o.styleByUser; if (styleRadio) styleRadio.sync(); }
         lastSnap = snapState(); lastGroup = false; sel.clear(); selLink = null; closePop();
         extraBox && extraBox.refresh(); drawList(); ctx.save(); redraw(); drawTools();
@@ -1503,9 +1497,18 @@
       const linesRow = BT.ui.opt.group('Linhas das redes até as saídas', BT.ui.opt.radios(LINES.map(([k, t]) => [k, t]), linesOf(d), (k) => { if (k === 'hubs') delete d.pathLines; else d.pathLines = k; save(); }));
       // marcado (padrão): resumido · desmarcado: tudo como antes (todas as linhas, cada túnel com o seu rótulo)
       const sumLbl = BT.ui.opt.check(!fullOf(d), '📋 Resumir linhas (túneis repetidos com +N)', (on) => { if (on) delete d.zoneView; else d.zoneView = 'full'; showSub(); save(); });
-      const showSub = () => { const z = styleOf(d) === 'tree' && zoneable() && d.zone !== false; pathRow.style.display = sumLbl.style.display = z ? '' : 'none'; sumNote.style.display = z && !fullOf(d) ? '' : 'none'; sumLbl.input.checked = !fullOf(d); linesRow.style.display = z && !fullOf(d) ? '' : 'none'; subLbl.style.display = styleOf(d) === 'compact' ? '' : 'none'; subLbl.input.checked = subOn(); zoneLbl.style.display = styleOf(d) === 'tree' && zoneable() ? '' : 'none'; zoneLbl.input.checked = d.zone !== false; };
+      const showSub = () => {
+        const st = styleOf(d), zoneOk = (st === 'tree' || st === 'free') && zoneable(), z = zoneOk && d.zone !== false, fr = z && st === 'free';
+        zoneLbl.style.display = zoneOk ? '' : 'none'; zoneLbl.input.checked = d.zone !== false;
+        pathRow.style.display = z || st === 'compact' ? '' : 'none';
+        sumLbl.style.display = fr ? '' : 'none'; sumLbl.input.checked = !fullOf(d);
+        sumNote.style.display = fr && !fullOf(d) ? '' : 'none'; linesRow.style.display = fr && !fullOf(d) ? '' : 'none';
+        detNote.style.display = z && st === 'tree' ? '' : 'none'; cmpNote.style.display = st === 'compact' ? '' : 'none';
+        subLbl.style.display = 'none';
+      };
       // só Detalhado e Compacto (os dois já se editam arrastando); "Livre" só aparece no bloco que já estava nele, até trocar
-      const STYLES = [['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']].concat(styleOf(d) === 'free' ? [['free', '✋ Livre (antigo)']] : []);
+      // Livre (padrão): tudo, com curvas e arrastar · Detalhado: linhas retas e só os caminhos principais · Compacto: cartões por tipo
+      const STYLES = [['free', '✋ Livre'], ['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']];
       const radios = BT.ui.opt.radios(STYLES, styleOf(d), (k) => { d.style = k; d.styleByUser = true; if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); });
       // com "Resumir linhas" marcada: em que ela se baseia e que é uma simplificação (menos precisa)
       const sumNote = h('div', { class: 'muted topo-sum-note' }, [h('b', {}, 'Como o resumo funciona: '),
@@ -1513,7 +1516,9 @@
         'as linhas até Internet, NAT e Service Gateway saem do desenho (o caminho continua nas etiquetas de cada subnet); ',
         'as redes ficam agrupadas pelo hub. ', h('b', {}, 'É uma simplificação, menos precisa: '),
         'nomes de túneis e algumas ligações não aparecem. Para ver tudo, desmarque.']);
-      const styleRow = BT.ui.opt.group('Estilo do desenho', radios, [h('div', { class: 'src-grid' }, [zoneLbl, sumLbl]), sumNote]); // as duas opções da zona lado a lado
+      const detNote = h('div', { class: 'muted topo-sum-note' }, [h('b', {}, 'Detalhado: '), 'linhas retas e só os caminhos principais (internet, NAT, VPN, hubs e firewall); serviços da cloud e peering ficam de fora. Para ver tudo, use o Livre.']);
+      const cmpNote = h('div', { class: 'muted topo-sum-note' }, [h('b', {}, 'Compacto: '), 'um cartão por tipo de caminho (Internet, NAT, VPN, cada hub, firewall, serviços, peering, isoladas) com as redes de cada um; no vCenter/Oracle VM, um cartão por switch com as VLANs.']);
+      const styleRow = BT.ui.opt.group('Estilo do desenho', radios, [h('div', { class: 'src-grid' }, [zoneLbl, sumLbl]), sumNote, detNote, cmpNote]); // as duas opções da zona lado a lado
       styleRadio = { sync: () => { const at = STYLES.map((x) => x[0]).indexOf(styleOf(d)); radios.forEach((r, j) => { const i = r.input || r.querySelector('input'); if (i) i.checked = j === at; }); showSub(); } };
       showSub();
       drawTools();
