@@ -111,7 +111,12 @@ body.start-open{overflow:hidden}
 .cx-list-count{font-size:11px;white-space:nowrap}
 .cx-list{display:flex;flex-direction:column;gap:4px;max-height:58vh;overflow:auto;padding:2px 4px 2px 2px;margin-bottom:12px}
 /* catálogo (estilo marketplace): um cartão por solução, com a ficha/logo, o fabricante, o que traz e a situação */
-.cx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:10px}
+.cx-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px} /* 4 por linha na janela larga, 3 na média */
+.cx-chips{display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 12px}
+.cx-chip{font-size:12px;font-weight:600;padding:5px 12px;border-radius:999px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx2);cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.cx-chip:hover{border-color:var(--bd2);color:var(--tx)}
+.cx-chip:focus-visible{outline:none;box-shadow:var(--focus)}
+.cx-chip.on{background:var(--p,#5E3FE1);border-color:var(--p,#5E3FE1);color:#fff}
 .cx-card{display:flex;flex-direction:column;gap:8px;min-height:148px;padding:12px;border-radius:calc(var(--r) + 2px);border:1px solid var(--bd);background:var(--sf2);text-align:left;color:var(--tx2);transition:border-color .15s,box-shadow .15s,transform .15s;cursor:pointer}
 .cx-card:hover{border-color:var(--p-bd,var(--bd2));box-shadow:0 6px 18px rgba(20,24,60,.08);transform:translateY(-1px);color:var(--tx)}
 .cx-card:focus-visible{outline:none;box-shadow:var(--focus)}

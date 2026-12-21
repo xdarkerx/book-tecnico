@@ -54,7 +54,9 @@
   // Microsoft 365 e Google Workspace ficam por último e separados: poucos clientes usam
   const CATS = [['Cloud', ['oci', 'aws', 'azure', 'gcp']], ['On-premises', ['vmware', 'ovm', 'snmp']],
     ['Network e firewall', ['fortigate', 'pfsense']], ['Backup', ['veeam', 'commvault']],
-    ['Monitoramento e segurança', ['zabbix', 'glpi', 'wazuh', 'defender']], ['Microsoft 365 e Google Workspace', ['m365', 'gws'], 'sep']];
+    ['Monitoramento e chamados', ['zabbix', 'glpi']], ['Infosec', ['wazuh', 'defender']], ['Microsoft 365 e Google Workspace', ['m365', 'gws'], 'sep']];
+  // nome curto de cada categoria nos filtros do catálogo de Conexões
+  const CAT_CHIP = { 'Cloud': '☁️ Cloud', 'On-premises': '🏢 On-premises', 'Network e firewall': '🧱 Network', 'Backup': '💾 Backup', 'Monitoramento e chamados': '📈 Monitoramento', 'Infosec': '🛡️ Infosec', 'Microsoft 365 e Google Workspace': '📎 M365 / Workspace' };
   // catálogo das Conexões (estilo marketplace): ficha com a cor e a sigla de cada solução + o que ela traz para o book
   // (fichas genéricas de js/blocks/topology-icons.js — não são os logotipos oficiais)
   const BRAND = {
@@ -235,7 +237,7 @@
     let curKey = cur; // conta aberta dentro da aba
     // duas telas: a lista de conexões (com pesquisa) e o formulário da conexão clicada — evita mostrar tudo de uma vez
     let view = startTab ? 'form' : 'list';
-    let q = '';
+    let q = ''; let catSel = ''; // filtro de categoria do catálogo ('' = todas)
     const tabs = h('div', { class: 'cx-list' });
     const form = h('div', { class: 'cx-form' });
     const result = h('div');
@@ -254,8 +256,9 @@
       const words = fold(q).split(/\s+/).filter(Boolean);
       const hit = (p) => { const hay = fold([P()[p].label, P()[p].display, (CATS.find(([, ps]) => ps.includes(p)) || [''])[0], ...(BRAND[p] || []).slice(3)].join(' ')); return words.every((w) => hay.includes(w)); };
       let shown = 0;
-      byCat(ORDER.filter(hit)).forEach(([label, ps, sep]) => {
-        tabs.appendChild(h('div', { class: 'cx-list-cat' + (sep ? ' src-cat-sep' : '') }, label));
+      chips.querySelectorAll('[data-cat]').forEach((b) => { const on = b.dataset.cat === catSel; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+      byCat(ORDER.filter(hit)).filter(([label]) => !catSel || label === catSel).forEach(([label, ps, sep]) => {
+        tabs.appendChild(h('div', { class: 'cx-list-cat' + (sep && !catSel ? ' src-cat-sep' : '') }, label));
         const grid = h('div', { class: 'cx-grid', role: 'list' });
         ps.forEach((p) => {
           shown++;
@@ -270,7 +273,7 @@
         tabs.appendChild(grid);
       });
       countEl.textContent = `${ORDER.filter((p) => summaryOf(p).on).length} de ${ORDER.length} conectadas`;
-      if (!shown) tabs.appendChild(h('div', { class: 'cx-help', style: { margin: '10px 4px' } }, `Nenhuma conexão encontrada para "${q}".`));
+      if (!shown) tabs.appendChild(h('div', { class: 'cx-help', style: { margin: '10px 4px' } }, q ? `Nenhuma conexão encontrada para "${q}"${catSel ? ' em ' + catSel : ''}.` : 'Nenhuma conexão nesta categoria.'));
       // formulário aberto: cabeçalho com o provedor e o estado
       const st = summaryOf(cur);
       formHead.replaceChildren(
@@ -279,6 +282,9 @@
         h('span', { class: 'cx-row-st' + (st.on ? ' ok' : '') }, st.on ? '✓ Conectado' : 'Não configurado'));
     };
     const search = h('input', { class: 'inp cx-search', type: 'search', placeholder: '🔎 Pesquisar conexão (ex.: firewall, backup, aws, zabbix)', 'aria-label': 'Pesquisar conexão', oninput: (e) => { q = e.target.value; drawTabs(); } });
+    // filtros por categoria ao lado da pesquisa (Todas, Cloud, On-premises, Network, Backup, Monitoramento, Infosec…)
+    const chips = h('div', { class: 'cx-chips', role: 'group', 'aria-label': 'Filtrar por categoria' },
+      [['', '✦ Todas'], ...CATS.map(([label]) => [label, CAT_CHIP[label] || label])].map(([k, t]) => h('button', { type: 'button', class: 'cx-chip' + (k === catSel ? ' on' : ''), 'data-cat': k, 'aria-pressed': String(k === catSel), onclick: () => { catSel = k; drawTabs(); } }, t)));
     let testBtn = null;
     const showView = () => {
       listView.hidden = view !== 'list'; formView.hidden = view !== 'form';
@@ -536,6 +542,7 @@
     drawTabs(); drawForm();
     listView.append(
       h('div', { class: 'cx-list-top' }, [search, countEl]),
+      chips,
       tabs,
       h('div', { class: 'cx-import' }, [
         h('button', { class: 'btn btn-sec btn-xs', onclick: () => fileIn.click() }, '📥 Importar chaves (arquivos)'),
@@ -544,7 +551,7 @@
     testBtn = h('button', { class: 'btn btn-ghost btn-sm', onclick: test }, '⚡ Testar conexão');
     showView();
     const m = BT.ui.modal.open({
-      title: BT.editor.client.title({ slug: clienteSlug, nome: data.nome }), size: 'md',
+      title: BT.editor.client.title({ slug: clienteSlug, nome: data.nome }), size: 'lg',
       body: [BT.editor.client.bar({ slug: clienteSlug, nome: data.nome }, 'conn'), listView, formView,
         h('div', { class: 'cx-help', style: { marginTop: '12px' } }, '🔒 As credenciais ficam apenas no servidor (pasta data/connections). O navegador recebe os segredos mascarados.')],
       footer: [testBtn, h('span', { class: 'spacer' }),
