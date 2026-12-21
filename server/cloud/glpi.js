@@ -54,7 +54,9 @@ async function test(cfg) {
   } finally { s.close(); }
 }
 
-const ddmmyyyy = (d) => (d ? new Date(d.replace(' ', 'T')).toLocaleDateString('pt-BR') : '');
+/** Data do GLPI ('AAAA-MM-DD hh:mm:ss'); vazio, '0000-00-00…' ou lixo → null. */
+const pd = (v) => { if (!v || typeof v !== 'string' || v.startsWith('0000')) return null; const d = new Date(v.replace(' ', 'T')); return isNaN(d) ? null : d; };
+const ddmmyyyy = (d) => (pd(d) ? pd(d).toLocaleDateString('pt-BR') : '');
 
 async function pull(cfg, kind, opts = {}) {
   const now = new Date();
@@ -74,7 +76,9 @@ async function pull(cfg, kind, opts = {}) {
   try {
     // mais recentes primeiro; para quando passar do início do período
     for (let start = 0, page = 0; page < 40; page++, start += 200) {
-      const list = await s.get(`/Ticket?expand_dropdowns=true&range=${start}-${start + 199}&sort=date&order=DESC`);
+      // total múltiplo de 200: a página seguinte vem como 400 ERROR_RANGE_EXCEED_TOTAL — é só o fim da lista
+      const list = await s.get(`/Ticket?expand_dropdowns=true&range=${start}-${start + 199}&sort=date&order=DESC`)
+        .catch((e) => { if (page && e.status === 400 && /RANGE_EXCEED/.test(e.message)) return []; throw e; });
       if (!Array.isArray(list) || !list.length) break;
       tickets.push(...list);
       const oldest = new Date(String(list[list.length - 1].date || '').replace(' ', 'T'));
@@ -88,19 +92,19 @@ async function pull(cfg, kind, opts = {}) {
 function summarize(tickets, cfg, from, to) {
   const ent = String(cfg.entity || '').toLowerCase();
   const inPeriod = tickets.filter((t) => {
-    const d = new Date(String(t.date || '').replace(' ', 'T'));
-    if (ent && !String(t.entities_id || '').toLowerCase().includes(ent)) return false;
+    const d = pd(t.date);
+    if (!d || (ent && !String(t.entities_id || '').toLowerCase().includes(ent))) return false;
     return d >= from && d <= to;
   });
-  const backlog = tickets.filter((t) => Number(t.status) < 5 && new Date(String(t.date || '').replace(' ', 'T')) < from && (!ent || String(t.entities_id || '').toLowerCase().includes(ent)));
+  const backlog = tickets.filter((t) => Number(t.status) < 5 && pd(t.date) && pd(t.date) < from && (!ent || String(t.entities_id || '').toLowerCase().includes(ent)));
 
   const count = (arr, f) => arr.reduce((m, t) => { const k = f(t) || '—'; m[k] = (m[k] || 0) + 1; return m; }, {});
-  const solved = inPeriod.filter((t) => t.solvedate);
-  const hours = solved.map((t) => (new Date(t.solvedate.replace(' ', 'T')) - new Date(t.date.replace(' ', 'T'))) / 3600000).filter((x) => x >= 0);
+  const solved = inPeriod.filter((t) => pd(t.solvedate));
+  const hours = solved.map((t) => (pd(t.solvedate) - pd(t.date)) / 3600000).filter((x) => x >= 0);
   const days = Math.max(1, Math.round((to - from) / 86400000));
   const perDay = Array.from({ length: days }, (_, i) => { const d = new Date(from.getTime() + i * 86400000); return { label: `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`, abertos: 0, resolvidos: 0 }; });
-  inPeriod.forEach((t) => { const i = Math.floor((new Date(t.date.replace(' ', 'T')) - from) / 86400000); if (perDay[i]) perDay[i].abertos++; });
-  solved.forEach((t) => { const i = Math.floor((new Date(t.solvedate.replace(' ', 'T')) - from) / 86400000); if (perDay[i]) perDay[i].resolvidos++; });
+  inPeriod.forEach((t) => { const i = Math.floor((pd(t.date) - from) / 86400000); if (perDay[i]) perDay[i].abertos++; });
+  solved.forEach((t) => { const i = Math.floor((pd(t.solvedate) - from) / 86400000); if (perDay[i]) perDay[i].resolvidos++; });
 
   const summary = {
     periodLabel: `${from.toLocaleDateString('pt-BR')} – ${to.toLocaleDateString('pt-BR')}`,
@@ -117,7 +121,7 @@ function summarize(tickets, cfg, from, to) {
     fetchedAt: new Date().toLocaleString('pt-BR')
   };
   const rows = [...inPeriod, ...backlog].map((t) => ({
-    'Chamado': '#' + t.id, 'Título': t.name, 'Tipo': TYPE[t.type] || '', 'Categoria': typeof t.itilcategories_id === 'string' ? t.itilcategories_id : '',
+    'Chamado': '#' + t.id, 'Título': t.name == null ? '' : String(t.name), 'Tipo': TYPE[t.type] || '', 'Categoria': typeof t.itilcategories_id === 'string' ? t.itilcategories_id : '',
     'Prioridade': PRIORITY[t.priority] || '', 'Status': STATUS[t.status] || '', 'Abertura': ddmmyyyy(t.date), 'Solução': ddmmyyyy(t.solvedate)
   }));
   return [{ kind: 'tickets', name: 'GLPI', summary, sheets: { tickets: U.sheet('raw', 'Chamados (GLPI)', rows) } }];
