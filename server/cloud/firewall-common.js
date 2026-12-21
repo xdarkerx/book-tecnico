@@ -6,7 +6,8 @@
  *           rules: [{ id, name, src, dst, service, action: 'accept'|'deny', enabled, log, hits, lastUsed, iface }],
  *           vpns: [{ name, type, peer, status: 'up'|'down', detail }],
  *           gateways: [{ name, ip, status, loss, delay }],
- *           licenses: [{ name, status, expires (ms) }] }
+ *           licenses: [{ name, status, expires (ms) }],
+ *           extraRecs?: [[item, situação, ação, prioridade]] (pontos de atenção próprios do fabricante), ifLabel?: 'Equipamentos' }
  */
 const U = require('./util');
 
@@ -44,7 +45,8 @@ function summarize(dev, opts = {}) {
   if (pct(dev.mem) >= warn.mem) rec('Memória', `Memória em ${pct(dev.mem)}%`, 'Revisar sessões, perfis de inspeção e o dimensionamento.', 'Média');
   if (unused.length) rec('Regras', `${unused.length} regra(s) ativa(s) sem nenhum acesso (contador zerado)`, 'Revisar e remover regras sem uso para reduzir a superfície de ataque.', 'Baixa');
   if (noLog.length) rec('Regras', `${noLog.length} regra(s) sem registro de log`, 'Ativar o log nas regras para auditoria e investigação.', 'Baixa');
-  if (ifDown.length) rec('Interfaces', `${ifDown.length} interface(s) com IP e sem link: ${ifDown.slice(0, 4).map((i) => i.name).join(', ')}`, 'Confirmar se a interface ainda é usada; desativar se não for.', 'Baixa');
+  (dev.extraRecs || []).forEach((r) => rec(...r));
+  if (ifDown.length && !dev.extraRecs) rec('Interfaces', `${ifDown.length} interface(s) com IP e sem link: ${ifDown.slice(0, 4).map((i) => i.name).join(', ')}`, 'Confirmar se a interface ainda é usada; desativar se não for.', 'Baixa');
   const order = { Alta: 0, 'Média': 1, Baixa: 2 };
   recs.sort((a, b) => order[a.Prioridade] - order[b.Prioridade]);
 

@@ -4,7 +4,8 @@
  *   d = { vendor, server, version,
  *         jobs: [{ name, type, target, enabled, lastRun (ms), lastResult: 'ok'|'warn'|'fail'|'', nextRun (ms), size (bytes) }],
  *         sessions: [{ job, target, start (ms), end (ms), result: 'ok'|'warn'|'fail'|'running', size (bytes), message }],
- *         repos: [{ name, type, capacity (bytes), free (bytes), online }] }
+ *         repos: [{ name, type, capacity (bytes), free (bytes), online }],
+ *         extraRecs?: [[item, situação, ação, prioridade]] (alarmes do Veeam ONE, replicação do Site Recovery…) }
  */
 const U = require('./util');
 
@@ -54,6 +55,7 @@ function summarize(d, from, to, opts = {}) {
   offRepos.forEach((r) => rec(r.name, 'Repositório indisponível (offline)', 'Verificar o acesso ao repositório (rede, credenciais, armazenamento).', 'Alta'));
   if (idleJobs.length) rec('Jobs', `${idleJobs.length} job(s) ativo(s) sem execução no período: ${idleJobs.slice(0, 4).map((j) => j.name).join(', ')}`, 'Confirmar o agendamento ou desativar o job se não for mais usado.', 'Média');
   if (disabled.length) rec('Jobs', `${disabled.length} job(s) desativado(s): ${disabled.slice(0, 4).map((j) => j.name).join(', ')}`, 'Confirmar se os servidores desses jobs estão protegidos por outra rotina.', 'Baixa');
+  (d.extraRecs || []).forEach((r) => rec(...r));
   const order = { Alta: 0, 'Média': 1, Baixa: 2 };
   recs.sort((a, b) => order[a.Prioridade] - order[b.Prioridade]);
 

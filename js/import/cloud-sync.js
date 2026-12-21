@@ -49,16 +49,16 @@
     return { fixed, managed, summary };
   }
 
-  const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'm365', 'gws', 'snmp', 'fortigate', 'pfsense', 'veeam', 'commvault', 'zabbix', 'glpi', 'wazuh', 'defender'];
+  const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'proxmox', 'hyperv', 'k8s', 'm365', 'gws', 'snmp', 'fortigate', 'pfsense', 'sophos', 'meraki', 'veeam', 'veeamone', 'commvault', 'asr', 'zabbix', 'glpi', 'wazuh', 'defender', 'crowdstrike', 'tenable', 'securescore', 'entra'];
   // categorias das fontes (abas das Conexões e fontes da sincronização)
   // Microsoft 365 e Google Workspace ficam por último e separados: poucos clientes usam
-  const CATS = [['Cloud', ['oci', 'aws', 'azure', 'gcp']], ['On-premises', ['vmware', 'ovm', 'snmp']],
-    ['Network e firewall', ['fortigate', 'pfsense']], ['Backup', ['veeam', 'commvault']],
-    ['Monitoramento e chamados', ['zabbix', 'glpi']], ['Infosec', ['wazuh', 'defender']], ['Microsoft 365 e Google Workspace', ['m365', 'gws'], 'sep']];
+  const CATS = [['Cloud', ['oci', 'aws', 'azure', 'gcp']], ['On-premises', ['vmware', 'ovm', 'proxmox', 'hyperv', 'k8s', 'snmp']],
+    ['Network e firewall', ['fortigate', 'pfsense', 'sophos', 'meraki']], ['Backup', ['veeam', 'veeamone', 'commvault', 'asr']],
+    ['Monitoramento e chamados', ['zabbix', 'glpi']], ['Infosec', ['wazuh', 'defender', 'crowdstrike', 'tenable', 'securescore', 'entra']], ['Microsoft 365 e Google Workspace', ['m365', 'gws'], 'sep']];
   // nome curto de cada categoria nos filtros do catálogo de Conexões
   const CAT_CHIP = { 'Cloud': '☁️ Cloud', 'On-premises': '🏢 On-premises', 'Network e firewall': '🧱 Network', 'Backup': '💾 Backup', 'Monitoramento e chamados': '📈 Monitoramento', 'Infosec': '🛡️ Infosec', 'Microsoft 365 e Google Workspace': '📎 M365 / Workspace' };
   // catálogo das Conexões (estilo marketplace): ficha com a cor e a sigla de cada solução + o que ela traz para o book
-  // (fichas genéricas de js/blocks/topology-icons.js — não são os logotipos oficiais)
+  // [cor, sigla, ícone genérico, fabricante, o que traz] — o logotipo oficial (js/data/brand-logos.js) é o padrão quando existe
   const BRAND = {
     oci: ['#c74634', 'OCI', 'cloud', 'Oracle', 'Servidores, storage, redes e topologia, backup, Cloud Guard e baseline da tenancy.'],
     aws: ['#e07b00', 'AWS', 'cloud', 'Amazon', 'EC2, EBS/S3, VPCs com rotas e topologia, AWS Backup, Security Hub e baseline.'],
@@ -76,17 +76,31 @@
     wazuh: ['#3595f9', 'WAZUH', 'shield', 'Wazuh', 'Vulnerabilidades (CVEs) dos agentes, por severidade.'],
     defender: ['#0f6cbd', 'MDE', 'shield', 'Microsoft', 'Vulnerabilidades do Microsoft Defender for Endpoint.'],
     m365: ['#d83b01', 'M365', 'doc', 'Microsoft', 'Licenças, usuários, caixas, OneDrive/SharePoint e Secure Score.'],
-    gws: ['#1a73e8', 'GWS', 'mail', 'Google', 'Licenças, usuários, armazenamento e alertas do Workspace.']
+    gws: ['#1a73e8', 'GWS', 'mail', 'Google', 'Licenças, usuários, armazenamento e alertas do Workspace.'],
+    proxmox: ['#e57000', 'PVE', 'compute', 'Proxmox', 'VMs e contêineres, nós, storages e bridges do Proxmox VE.'],
+    hyperv: ['#0078d4', 'HYPER-V', 'compute', 'Microsoft', 'VMs, switches virtuais e volumes dos hosts Hyper-V (WinRM).'],
+    k8s: ['#326ce5', 'K8S', 'compute', 'CNCF', 'Nós, PersistentVolumes, Services, workloads e pods com problema.'],
+    sophos: ['#1d4ed8', 'SOPHOS', 'wall', 'Sophos', 'Interfaces, regras de firewall e túneis IPsec do Sophos Firewall.'],
+    meraki: ['#1ba0d7', 'MERAKI', 'wall', 'Cisco', 'Equipamentos online/offline, uplinks, AutoVPN, regras L3 e licenças.'],
+    veeamone: ['#00b336', 'V-ONE', 'backup', 'Veeam', 'Alarmes do Veeam ONE e status dos jobs monitorados.'],
+    asr: ['#0078d4', 'ASR', 'backup', 'Microsoft', 'Azure Backup (itens e jobs do período) e saúde do Site Recovery.'],
+    crowdstrike: ['#e5322d', 'FALCON', 'shield', 'CrowdStrike', 'Vulnerabilidades abertas do Falcon Spotlight, por severidade.'],
+    tenable: ['#3a7fd8', 'TENABLE', 'shield', 'Tenable', 'Vulnerabilidades do último scan do Tenable ou do Nessus.'],
+    securescore: ['#0078d4', 'SCORE', 'shield', 'Microsoft', 'Microsoft Secure Score e as ações recomendadas.'],
+    entra: ['#0078d4', 'ENTRA', 'shield', 'Microsoft', 'Contas sem MFA, inativas, convidados, admins e usuários em risco.']
   };
   // logotipos enviados por um administrador (Configurações: defaults.connIcons = { chave: 'data:image/png;base64,…' })
   let customLogos = {};
   const LOGO_SRC = /^data:image\/png;base64,[A-Za-z0-9+/=]+$/;
   const loadLogos = async () => { try { const st = await BT.api.getSettings(); customLogos = (st && st.defaults && st.defaults.connIcons) || {}; } catch (e) { customLogos = {}; } };
-  /** Ícone da solução: o logotipo enviado, senão o ícone próprio (js/data/brand-icons.js), senão a ficha genérica. */
+  /** Ícone da solução: a imagem enviada pelo admin; senão o logotipo oficial (js/data/brand-logos.js) — a menos que o admin
+   *  tenha escolhido o ícone genérico (connIcons[p] = 'generic') —; senão o ícone desenhado (brand-icons.js); senão a ficha. */
+  const logoMode = (p) => { const up = customLogos[p]; return up && LOGO_SRC.test(up) ? 'custom' : up === 'generic' ? 'generic' : BT.brandLogos && BT.brandLogos.has(p) ? 'official' : 'generic'; };
   const logoSvg = (p, s = 44) => {
     const el = h('span', { class: 'cx-card-logo', 'aria-hidden': 'true', style: { width: s + 'px', height: s + 'px' } });
-    const up = customLogos[p];
-    if (up && LOGO_SRC.test(up)) { el.classList.add('custom'); el.appendChild(h('img', { src: up, alt: '', width: s, height: s })); return el; }
+    const mode = logoMode(p);
+    if (mode === 'custom') { el.classList.add('custom'); el.appendChild(h('img', { src: customLogos[p], alt: '', width: s, height: s })); return el; }
+    if (mode === 'official') { el.classList.add('official'); el.innerHTML = BT.brandLogos.svg(p, Math.round(s * 0.7)); return el; }
     if (BT.brandIcons && BT.brandIcons.has(p)) { el.innerHTML = BT.brandIcons.svg(p, s); return el; }
     const b = BRAND[p]; const T = BT.topoIcons;
     if (!b || !T) return h('span', { class: 'cx-card-emoji', 'aria-hidden': 'true' }, (P()[p] || {}).icon || '🔌');
@@ -200,6 +214,50 @@
       fields: [['url', 'URL da API do Commvault', 'https://commserve.empresa.com/webconsole/api'], ['user', 'Usuário', ''], ['password', 'Senha', '', 'secret'],
         ['repoWarn', 'Avisar storage pool acima de (% usado)', '85'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
     },
+    proxmox: {
+      help: 'Preenche o menu <b>On-Premises</b> do book como o Oracle VM: <b>Servidores</b> (VMs e contêineres com IP pelo guest agent, SO, CPU, memória e nó), <b>Storage</b>, <b>Networking</b> (bridges), <b>Baseline</b> e <b>Geral</b>. Crie um <b>API token</b> em <i>Datacenter › Permissions › API Tokens</i> para um usuário com a função <code>PVEAuditor</code> em <code>/</code>.',
+      fields: [['url', 'URL do Proxmox', 'https://pve.empresa.local:8006'], ['tokenId', 'Token ID', 'leitura@pve!book'], ['tokenSecret', 'Segredo do token', '', 'secret'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    hyperv: {
+      help: 'Preenche o menu <b>On-Premises</b>: <b>Servidores</b> (VMs com estado, CPU, memória, IP e host), <b>Storage</b> (volumes dos hosts), <b>Networking</b> (switches virtuais), <b>Baseline</b> e <b>Geral</b>. Usa o <b>WinRM por HTTPS</b> (porta 5986) com autenticação básica e uma conta <b>local</b> dos grupos <i>Hyper-V Administrators</i> e <i>Remote Management Users</i>: <code>winrm quickconfig -transport:https</code> e <code>Set-Item WSMan:\\localhost\\Service\\Auth\\Basic $true</code>.',
+      fields: [['hosts', 'Hosts Hyper-V (separados por vírgula)', 'hv01.empresa.local, hv02.empresa.local'], ['user', 'Usuário (conta local)', 'leitura'], ['password', 'Senha', '', 'secret'], ['cluster', 'Nome do cluster (opcional)', 'CL-HYPERV'], ['port', 'Porta WinRM', '5986'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    k8s: {
+      help: 'Preenche o menu <b>On-Premises</b> com o cluster: <b>Servidores</b> (nós com IP, SO, CPU, memória e pods), <b>Storage</b> (PersistentVolumes), <b>Networking</b> (Services), <b>Baseline</b> (namespaces e workloads) e <b>Geral</b> (versão, pods com problema, deployments incompletos). Use o token de uma <b>ServiceAccount</b> com o ClusterRole <code>view</code> (<code>kubectl create token …</code>).',
+      fields: [['url', 'URL da API', 'https://k8s.empresa.local:6443'], ['token', 'Token da ServiceAccount', '', 'secret'], ['name', 'Nome do cluster', 'cluster-prd'], ['namespaces', 'Namespaces (vazio = todos)', 'app, banco'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    sophos: {
+      help: 'Preenche o <b>Network</b> igual ao FortiGate: painel do firewall, interfaces, <b>VPN</b> (túneis IPsec), regras e pontos de atenção. Ligue a API em <i>Backup &amp; firmware › API</i> e libere o IP deste servidor em <i>Allowed IP address</i>; use um administrador com perfil somente leitura.',
+      fields: [['url', 'URL do Sophos Firewall', 'https://fw.empresa.com:4444'], ['user', 'Usuário da API', 'api-leitura'], ['password', 'Senha', '', 'secret'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    meraki: {
+      help: 'Preenche o <b>Network</b>: painel com os equipamentos (online/offline), <b>links</b> (uplinks WAN dos MX), <b>VPN</b> (AutoVPN e terceiros), regras L3 e o vencimento do licenciamento. A chave fica em <i>Dashboard › My profile › API access</i> (a organização precisa ter o acesso à API ligado).',
+      fields: [['apiKey', 'Chave da API', '', 'secret'], ['orgId', 'ID da organização (vazio = a primeira)', ''], ['networks', 'Redes (filtra pelo nome, opcional)', 'Matriz'], ['licenseDays', 'Avisar licença que vence em até (dias)', '30']]
+    },
+    veeamone: {
+      help: 'Preenche o <b>Backup</b> com os <b>alarmes</b> do Veeam ONE (ativos e do período, nos pontos de atenção) e, quando a versão expõe, os jobs e repositórios dos VBR monitorados. A API REST fica no servidor do Veeam ONE, porta <code>1239</code>; use um usuário do grupo <i>Veeam ONE Read-Only Users</i>.',
+      fields: [['url', 'URL do Veeam ONE', 'https://veeamone.empresa.local:1239'], ['user', 'Usuário', 'DOMINIO\\leitura'], ['password', 'Senha', '', 'secret'], ['repoWarn', 'Avisar repositório acima de (% usado)', '85'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    asr: {
+      help: 'Preenche o <b>Backup</b> com os cofres do <b>Recovery Services</b>: itens protegidos (último backup e saúde), jobs de backup do período, replicação do <b>Site Recovery</b> e o uso dos cofres. Use um <b>App Registration</b> com a role <code>Backup Reader</code> (ou <code>Reader</code>) nas assinaturas.',
+      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['subscriptionIds', 'Subscription IDs (vazio = todas visíveis)', ''], ['vaults', 'Cofres (filtra pelo nome, opcional)', 'rsv-prd']]
+    },
+    crowdstrike: {
+      help: 'Preenche <b>Vulnerabilidades</b> com os CVEs abertos do <b>Falcon Spotlight</b> (um por linha, com os hosts afetados). Crie um API client em <i>Support and resources › API clients and keys</i> com o escopo <code>Vulnerabilities: Read</code> (e <code>Hosts: Read</code>).',
+      fields: [['cloud', 'Nuvem do Falcon (us-1, us-2, eu-1, gov-1)', 'us-1'], ['clientId', 'Client ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['hostGroup', 'Hosts / grupo (filtra pelo nome, opcional)', '']]
+    },
+    tenable: {
+      help: 'Preenche <b>Vulnerabilidades</b> com o último scan concluído (ou o escolhido) do <b>Tenable Vulnerability Management</b> (<code>https://cloud.tenable.com</code>) ou de um <b>Nessus</b> (<code>https://nessus:8834</code>). As chaves ficam em <i>My Account › API Keys</i>.',
+      fields: [['url', 'URL', 'https://cloud.tenable.com'], ['accessKey', 'Access key', '', 'secret'], ['secretKey', 'Secret key', '', 'secret'], ['scan', 'Scan (parte do nome; vazio = o último)', ''], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    securescore: {
+      help: 'Preenche a <b>Segurança</b> do menu <b>Microsoft 365</b> com o bloco <b>Microsoft Secure Score</b> (pontuação, histórico e ações recomendadas) — só isso, sem acesso a licenças ou caixas. App Registration com a permissão de <b>aplicativo</b> <code>SecurityEvents.Read.All</code> e consentimento de administrador.',
+      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret']]
+    },
+    entra: {
+      help: 'Preenche a <b>Segurança</b> do menu <b>Microsoft 365</b> com as identidades do <b>Entra ID</b>: contas sem MFA, contas sem login há N dias, convidados, administradores e usuários em risco. Permissões de <b>aplicativo</b>: <code>User.Read.All</code>, <code>Directory.Read.All</code>, <code>AuditLog.Read.All</code> e <code>UserAuthenticationMethod.Read.All</code> (+ <code>IdentityRiskyUser.Read.All</code> com Entra ID P2).',
+      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['inactiveDays', 'Conta inativa: sem login há (dias)', '90']]
+    },
     defender: {
       help: 'Preenche <b>Vulnerabilidades</b> com os CVEs dos dispositivos do <b>Microsoft Defender for Endpoint</b> (gerenciamento de vulnerabilidades). Crie um <b>App Registration</b> com a permissão de <b>aplicativo</b> <code>Vulnerability.Read.All</code> da API <i>WindowsDefenderATP</i> e dê o consentimento de administrador. Para os CVEs das VMs pelo <b>Defender for Cloud</b>, use a conexão Azure com a opção Vulnerabilidades.',
       fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['deviceGroup', 'Grupo de dispositivos (filtra pelo nome, opcional)', '']]
@@ -304,9 +362,15 @@
         h('span', { class: 'cx-form-title' }, [logoSvg(cur, 30), h('span', {}, [h('b', {}, P()[cur].display), BRAND[cur] ? h('small', {}, BRAND[cur][4]) : null])]),
         h('span', { class: 'cx-row-st' + (st.on ? ' ok' : '') }, st.on ? '✓ Conectado' : 'Não configurado'),
         // administrador: trocar o ícone pelo logotipo oficial da solução (vale para todos os clientes)
-        BT.auth && BT.auth.isAdmin ? h('span', { class: 'cx-logo-acts' }, [
-          h('button', { type: 'button', class: 'btn btn-ghost btn-xs', title: 'Enviar o logotipo oficial desta solução (PNG, JPG, SVG…): aparece no catálogo para todos', onclick: () => logoIn.click() }, '🖼️ Trocar ícone'),
-          customLogos[cur] ? h('button', { type: 'button', class: 'btn btn-ghost btn-xs', title: 'Voltar ao ícone padrão', onclick: async () => { try { await saveLogo(cur, null); drawTabs(); BT.ui.toast('Ícone padrão de volta ✓', { type: 'ok' }); } catch (e) { BT.ui.toast(e.message, { type: 'err' }); } } }, '↺ Ícone padrão') : null]) : null);
+        BT.auth && BT.auth.isAdmin ? (() => {
+          const mode = logoMode(cur); const hasOfficial = !!(BT.brandLogos && BT.brandLogos.has(cur));
+          const act = (label, title, val, msg) => h('button', { type: 'button', class: 'btn btn-ghost btn-xs', title, onclick: async () => { try { await saveLogo(cur, val); drawTabs(); BT.ui.toast(msg, { type: 'ok' }); } catch (e) { BT.ui.toast(e.message, { type: 'err' }); } } }, label);
+          return h('span', { class: 'cx-logo-acts' }, [
+            h('button', { type: 'button', class: 'btn btn-ghost btn-xs', title: 'Enviar outra imagem (PNG, JPG, SVG…): aparece no catálogo para todos', onclick: () => logoIn.click() }, '🖼️ Enviar imagem'),
+            mode !== 'generic' && (hasOfficial || mode === 'custom') ? act('▦ Ícone genérico', 'Usar o ícone desenhado no lugar do logotipo', hasOfficial ? 'generic' : null, 'Ícone genérico ✓') : null,
+            mode !== 'official' && hasOfficial ? act('↺ Logotipo oficial', 'Voltar ao logotipo oficial da solução', null, 'Logotipo oficial de volta ✓') : null,
+          ]);
+        })() : null);
     };
     const search = h('input', { class: 'inp cx-search', type: 'search', placeholder: '🔎 Pesquisar conexão (ex.: firewall, backup, aws, zabbix)', 'aria-label': 'Pesquisar conexão', oninput: (e) => { q = e.target.value; drawTabs(); } });
     const logoIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,image/svg+xml', hidden: true, onchange: async (e) => {
@@ -656,8 +720,8 @@
       }));
       items.push(dataItem(res.sheets.tickets, 'Incidentes', 'Incidentes', 'Chamados do período'));
     }
-    if (p === 'fortigate' || p === 'pfsense') items.push(...firewallItems(p, res, opts, base, dataItem, chart));
-    if (p === 'veeam' || p === 'commvault') items.push(...backupItems(p, res, opts, base, dataItem, chart));
+    if (res.kind === 'firewall') items.push(...firewallItems(p, res, opts, base, dataItem, chart));
+    if (res.kind === 'backupjobs') items.push(...backupItems(p, res, opts, base, dataItem, chart));
     // período sem nada (0 chamados, nenhum alerta, nenhuma execução): não cria gráfico vazio;
     // no lugar entra um aviso "Nenhum … no período" (dá para desligar em Padrões da equipe / Importação padrão)
     const hasData = (b) => b.type !== 'chart' || (b.data.labels.length && b.data.series.some((s) => s.values.some((v) => Number(v))));
@@ -678,17 +742,21 @@
         blocks: [{ type: 'storage-health', data: BT.blocks.infra.storageHealth(res.summary, opts.book) }] }));
       items.push(Object.assign(dataItem(res.sheets.storage, 'SAN / NAS', 'SAN / NAS / On-Premises', `Storages físicos (${n})`), onprem, { tableTitle: 'Storage físico (SNMP)' }));
     }
-    if ((p === 'wazuh' || p === 'defender') && res.sheets && res.sheets.vulns) items.push(...vulnItems(res.sheets.vulns, { provider: p, label: P()[p].label, key: opts.key || p, severities: opts.severities }));
+    if (res.kind === 'vulns' && res.sheets && res.sheets.vulns) items.push(...vulnItems(res.sheets.vulns, { provider: p, label: P()[p].label, key: opts.key || p, severities: opts.severities }));
     return items;
   }
 
   // nome do que está sendo importado, como aparece no console de cada cloud
-  const SERVICE = { servers: { aws: 'EC2', oci: 'Compute (instâncias)', azure: 'Máquinas virtuais', gcp: 'Compute Engine', vmware: 'VMs', ovm: 'VMs' },
-    network: { aws: 'VPCs', oci: 'VCNs', azure: 'VNets', gcp: 'VPCs', vmware: 'Port groups e switches', ovm: 'Redes' },
-    storage: { vmware: 'Datastores', ovm: 'Repositórios' } };
-  const ONPREM = ['vmware', 'ovm'];
+  const SERVICE = { servers: { aws: 'EC2', oci: 'Compute (instâncias)', azure: 'Máquinas virtuais', gcp: 'Compute Engine', vmware: 'VMs', ovm: 'VMs', proxmox: 'VMs e contêineres', hyperv: 'VMs', k8s: 'Nós' },
+    network: { aws: 'VPCs', oci: 'VCNs', azure: 'VNets', gcp: 'VPCs', vmware: 'Port groups e switches', ovm: 'Redes', proxmox: 'Bridges', hyperv: 'Switches virtuais', k8s: 'Services' },
+    storage: { vmware: 'Datastores', ovm: 'Repositórios', proxmox: 'Storages', hyperv: 'Volumes', k8s: 'PersistentVolumes' } };
+  const ONPREM = ['vmware', 'ovm', 'proxmox', 'hyperv', 'k8s'];
+  const isOnprem = (p) => BT.data.isOnprem ? BT.data.isOnprem(p) : p === 'ovm';
+  // Microsoft Secure Score e Entra ID: as planilhas têm o formato do Microsoft 365 (vão para o mesmo menu)
+  const M365_LIKE = ['m365', 'securescore', 'entra'];
   // conectores com tipos próprios (não usam os tipos das clouds): tudo é buscado
-  const OWN_KINDS = { gws: [['tenant', 'Geral'], ['licenses', 'Licenças'], ['drive', 'Drive'], ['gmail', 'Gmail'], ['security', 'Segurança'], ['health', 'Saúde dos serviços']], m365: [['tenant', 'Geral'], ['licenses', 'Licenças'], ['storage', 'SharePoint e OneDrive'], ['exchange', 'Exchange'], ['security', 'Segurança (pode levar alguns minutos)'], ['health', 'Saúde dos serviços']] };
+  const OWN_KINDS = { gws: [['tenant', 'Geral'], ['licenses', 'Licenças'], ['drive', 'Drive'], ['gmail', 'Gmail'], ['security', 'Segurança'], ['health', 'Saúde dos serviços']], m365: [['tenant', 'Geral'], ['licenses', 'Licenças'], ['storage', 'SharePoint e OneDrive'], ['exchange', 'Exchange'], ['security', 'Segurança (pode levar alguns minutos)'], ['health', 'Saúde dos serviços']],
+    securescore: [['score', 'Secure Score']], entra: [['identity', 'Identidades (pode levar alguns minutos)']] };
   const kindLabel = (p, kind) => (OWN_KINDS[p] && (OWN_KINDS[p].find((x) => x[0] === kind) || [])[1]) || (SERVICE[kind] && SERVICE[kind][p]) || ((KINDS.find((x) => x[0] === kind) || [kind, kind])[1].replace(/^\S+\s/, '').replace(/ \(.*\)$/, ''));
   const ONPREM_DEST = { servers: ['Servidores', 'servers'], storage: ['Storage', 'storage'], network: ['Networking', 'network'] };
   const ALL_KINDS = ['servers', 'storage', 'network', 'backup', 'baseline', 'tenant', 'score'];
@@ -743,6 +811,7 @@
         { label: 'Jobs ativos', value: String(b.jobs.enabled), sub: b.jobs.disabled ? `${b.jobs.disabled} desativado(s)` : '' },
         ...(b.repos.total ? [{ label: 'Repositórios', value: String(b.repos.total), sub: b.repos.capacity ? `${b.repos.used || '0'} de ${b.repos.capacity}` : '' }] : []),
         ...(b.protectedSize ? [{ label: 'Volume copiado', value: b.protectedSize }] : []),
+        ...(b.alarms ? [{ label: 'Alarmes ativos', value: String(b.alarms.active), sub: b.alarms.errors ? `${b.alarms.errors} com erro` : '' }] : []),
         { label: 'Pontos de atenção', value: String(b.attention) }] } },
       chart(`Execuções por dia (${b.periodLabel})`, 'stacked', b.perDay.map((d) => d.label), [{ name: 'Sucesso', values: b.perDay.map((d) => d.ok) }, { name: 'Aviso', values: b.perDay.map((d) => d.warn) }, { name: 'Falha', values: b.perDay.map((d) => d.fail) }], { showValues: false }),
       chart('Resultado das execuções', 'donut', ['Sucesso', 'Aviso', 'Falha'], [{ name: 'Execuções', values: [b.sessions.ok, b.sessions.warn, b.sessions.fail] }], { height: 200 }),
@@ -753,6 +822,7 @@
       ...one(res.sheets.jobs, 'Status dos backups', 'Status dos jobs', 'execu'),
       ...one(res.sheets.repos, 'Consumo dos buckets', 'Repositórios', 'execu'),
       ...one(res.sheets.failures, 'Falhas de backup', 'Falhas de backup do período', 'opera'),
+      ...one(res.sheets.alarms, 'Alarmes de backup', 'Alarmes do Veeam ONE', 'opera'),
       ...one(res.sheets.recommendations, 'Backup — pontos de atenção', 'Pontos de atenção', 'opera')
     ];
   }
@@ -823,7 +893,7 @@
         let vm = null; try { vm = BT.blocks.infra.vms(BT.importer.mappers.servers.map(sh, p), p, key); } catch (e) { /* sem painel */ }
         if (vm) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: false, // painel em imagem: desmarcado por padrão (dá para marcar na revisão)
           provider: p, account, primary, path: `${label} · Servidores / VMs por compartimento (${vm.vms.length} VM${vm.vms.length !== 1 ? 's' : ''})`,
-          destTitle: 'Servidores', newTitleHint: 'Servidores', origin: 'vm-panel-' + k, entry: { name: 'Servidores' }, ...(p === 'ovm' ? { provider: 'vmware' } : {}),
+          destTitle: 'Servidores', newTitleHint: 'Servidores', origin: 'vm-panel-' + k, entry: { name: 'Servidores' }, ...(isOnprem(p) ? { provider: 'vmware' } : {}),
           blocks: [{ type: 'vm-panel', data: vm }], dest: '', newTitle: '', how: 'new', note: '' });
       }
       if (sh.kind === 'storage') {
@@ -831,12 +901,12 @@
         const os = BT.blocks.infra.objectStorage(sh.rows, p, key);
         if (os) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: false, // painel em imagem: desmarcado por padrão (dá para marcar na revisão)
           provider: p, account, primary, path: `${label} · Object Storage por compartimento (${os.buckets.length} bucket${os.buckets.length !== 1 ? 's' : ''})`,
-          destTitle: 'Storage', newTitleHint: 'Storage', origin: 'object-storage-' + k, entry: { name: 'Storage' }, ...(p === 'ovm' ? { provider: 'vmware' } : {}),
+          destTitle: 'Storage', newTitleHint: 'Storage', origin: 'object-storage-' + k, entry: { name: 'Storage' }, ...(isOnprem(p) ? { provider: 'vmware' } : {}),
           blocks: [{ type: 'object-storage', data: os }], dest: '', newTitle: '', how: 'new', note: '' });
       }
       const kind = KINDS.find((x) => x[0] === sh.kind) || [sh.kind, sh.name, sh.kind];
       // Oracle VM: vai para o menu On-Premises do book (que pode ser o do VMware), na seção de mesmo nome
-      const onprem = p === 'ovm' && ONPREM_DEST[sh.kind] ? { destTitle: ONPREM_DEST[sh.kind][0], newTitleHint: ONPREM_DEST[sh.kind][0], forceMapper: ONPREM_DEST[sh.kind][1] } : {};
+      const onprem = isOnprem(p) && ONPREM_DEST[sh.kind] ? { destTitle: ONPREM_DEST[sh.kind][0], newTitleHint: ONPREM_DEST[sh.kind][0], forceMapper: ONPREM_DEST[sh.kind][1] } : {};
       items.push({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · ${sh.name}`, tokens: [p, kind[2]], entry: { name: kind[1].replace(/^\S+\s/, ''), path: '' }, ...onprem,
         parsed: { name: sh.name, sheets: [{ name: sh.name, fields: sh.fields, rows: sh.rows, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
       if (after) items.push(after);
@@ -859,7 +929,8 @@
       const items = []; const errors = [];
       const sources = configured.filter((x) => !pf.sources || !pf.sources.length || pf.sources.includes(x) || pf.sources.includes(typeOf(x)));
       const cloudKinds = pf.kinds && pf.kinds.length ? pf.kinds : ALL_KINDS;
-      const kindsOf = (p) => (OWN_KINDS[p] ? OWN_KINDS[p].map((x) => x[0]) : cloudKinds);
+      // Oracle VM, Proxmox, Hyper-V e Kubernetes não têm backup nem Security Score pela API (o vCenter tem)
+      const kindsOf = (p) => (OWN_KINDS[p] ? OWN_KINDS[p].map((x) => x[0]) : isOnprem(p) ? cloudKinds.filter((x) => x !== 'backup' && x !== 'score') : cloudKinds);
       // progresso: cada tipo de dado de cada cloud é um passo (ferramentas como Zabbix e GLPI: um passo só)
       const total = sources.reduce((n, k) => n + (P()[typeOf(k)].tool ? 1 : kindsOf(typeOf(k)).length), 0) || 1;
       let done = 0;
@@ -899,7 +970,7 @@
           r.errors.forEach((e) => errors.push(`${label}${e.kind !== p ? '/' + e.kind : ''}: ${e.message}`));
           const vsev = (pf.vulns && pf.vulns.severities) || ['Crítica', 'Alta'];
           if (P()[p].tool) r.results.forEach((res) => items.push(...toolItems(p, res, { key: k, severities: vsev, book: key }).map((it) => (account ? Object.assign(it, { path: it.path.replace(P()[p].label, label) }) : it))));
-          else if (p === 'm365') items.push(...await BT.importer.m365.items(r.results, { label, account, primary, k, key }));
+          else if (M365_LIKE.includes(p)) items.push(...await BT.importer.m365.items(r.results, { label, account, primary, k, key }));
           else if (p === 'gws') items.push(...await BT.importer.gws.items(r.results, { label, account, primary, k, key }));
           else items.push(...await cloudItems(p, r.results, { label, account, primary, k, key, pf, vsev }));
         } catch (e) { errors.push(`${label}: ${e.message}`); }

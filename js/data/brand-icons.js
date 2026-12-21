@@ -12,7 +12,7 @@
     cloud: (c = W) => `<path d="${CLOUD}" fill="${c}"/>`,
     cloudRing: () => `<path d="${CLOUD}" fill="none" stroke="url(#bi-gcp-ring)" stroke-width="4.2" stroke-linejoin="round"/>`,
     stack: () => [0, 1, 2].map((i) => `<rect x="${17 + i * 4}" y="${13 + i * 6}" width="22" height="16" rx="3.5" fill="none" stroke="${W}" stroke-width="2.6"/>`).join(''),
-    server: () => [0, 1, 2].map((i) => `<rect x="16" y="${11 + i * 10.5}" width="32" height="8" rx="2.5" fill="${W}" opacity="${1 - i * 0.12}"/><circle cx="21.5" cy="${15 + i * 10.5}" r="1.6" fill="#c74634"/><rect x="34" y="${14 + i * 10.5}" width="10" height="2" rx="1" fill="#e9b0a8"/>`).join(''),
+    server: (dot = '#c74634') => [0, 1, 2].map((i) => `<rect x="16" y="${11 + i * 10.5}" width="32" height="8" rx="2.5" fill="${W}" opacity="${1 - i * 0.12}"/><circle cx="21.5" cy="${15 + i * 10.5}" r="1.6" fill="${dot}"/><rect x="34" y="${14 + i * 10.5}" width="10" height="2" rx="1" fill="#e9b0a8"/>`).join(''),
     disks: () => `<ellipse cx="32" cy="15" rx="14" ry="4.5" fill="${W}"/><path d="M18 15v22c0 2.5 6.3 4.5 14 4.5s14-2 14-4.5V15" fill="none" stroke="${W}" stroke-width="2.6"/><path d="M18 22.5c0 2.5 6.3 4.5 14 4.5s14-2 14-4.5M18 30c0 2.5 6.3 4.5 14 4.5s14-2 14-4.5" fill="none" stroke="${W}" stroke-width="2.2" opacity=".85"/>`,
     wall: () => { let p = ''; for (let r = 0; r < 4; r++) { const y = 11 + r * 8; const off = r % 2 ? 0 : 6; for (let x = 14 - off; x < 50; x += 12) { const x0 = Math.max(14, x), x1 = Math.min(50, x + 11); if (x1 - x0 > 3) p += `<rect x="${x0}" y="${y}" width="${x1 - x0}" height="6.5" rx="1.2" fill="${W}"/>`; } } return p; },
     shieldWall: () => `<path d="M32 9l15 5.5v10.5c0 9.5-6.4 15.6-15 18.5-8.6-2.9-15-9-15-18.5V14.5z" fill="none" stroke="${W}" stroke-width="2.8" stroke-linejoin="round"/><path d="M24 21h16M24 27h16M28 21v6M36 27v6M24 33h16" stroke="${W}" stroke-width="2.2" stroke-linecap="round"/>`,
@@ -23,6 +23,16 @@
     radar: () => `<circle cx="32" cy="26" r="15" fill="none" stroke="${W}" stroke-width="2.4" opacity=".55"/><circle cx="32" cy="26" r="9.5" fill="none" stroke="${W}" stroke-width="2.4" opacity=".8"/><path d="M32 26L44 15.5A15 15 0 0 1 47 26z" fill="${W}" opacity=".9"/><circle cx="32" cy="26" r="3.2" fill="${W}"/>`,
     shieldCheck: () => `<path d="M32 9l15 5.5v10.5c0 9.5-6.4 15.6-15 18.5-8.6-2.9-15-9-15-18.5V14.5z" fill="${W}"/><path d="M25 26l5 5 9-10" fill="none" stroke="#0f6cbd" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>`,
     tiles: () => [[16, 11], [33, 11], [16, 27], [33, 27]].map(([x, y], i) => `<rect x="${x}" y="${y}" width="15" height="14" rx="3.5" fill="${W}" opacity="${[1, 0.85, 0.85, 0.7][i]}"/>`).join(''),
+    hexa: () => { const pts = [0, 1, 2, 3, 4, 5].map((i) => { const a = Math.PI / 3 * i - Math.PI / 2; return `${32 + 15 * Math.cos(a)},${26 + 15 * Math.sin(a)}`; }).join(' '); return `<polygon points="${pts}" fill="none" stroke="${W}" stroke-width="2.8" stroke-linejoin="round"/><circle cx="32" cy="26" r="4" fill="${W}"/>${[0, 1, 2, 3, 4, 5].map((i) => { const a = Math.PI / 3 * i - Math.PI / 2; return `<line x1="32" y1="26" x2="${32 + 11 * Math.cos(a)}" y2="${26 + 11 * Math.sin(a)}" stroke="${W}" stroke-width="1.8"/>`; }).join('')}`; },
+    wifi: () => `<circle cx="32" cy="37" r="3" fill="${W}"/>${[8, 14, 20].map((r) => `<path d="M${32 - r * 0.75},${37 - r * 0.66} A${r},${r} 0 0 1 ${32 + r * 0.75},${37 - r * 0.66}" fill="none" stroke="${W}" stroke-width="3" stroke-linecap="round"/>`).join('')}`,
+    boxes: () => `<rect x="13" y="12" width="17" height="13" rx="2.5" fill="${W}"/><rect x="34" y="12" width="17" height="13" rx="2.5" fill="${W}" opacity=".85"/><rect x="13" y="29" width="17" height="13" rx="2.5" fill="${W}" opacity=".85"/><rect x="34" y="29" width="17" height="13" rx="2.5" fill="${W}" opacity=".7"/>`,
+    alarm: () => `<path d="M32 11c-7 0-11 5-11 11v8l-4 5h30l-4-5v-8c0-6-4-11-11-11z" fill="${W}"/><circle cx="32" cy="39" r="3.4" fill="${W}"/>`,
+    replica: () => `<rect x="12" y="13" width="18" height="22" rx="3" fill="none" stroke="${W}" stroke-width="2.6"/><rect x="34" y="17" width="18" height="22" rx="3" fill="${W}" opacity=".9"/><path d="M24 24h14" stroke="${W}" stroke-width="2.6"/><path d="M35 20.5l4 3.5-4 3.5" fill="none" stroke="#0b4a8f" stroke-width="2.4"/>`,
+    gauge: () => `<path d="M15 36a17 17 0 1 1 34 0" fill="none" stroke="${W}" stroke-width="4.5" stroke-linecap="round" opacity=".45"/><path d="M15 36a17 17 0 0 1 27-13.8" fill="none" stroke="${W}" stroke-width="4.5" stroke-linecap="round"/><line x1="32" y1="36" x2="41" y2="24" stroke="${W}" stroke-width="3" stroke-linecap="round"/><circle cx="32" cy="36" r="3.2" fill="${W}"/>`,
+    idBadge: () => `<rect x="15" y="11" width="34" height="30" rx="4" fill="none" stroke="${W}" stroke-width="2.6"/><circle cx="26" cy="23" r="4.5" fill="${W}"/><path d="M19 35a7 6 0 0 1 14 0z" fill="${W}"/><path d="M37 21h8M37 27h8M37 33h5" stroke="${W}" stroke-width="2.4" stroke-linecap="round"/>`,
+    falcon: () => `<path d="M12 31c8-2 15-8 20-17 2 6 1 11-2 15 6-1 12 1 18 6-7 0-12 2-16 6-3-5-10-9-20-10z" fill="${W}"/>`,
+    scan: () => `<circle cx="29" cy="24" r="10.5" fill="none" stroke="${W}" stroke-width="3"/><line x1="36.5" y1="31.5" x2="46" y2="41" stroke="${W}" stroke-width="4" stroke-linecap="round"/><path d="M24 24h10M29 19v10" stroke="${W}" stroke-width="2.4" stroke-linecap="round"/>`,
+    shieldS: () => `<path d="M32 9l15 5.5v10.5c0 9.5-6.4 15.6-15 18.5-8.6-2.9-15-9-15-18.5V14.5z" fill="${W}"/><path d="M38 19.5c-2-1.6-9-2.4-9 1.6 0 4.2 10 2.2 10 7 0 4-7.5 3.5-10.5 1.4" fill="none" stroke="#1d4ed8" stroke-width="3" stroke-linecap="round"/>`,
     mail: () => `<rect x="13" y="13" width="38" height="27" rx="4" fill="#fff" stroke="#dadce0" stroke-width="1.4"/><path d="M13.8 15l18.2 13.5L50.2 15" fill="none" stroke="#ea4335" stroke-width="3.2" stroke-linejoin="round"/><path d="M13.6 17v21" stroke="#4285f4" stroke-width="3.4"/><path d="M50.4 17v21" stroke="#34a853" stroke-width="3.4"/><path d="M16 39.4h32" stroke="#fbbc04" stroke-width="3"/>`
   };
   // chave: [cor de cima, cor de baixo, desenho, nome curto, cor do nome]
@@ -43,7 +53,18 @@
     wazuh: ['#4fa6ff', '#1a64c7', G.radar(), 'Wazuh'],
     defender: ['#2f86db', '#0b4a8f', G.shieldCheck(), 'Defender'],
     m365: ['#f26b2e', '#c43e0c', G.tiles(), 'M365'],
-    gws: ['#ffffff', '#f1f3f4', G.mail(), 'Workspace', '#3c4043']
+    gws: ['#ffffff', '#f1f3f4', G.mail(), 'Workspace', '#3c4043'],
+    sophos: ['#3b82f6', '#1d4ed8', G.shieldS(), 'Sophos'],
+    meraki: ['#3fb6e6', '#0f7fb8', G.wifi(), 'Meraki'],
+    proxmox: ['#f08a2a', '#c85d05', G.boxes(), 'Proxmox'],
+    k8s: ['#4a7ff0', '#2353c4', G.hexa(), 'K8s'],
+    hyperv: ['#2f86db', '#0b4a8f', G.server('#0b4a8f'), 'Hyper-V'],
+    veeamone: ['#1fc455', '#00852a', G.alarm(), 'Veeam ONE'],
+    asr: ['#1d9bf0', '#0058a8', G.replica(), 'Recovery'],
+    securescore: ['#2f86db', '#0b4a8f', G.gauge(), 'Score'],
+    entra: ['#2a91e8', '#0f5fb0', G.idBadge(), 'Entra ID'],
+    crowdstrike: ['#e5322d', '#a8140f', G.falcon(), 'Falcon'],
+    tenable: ['#3a7fd8', '#123f7e', G.scan(), 'Tenable']
   };
   const defs = (k, c1, c2) => `<defs><linearGradient id="bi-${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`
     + (k === 'gcp' ? '<linearGradient id="bi-gcp-ring" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4285f4"/><stop offset=".38" stop-color="#4285f4"/><stop offset=".38" stop-color="#ea4335"/><stop offset=".62" stop-color="#ea4335"/><stop offset=".62" stop-color="#fbbc04"/><stop offset=".8" stop-color="#fbbc04"/><stop offset=".8" stop-color="#34a853"/></linearGradient>' : '')

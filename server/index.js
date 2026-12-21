@@ -129,7 +129,8 @@ function serveStatic(req, res, pathname) {
 }
 
 // ── credenciais: nunca devolvemos segredos ao navegador ────
-const SECRET = { oci: ['keyPem', 'passphrase'], aws: ['secretAccessKey', 'sessionToken'], azure: ['clientSecret'], gcp: ['serviceAccountJson'], vmware: ['password'], ovm: ['password'], zabbix: ['apiToken', 'password'], glpi: ['appToken', 'userToken', 'password'], wazuh: ['password', 'indexerPassword'], defender: ['clientSecret'], m365: ['clientSecret'], gws: ['serviceAccountJson'], snmp: ['community'], fortigate: ['apiToken'], pfsense: ['apiKey', 'password'], veeam: ['password'], commvault: ['password'] };
+const SECRET = { oci: ['keyPem', 'passphrase'], aws: ['secretAccessKey', 'sessionToken'], azure: ['clientSecret'], gcp: ['serviceAccountJson'], vmware: ['password'], ovm: ['password'], zabbix: ['apiToken', 'password'], glpi: ['appToken', 'userToken', 'password'], wazuh: ['password', 'indexerPassword'], defender: ['clientSecret'], m365: ['clientSecret'], gws: ['serviceAccountJson'], snmp: ['community'], fortigate: ['apiToken'], pfsense: ['apiKey', 'password'], veeam: ['password'], commvault: ['password'],
+  sophos: ['password'], meraki: ['apiKey'], proxmox: ['tokenSecret'], k8s: ['token'], hyperv: ['password'], veeamone: ['password'], asr: ['clientSecret'], securescore: ['clientSecret'], entra: ['clientSecret'], crowdstrike: ['clientSecret'], tenable: ['accessKey', 'secretKey'] };
 const MASK = '••••••••';
 // várias contas por provedor: "aws" é a primeira, "aws~xyz" as demais (ex.: PRD e HML)
 const provType = (k) => String(k || '').split('~')[0];
@@ -302,10 +303,10 @@ async function api(req, res, url) {
       const b = await readBody(req);
       // padrões da equipe (o que vem marcado nos books novos e nas importações): só administradores, com login ligado
       if (auth.enabled() && me && me.user.role !== 'admin' && b && b.defaults) { delete b.defaults.blockDefaults; delete b.defaults.importDefaults; delete b.defaults.connIcons; }
-      // logotipos das soluções no catálogo de Conexões: só PNG em data URL, até ~200 KB cada, chaves conhecidas
+      // ícones das soluções no catálogo de Conexões: PNG em data URL (até ~200 KB) ou 'generic' (ícone desenhado no lugar do logotipo oficial)
       if (b && b.defaults && 'connIcons' in b.defaults) {
         const src = b.defaults.connIcons; const ok = {};
-        if (src && typeof src === 'object') for (const [k, v] of Object.entries(src)) if (/^[a-z0-9]{2,20}$/.test(k) && typeof v === 'string' && v.length < 280000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v)) ok[k] = v;
+        if (src && typeof src === 'object') for (const [k, v] of Object.entries(src)) if (/^[a-z0-9]{2,20}$/.test(k) && typeof v === 'string' && (v === 'generic' || v.length < 280000 && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(v))) ok[k] = v;
         b.defaults.connIcons = ok;
       }
       return send(res, 200, await storage.saveSettings(b));

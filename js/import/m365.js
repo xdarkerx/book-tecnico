@@ -75,6 +75,8 @@
     const sc = get('score')[0]; if (sc && num(sc['Pontuação']) < 50) add('Alta', 'Secure Score', `Microsoft Secure Score em ${String(sc['Pontuação']).replace('.', ',')}%`, 'Priorizar os controles de maior impacto e menor custo.');
     const mfa = get('m365_mfa').length; if (mfa) add('Alta', 'Identidade', `${mfa} conta${mfa > 1 ? 's' : ''} ativa${mfa > 1 ? 's' : ''} sem MFA`, 'Registrar o MFA dessas contas; sem licença P1, avaliar os Padrões de Segurança (Security Defaults).');
     const ga = get('m365_admins').filter((r) => /^(global|company) administrator$/i.test(r['Função'])).length; if (ga > 5) add('Média', 'Identidade', `${ga} administradores globais`, 'Reduzir para até 5 e usar funções com menos privilégio.');
+    const ina = get('entra_inactive').length; if (ina) add('Média', 'Identidade', `${ina} conta${ina > 1 ? 's' : ''} ativa${ina > 1 ? 's' : ''} sem login recente`, 'Confirmar com as áreas e bloquear ou remover as contas sem uso (e liberar as licenças).');
+    const rk = get('entra_risky').length; if (rk) add('Alta', 'Identidade', `${rk} usuário${rk > 1 ? 's' : ''} em risco no Identity Protection`, 'Investigar os eventos de risco, redefinir a senha e exigir MFA dessas contas.');
     get('m365_licenses').forEach((l) => { const t = num(l.Compradas), a = num(l['Atribuídas']); if (t > 0 && t < 10000 && !/STORAGE/i.test(l['Licença']) && t - a >= 5 && a / t < 0.8) add('Baixa', 'Licenças', `${t - a} de ${t} licenças ${l['Licença']} livres`, 'Validar as licenças sem uso antes da renovação.'); });
     const ord = { 'Alta': 0, 'Média': 1, 'Baixa': 2 };
     return out.sort((a, b) => ord[a.Prioridade] - ord[b.Prioridade]);
@@ -128,6 +130,17 @@
       if (BT.blocks.loadScoreHistory && key.ano) await BT.blocks.loadScoreHistory(d, key);
       out.push(Object.assign({}, base, { id: BT.uid('zi'), kind: 'blocks', path: `${label} · Microsoft Secure Score`, destTitle: SEC[0], newTitleHint: SEC[1], destAlt: SEC[2], origin: 'score-' + k, replaceEmptyType: 'score', entry: { name: 'Secure Score' }, blocks: [{ type: 'score', data: d }] }));
     }
+    // Entra ID (conector próprio): indicadores + contas inativas, convidados e usuários em risco
+    const es = get('entra_summary');
+    if (es) {
+      const r = es.rows[0] || {}; const n = (kind) => (get(kind) ? get(kind).rows.length : results.some((s) => s.kind === kind) ? 0 : null);
+      blocks('entra', SEC, 'Entra ID (indicadores)', [kpi('Microsoft Entra ID', [['Usuários', r['Usuários'] || '0'], ['Ativos', r['Ativos'] || '0'], ['Convidados', r['Convidados'] || '0'],
+        ...[['Sem MFA', n('m365_mfa')], ['Inativas', n('entra_inactive')], ['Em risco', n('entra_risky')]].filter((x) => x[1] != null)])]);
+    }
+    const ina = results.find((s) => s.kind === 'entra_inactive');
+    data(get('entra_inactive'), SEC, ina ? ina.name : 'Contas inativas'); if (ina) gone('entra_inactive', SEC, ina.name);
+    data(get('entra_guests'), SEC, 'Convidados (B2B)', { badges: ['Situação'] }); gone('entra_guests', SEC, 'Convidados (B2B)');
+    data(get('entra_risky'), SEC, 'Usuários em risco', { badges: ['Risco'] }); gone('entra_risky', SEC, 'Usuários em risco');
     data(get('m365_admins'), SEC, 'Administradores globais'); gone('m365_admins', SEC, 'Administradores globais');
     data(get('m365_mfa'), SEC, 'Contas sem MFA'); gone('m365_mfa', SEC, 'Contas sem MFA');
     data(get('m365_domains'), SEC, 'Autenticação de e-mail por domínio');
@@ -142,7 +155,8 @@
     const noCost = get('m365_licenses') ? get('m365_licenses').rows.filter((l) => num(l.Compradas) >= 10000 || /STORAGE/i.test(l['Licença'])).map((l) => String(l['Licença'])) : [];
     const isNoCost = (x) => /licen/i.test(x['Área'] || '') && [...noCost, 'WINDOWS_STORE'].some((n) => String(x.Achado || '').endsWith(n));
     const f = own ? own.rows.filter((x) => !isNoCost(x)) : findings(results);
-    const impTitle = 'Melhorias de segurança — Microsoft 365' + (account ? ' · ' + account : '');
+    // Secure Score / Entra ID (conectores próprios) têm a sua tabela: não sobrescrevem a do Microsoft 365 na mesma sincronização
+    const impTitle = 'Melhorias de segurança — ' + (String(k).split('~')[0] === 'm365' ? 'Microsoft 365' : label.split(' · ')[0]) + (account ? ' · ' + account : '');
     if (f.length) data(sheet('m365_findings', 'Melhorias', f), ['Melhorias'], impTitle, { global: true, groupHint: 'opera', badges: ['Prioridade'] });
     // sem achados: só vale se a segurança foi mesmo lida (senão é só falta de dados)
     else if (results.some((s) => s.kind === 'm365_findings') || ['m365_mfa', 'm365_domains', 'm365_admins'].every((x) => results.some((s) => s.kind === x))) gone(true, ['Melhorias'], impTitle, { global: true, groupHint: 'opera' });

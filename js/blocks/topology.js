@@ -408,7 +408,7 @@
     // raiz
     const rootW = 96, rootX = Wt / 2 - rootW / 2, rootY = PAD;
     const dcs = [...new Set((m.hubs || []).map((x) => x.region).concat(nets.map((n) => n.region)).filter(Boolean))].slice(0, 3);
-    const isVM = d.provider === 'vmware' || d.provider === 'ovm';
+    const isVM = d.provider === 'vmware' || !!(BT.data.providers[d.provider] || {}).onprem;
     pos.root = { x: rootX, y: rootY - 4, w: rootW, h: 86 };
     frag.root = (isVM ? ICON.server(rootX + 14, rootY, rootW - 28, '#3d4466') : ICON.cloud(rootX + 6, rootY - 4, rootW - 12, accent))
       + `<text x="${Wt / 2}" y="${rootY + 62}" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2547">${esc(PROV_NAME[d.provider] || 'Rede')}${d.account ? ' · ' + esc(d.account) : ''}</text>`
@@ -715,7 +715,7 @@
    *  zoom (multiplica a largura). */
   // ── posições e áreas de cada estilo: Livre guarda em d.layout/d.areas; Detalhado e Compacto em d.views[estilo] ──
   // o Detalhado das clouds (zona com caminhos) guarda as posições à parte: as do desenho antigo (árvore) continuam lá
-  const isZone = (d) => d.provider !== 'vmware' && d.provider !== 'ovm' && d.zone !== false;
+  const isZone = (d) => d.provider !== 'vmware' && !(BT.data.providers[d.provider] || {}).onprem && d.zone !== false;
   const vkey = (d, style) => (style === 'tree' && isZone(d) ? 'zone' : style);
   const viewRead = (d, style) => (style === 'free' ? d : (d.views && d.views[vkey(d, style)]) || {});
   const viewOf = (d, style) => {
@@ -1408,7 +1408,7 @@
         nets.length ? null : h('div', { class: 'muted', style: { margin: '6px 0' } }, 'Preenchido ao sincronizar "🌐 Redes" desta cloud (Sincronizar dados).'),
         styleRow,
         tools, wrap,
-        BT.ui.opt.group('Mostrar no desenho', [subLbl, BT.ui.opt.check(d.showGateways !== false, '🚪 Mostrar gateways', (on) => { d.showGateways = on; save(); }), ...(d.provider !== 'vmware' && d.provider !== 'ovm' ? [BT.ui.opt.check(d.zone !== false, '☁️ Zona da cloud com o caminho de cada subnet (NAT, internet, VPN)', (on) => { if (on) delete d.zone; else d.zone = false; save(); })] : [])]),
+        BT.ui.opt.group('Mostrar no desenho', [subLbl, BT.ui.opt.check(d.showGateways !== false, '🚪 Mostrar gateways', (on) => { d.showGateways = on; save(); }), ...(d.provider !== 'vmware' && !(BT.data.providers[d.provider] || {}).onprem ? [BT.ui.opt.check(d.zone !== false, '☁️ Zona da cloud com o caminho de cada subnet (NAT, internet, VPN)', (on) => { if (on) delete d.zone; else d.zone = false; save(); })] : [])]),
         nets.length ? list : null,
         BT.ui.opt.section('Itens e ligações manuais', [(extraBox = extraEditor(d, () => save(true)))])
       ]);

@@ -22,9 +22,25 @@
     fortigate: { key: 'fortigate', label: 'FortiGate', display: 'Fortinet FortiGate (firewall)', icon: '🧱', group: 'VDOM', color: '#ee3124', tool: true },
     pfsense: { key: 'pfsense', label: 'pfSense', display: 'pfSense (firewall)', icon: '🔥', group: 'Firewall', color: '#212121', tool: true },
     veeam: { key: 'veeam', label: 'Veeam', display: 'Veeam Backup & Replication', icon: '🟢', group: 'Servidor de backup', color: '#00b336', tool: true },
-    commvault: { key: 'commvault', label: 'Commvault', display: 'Commvault (backup)', icon: '🟠', group: 'CommServe', color: '#e8590c', tool: true }
+    commvault: { key: 'commvault', label: 'Commvault', display: 'Commvault (backup)', icon: '🟠', group: 'CommServe', color: '#e8590c', tool: true },
+    sophos: { key: 'sophos', label: 'Sophos', display: 'Sophos Firewall', icon: '🛡️', group: 'Firewall', color: '#1d4ed8', tool: true },
+    meraki: { key: 'meraki', label: 'Meraki', display: 'Cisco Meraki', icon: '📶', group: 'Organização', color: '#1ba0d7', tool: true },
+    veeamone: { key: 'veeamone', label: 'Veeam ONE', display: 'Veeam ONE (monitoramento de backup)', icon: '🔔', group: 'Servidor Veeam ONE', color: '#00b336', tool: true },
+    asr: { key: 'asr', label: 'Azure Recovery', display: 'Azure Recovery Services (Backup e Site Recovery)', icon: '♻️', group: 'Cofre', color: '#0078d4', tool: true },
+    crowdstrike: { key: 'crowdstrike', label: 'CrowdStrike', display: 'CrowdStrike Falcon (vulnerabilidades)', icon: '🦅', group: 'Grupo de hosts', color: '#e5322d', tool: true },
+    tenable: { key: 'tenable', label: 'Tenable', display: 'Tenable / Nessus (vulnerabilidades)', icon: '🔎', group: 'Scan', color: '#3a7fd8', tool: true },
+    // on-premises (como o Oracle VM: menu On-Premises do book)
+    proxmox: { key: 'proxmox', label: 'Proxmox', display: 'Proxmox VE / On-Premises', icon: '🟧', group: 'Cluster', color: '#e57000', onprem: true },
+    hyperv: { key: 'hyperv', label: 'Hyper-V', display: 'Microsoft Hyper-V / On-Premises', icon: '🪟', group: 'Host / Cluster', color: '#0078d4', onprem: true },
+    k8s: { key: 'k8s', label: 'Kubernetes', display: 'Kubernetes', icon: '☸️', group: 'Cluster', color: '#326ce5', onprem: true },
+    // identidade e segurança Microsoft (vão para o menu Microsoft 365 do book)
+    securescore: { key: 'securescore', label: 'Secure Score', display: 'Microsoft Secure Score', icon: '🎯', group: 'Tenant', color: '#0078d4', saas: true },
+    entra: { key: 'entra', label: 'Entra ID', display: 'Microsoft Entra ID (identidades)', icon: '🪪', group: 'Tenant', color: '#0078d4', saas: true }
   };
-  BT.data.toolList = ['snmp', 'zabbix', 'glpi', 'wazuh', 'defender', 'fortigate', 'pfsense', 'veeam', 'commvault'];
-  BT.data.providerList = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'm365', 'gws', 'generic'];
+  BT.data.providers.ovm.onprem = true;
+  /** vCenter não entra: tem tratamento próprio. Oracle VM, Proxmox, Hyper-V e Kubernetes vão para o menu On-Premises. */
+  BT.data.isOnprem = (p) => !!(BT.data.providers[p] && BT.data.providers[p].onprem);
+  BT.data.toolList = ['snmp', 'zabbix', 'glpi', 'wazuh', 'defender', 'crowdstrike', 'tenable', 'fortigate', 'pfsense', 'sophos', 'meraki', 'veeam', 'veeamone', 'commvault', 'asr'];
+  BT.data.providerList = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'proxmox', 'hyperv', 'k8s', 'm365', 'gws', 'generic'];
   BT.data.ICONS = ['📄','📋','👥','🔧','🌐','🖥️','🔒','💾','📦','🗄️','⚠️','📡','🚀','📌','☁️','🔶','⚡','🏢','📊','📈','🧩','🛡️','🔑','🧪','🗂️','📁','🧭','🕒','✅','❗','💡','🛠️','🔗','🧱','📝','🏷️'];
 })(window.BT);

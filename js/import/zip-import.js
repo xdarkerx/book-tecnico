@@ -123,8 +123,9 @@
     const exact = T.groups.filter((g) => g.provider === it.provider && (g.account || '') === (it.account || ''));
     if (exact.length) return exact;
     // vCenter e Oracle VM: o menu "On-Premises" do book (o do VMware, ou um "On-Prem"/"On Premise" sem provedor)
-    if ((it.provider === 'vmware' || it.provider === 'ovm') && (!it.account || it.primary)) {
-      const onprem = T.groups.filter((g) => !g.account && ((it.provider === 'ovm' && g.provider === 'vmware') || (!g.provider && /on.?prem/i.test(g.title || ''))));
+    const op = BT.data.isOnprem && BT.data.isOnprem(it.provider); // Oracle VM, Proxmox, Hyper-V, Kubernetes
+    if ((it.provider === 'vmware' || op) && (!it.account || it.primary)) {
+      const onprem = T.groups.filter((g) => !g.account && ((op && g.provider === 'vmware') || (!g.provider && /on.?prem/i.test(g.title || ''))));
       if (onprem.length) return onprem; // usa o menu como está (título e aparência do book não mudam)
     }
     // Microsoft 365: menu feito à mão no book (sem provedor)
@@ -343,7 +344,7 @@
         // menu próprio quando o book não tem (ex.: "Storage Físico" para os storages via SNMP)
         if (!g && it.groupNew) g = T.groups.find((x) => norm(x.title) === norm(it.groupNew.title)) || null; // já criado por outro item desta importação
         if (!g && it.groupNew) { g = BT.store.makeGroup(Object.assign({ separator: true }, it.groupNew)); T.groups.push(g); }
-        if (!g && cloudP) { const p = BT.data.providers[it.provider]; g = BT.store.makeGroup({ title: (it.provider === 'vmware' ? 'VMware / On-Prem' : it.provider === 'ovm' ? 'On-Premises (Oracle VM)' : p.label) + (it.account ? ' · ' + it.account : ''), icon: p.icon, provider: it.provider, account: it.account || '', separator: true });
+        if (!g && cloudP) { const p = BT.data.providers[it.provider]; g = BT.store.makeGroup({ title: (it.provider === 'vmware' ? 'VMware / On-Prem' : BT.data.isOnprem && BT.data.isOnprem(it.provider) ? `On-Premises (${p.label})` : p.label) + (it.account ? ' · ' + it.account : ''), icon: p.icon, provider: it.provider, account: it.account || '', separator: true });
           // fica logo depois do último menu da mesma cloud (ex.: AWS · HML depois de AWS · PRD)
           const last = T.groups.map((x) => x.provider).lastIndexOf(it.provider);
           // M365 sem menu no book: entra depois da última cloud (antes de Operações)

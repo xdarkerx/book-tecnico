@@ -474,6 +474,12 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   const keys = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'snmp', 'fortigate', 'pfsense', 'veeam', 'commvault', 'zabbix', 'glpi', 'wazuh', 'defender', 'm365', 'gws'];
   assert.ok(keys.every((k) => BT.brandIcons.has(k) && /^<svg [^>]*viewBox="0 0 64 64"/.test(BT.brandIcons.svg(k, 40)) && /width="40"/.test(BT.brandIcons.svg(k, 40)) && !/NaN|undefined/.test(BT.brandIcons.svg(k))));
   assert.strictEqual(BT.brandIcons.svg('nada'), ''); ok('ícones das soluções: um para cada conexão (SVG 64×64 no tamanho pedido)');
+  // conexões novas também têm ícone genérico, e todas as conexões do catálogo têm um
+  assert.ok(Object.keys(BT.data.providers).filter((k) => k !== 'generic').every((k) => BT.brandIcons.has(k)), 'sem ícone: ' + Object.keys(BT.data.providers).filter((k) => k !== 'generic' && !BT.brandIcons.has(k)));
+  load('brand-logos.js', 'data');
+  const lg = ['aws', 'azure', 'gcp', 'oci', 'k8s', 'proxmox', 'meraki', 'entra'];
+  assert.ok(lg.every((k) => BT.brandLogos.has(k) && /^<svg [^>]*viewBox="[\d. -]+"/.test(BT.brandLogos.svg(k, 30)) && /width="30"/.test(BT.brandLogos.svg(k, 30)) && !/<script|on\w+=|NaN|undefined/i.test(BT.brandLogos.svg(k))));
+  assert.ok(!BT.brandLogos.has('commvault') && BT.brandLogos.svg('nada') === ''); ok('logotipos oficiais: SVG seguro (sem script/eventos) no tamanho pedido; quem não tem usa o ícone genérico');
 }
 // topologia de rede: redes, hub, internet e on-prem no SVG; vazio some do book; redes ocultas saem do desenho
 {

@@ -125,6 +125,8 @@ body.start-open{overflow:hidden}
 .cx-card-logo{flex-shrink:0;line-height:0;display:inline-block;filter:drop-shadow(0 2px 4px rgba(20,24,60,.16))}
 .cx-card-logo svg,.cx-card-logo img{display:block;width:100%;height:100%}
 .cx-card-logo.custom img{object-fit:contain;border-radius:22%;background:#fff;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06)}
+.cx-card-logo.official{display:inline-flex;align-items:center;justify-content:center;background:#fff;border-radius:22%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08);filter:drop-shadow(0 2px 4px rgba(20,24,60,.12))}
+.cx-card-logo.official svg{width:70%;height:70%}
 .cx-logo-acts{display:flex;gap:4px;flex-wrap:wrap}
 .src-logo{width:18px;height:18px;margin-right:6px;vertical-align:-4px;filter:none}
 .cx-card-emoji{font-size:28px;width:44px;text-align:center;flex-shrink:0}
