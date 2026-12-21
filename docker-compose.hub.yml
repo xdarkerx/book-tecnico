@@ -1,4 +1,4 @@
-# ═══ Book Técnico (imagem do Docker Hub) + MongoDB ═══
+# ═══ Book Técnico (imagem do Docker Hub) + MongoDB opcional ═══
 # Não precisa do código: baixe só este arquivo e o .env.example (renomeado para .env, com a senha trocada).
 #   docker compose -f docker-compose.hub.yml up -d      →  http://localhost:5173
 #   atualizar: docker compose -f docker-compose.hub.yml pull && docker compose -f docker-compose.hub.yml up -d
@@ -11,7 +11,8 @@ services:
     ports:
       - "${BOOK_PORT:-5173}:5173"
     environment:
-      BOOK_STORAGE: ${BOOK_STORAGE:-mongo}
+      # Banco: sqlite (padrão, no volume book-data) | mongo (MongoDB do serviço abaixo)
+      BOOK_STORAGE: ${BOOK_STORAGE:-sqlite}
       MONGO_URL: mongodb://${MONGO_USER:-booktecnico}:${MONGO_PASSWORD:-troque-esta-senha}@mongo:27017/?authSource=admin
       MONGO_DB: ${MONGO_DB:-book_tecnico}
       TZ: ${TZ:-America/Sao_Paulo}

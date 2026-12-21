@@ -17,8 +17,8 @@ services:
     ports:
       - "${BOOK_PORT:-5173}:5173"
     environment:
-      # Banco: mongo (MongoDB) | sqlite. Vazio = escolher em ⚙️ Configurações › Administrador.
-      BOOK_STORAGE: ${BOOK_STORAGE:-mongo}
+      # Banco: sqlite (padrão, arquivo no volume book-data) | mongo (MongoDB do serviço abaixo).
+      BOOK_STORAGE: ${BOOK_STORAGE:-sqlite}
       # Conexão montada a partir das variáveis do MongoDB (mesmo usuário criado no container "mongo")
       MONGO_URL: mongodb://${MONGO_USER:-booktecnico}:${MONGO_PASSWORD:-troque-esta-senha}@mongo:27017/?authSource=admin
       MONGO_DB: ${MONGO_DB:-book_tecnico}
