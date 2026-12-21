@@ -634,6 +634,19 @@ suas), o estilo fica fixo no bloco e as linhas do Detalhado continuam em ângulo
 automático do estilo (as áreas ficam). A edição está descrita abaixo. O antigo estilo *Livre* saiu (fazia o mesmo):
 um bloco que já estava nele continua igual e mostra a opção "Livre (antigo)" até você trocar de estilo.
 
+**Desenho menos poluído (zona da cloud).** Abaixo do desenho:
+- *Caminhos da subnet no desenho*: desmarque um tipo (ex.: *Hub* ou *Peering* de redes de teste ou só internas) e
+  somem as etiquetas desse tipo nas subnets, as linhas e a saída correspondente; a legenda acompanha.
+- *Linhas das redes até as saídas*: **Todas**, **Só hubs, firewall e VPN** (internet, NAT e serviços ficam só nas
+  etiquetas das subnets) ou **Nenhuma**.
+- As redes de um mesmo hub ficam juntas (menos linhas cruzadas) e vários túneis entre o mesmo hub e o on-premises viram
+  uma linha só, com o 1º rótulo e "+N" (os rótulos não se amontoam nem caem em cima dos cartões).
+
+**Logotipos dos fabricantes.** Por padrão a cloud aparece com o logotipo dela (Oracle, AWS, Azure, Google Cloud,
+VMware…) e equipamentos como FortiGate, Veeam, Hyper-V e Kubernetes com o do fabricante. Para trocar: clique direito ›
+*🎨 Trocar ícone…*; *↩ Voltar ao ícone original* devolve o logotipo. A janela de ícones tem a categoria
+*🏷️ Fabricantes*, com os mesmos logotipos do catálogo de Conexões.
+
 **☁️ Zona da cloud: sim ou não.** No Detalhado de uma cloud, o editor tem, logo abaixo do estilo, a opção *☁️ Zona da
 cloud (caminhos NAT, internet, VPN)*. Desmarcada, o desenho vira a árvore simples (cloud → hubs → redes), sem a moldura
 da zona.
@@ -668,6 +681,9 @@ desenho automático como ponto de partida:
 - **Ligar puxando:** o item selecionado mostra quatro bolinhas; puxe uma até outro item. *🔗 Ligar a…* continua como
   alternativa (selecione, clique no botão e depois no destino).
 - **Editar a ligação no desenho:** clique na linha ou no rótulo para trocar o tipo, o rótulo, inverter ou excluir.
+- **Mover uma ligação:** arraste a linha (ou o rótulo) pelo meio, inclusive as automáticas (rede → hub, saídas,
+  túneis): ela passa a curvar pelo ponto escolhido. Duplo clique na linha (ou clique direito › *↺ Endireitar*) volta ao
+  traçado automático; *↺ Reorganizar* endireita todas.
 - **Desfazer e refazer:** *↶ ↷* ou **Ctrl+Z** / **Ctrl+Shift+Z** (ou Ctrl+Y), com até 80 passos: arrastes, áreas,
   ligações, itens, redes escondidas e *Reorganizar*. Digitação seguida num campo vira um passo só.
 - **Zoom:** *− 100% +* ou Ctrl + roda do mouse (50% a 300%). Com zoom, o desenho rola dentro da área de edição.
