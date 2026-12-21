@@ -257,21 +257,21 @@
       const hit = (p) => { const hay = fold([P()[p].label, P()[p].display, (CATS.find(([, ps]) => ps.includes(p)) || [''])[0], ...(BRAND[p] || []).slice(3)].join(' ')); return words.every((w) => hay.includes(w)); };
       let shown = 0;
       chips.querySelectorAll('[data-cat]').forEach((b) => { const on = b.dataset.cat === catSel; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-      byCat(ORDER.filter(hit)).filter(([label]) => !catSel || label === catSel).forEach(([label, ps, sep]) => {
-        tabs.appendChild(h('div', { class: 'cx-list-cat' + (sep && !catSel ? ' src-cat-sep' : '') }, label));
-        const grid = h('div', { class: 'cx-grid', role: 'list' });
-        ps.forEach((p) => {
-          shown++;
-          const st = summaryOf(p); const b = BRAND[p] || [];
-          grid.appendChild(h('button', { type: 'button', role: 'listitem', class: 'cx-card' + (st.on ? ' on' : ''), onclick: () => openForm(p), title: 'Configurar ' + P()[p].display }, [
-            h('span', { class: 'cx-card-top' }, [logoSvg(p), h('span', { class: 'cx-card-name' }, [h('b', {}, P()[p].label), h('small', {}, b[3] || P()[p].display)])]),
-            h('span', { class: 'cx-card-desc' }, b[4] || P()[p].display),
-            h('span', { class: 'cx-card-foot' }, [
-              h('span', { class: 'cx-row-st' + (st.on ? ' ok' : '') }, st.on ? `✓ ${st.on > 1 ? st.on + ' contas' : 'Conectado'}` : 'Não configurado'),
-              h('span', { class: 'cx-card-go' }, st.on ? 'Editar ›' : 'Configurar ›')])]));
-        });
-        tabs.appendChild(grid);
+      // "Todas": uma grade só, em ordem de nome; com uma categoria escolhida, só as conexões dela (também em ordem de nome)
+      const byName = (a, b) => P()[a].label.localeCompare(P()[b].label, 'pt-BR', { sensitivity: 'base' });
+      const inCat = (p) => !catSel || ((CATS.find(([label]) => label === catSel) || [, []])[1]).includes(p);
+      const grid = h('div', { class: 'cx-grid', role: 'list' });
+      ORDER.filter((p) => hit(p) && inCat(p)).sort(byName).forEach((p) => {
+        shown++;
+        const st = summaryOf(p); const b = BRAND[p] || [];
+        grid.appendChild(h('button', { type: 'button', role: 'listitem', class: 'cx-card' + (st.on ? ' on' : ''), onclick: () => openForm(p), title: 'Configurar ' + P()[p].display }, [
+          h('span', { class: 'cx-card-top' }, [logoSvg(p), h('span', { class: 'cx-card-name' }, [h('b', {}, P()[p].label), h('small', {}, b[3] || P()[p].display)])]),
+          h('span', { class: 'cx-card-desc' }, b[4] || P()[p].display),
+          h('span', { class: 'cx-card-foot' }, [
+            h('span', { class: 'cx-row-st' + (st.on ? ' ok' : '') }, st.on ? `✓ ${st.on > 1 ? st.on + ' contas' : 'Conectado'}` : 'Não configurado'),
+            h('span', { class: 'cx-card-go' }, st.on ? 'Editar ›' : 'Configurar ›')])]));
       });
+      if (shown) tabs.appendChild(grid);
       countEl.textContent = `${ORDER.filter((p) => summaryOf(p).on).length} de ${ORDER.length} conectadas`;
       if (!shown) tabs.appendChild(h('div', { class: 'cx-help', style: { margin: '10px 4px' } }, q ? `Nenhuma conexão encontrada para "${q}"${catSel ? ' em ' + catSel : ''}.` : 'Nenhuma conexão nesta categoria.'));
       // formulário aberto: cabeçalho com o provedor e o estado
