@@ -39,15 +39,17 @@
     return { el: modal, close, body: modal.querySelector('.modal-bd'), footer: modal.querySelector('.modal-ft') };
   }
 
-  function confirm(message, { okText = 'Confirmar', danger = false, title = 'Confirmar' } = {}) {
+  /** dontAsk: texto de uma caixa "não perguntar de novo"; marcada ao confirmar, chama onDontAsk(). */
+  function confirm(message, { okText = 'Confirmar', danger = false, title = 'Confirmar', dontAsk = '', onDontAsk = null } = {}) {
     return new Promise((resolve) => {
       let done = false;
+      const skip = dontAsk ? BT.ui.opt.check(false, dontAsk, () => {}) : null;
       const m = open({
-        title, body: h('p', { style: { lineHeight: '1.6', color: 'var(--tx2)' }, text: message }),
+        title, body: h('div', {}, [h('p', { style: { lineHeight: '1.6', color: 'var(--tx2)' }, text: message }), ...(skip ? [skip] : [])]),
         onClose: () => { if (!done) resolve(false); },
         footer: [
           h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Cancelar'),
-          h('button', { class: 'btn btn-sm ' + (danger ? 'btn-danger' : 'btn-primary'), onclick: () => { done = true; m.close(); resolve(true); } }, okText)
+          h('button', { class: 'btn btn-sm ' + (danger ? 'btn-danger' : 'btn-primary'), onclick: () => { done = true; if (skip && skip.input.checked && onDontAsk) onDontAsk(); m.close(); resolve(true); } }, okText)
         ]
       });
     });

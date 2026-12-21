@@ -94,10 +94,12 @@
   }
 
   async function removeBlock(block) {
-    // Preferências › Confirmar antes de excluir bloco (o desfazer do aviso continua valendo)
-    if (BT.ui.prefs && BT.ui.prefs.get('confirmDelete') && !BT.blocks.isEmpty(block)) {
+    // bloco preenchido: sempre pergunta, a menos que a pessoa tenha marcado "Não avisar" (Preferências › Interface
+    // ou na própria janela); o desfazer do aviso continua valendo
+    if (!(BT.ui.prefs && BT.ui.prefs.get('skipDeleteConfirm')) && !BT.blocks.isEmpty(block)) {
       const d = BT.blocks.get(block.type);
-      if (!(await BT.ui.modal.confirm(`Excluir o bloco "${d ? d.label : block.type}"?`, { okText: 'Excluir', danger: true, title: 'Excluir bloco' }))) return;
+      if (!(await BT.ui.modal.confirm(`Excluir o bloco "${d ? d.label : block.type}"?`, { okText: 'Excluir', danger: true, title: 'Excluir bloco',
+        dontAsk: 'Não avisar de novo (dá para voltar em ⚙️ Configurações › Preferências › Interface)', onDontAsk: () => BT.ui.prefs && BT.ui.prefs.set({ skipDeleteConfirm: true }) }))) return;
     }
     const undo = S().removeBlock(block.id);
     const def = BT.blocks.get(block.type);
