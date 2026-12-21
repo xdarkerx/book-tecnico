@@ -25,10 +25,10 @@ O compose sobe dois containers: o app (`node:22-alpine` + drivers) e um **MongoD
 na primeira subida o MongoDB cria o usuário de `MONGO_USER`/`MONGO_PASSWORD` (arquivo `.env`) e o app conecta com
 ele sozinho (`MONGO_URL` é montada a partir dessas variáveis). Sem `.env`, valem os padrões do compose — troque a
 senha antes de usar em produção. Mudar a senha depois não altera o usuário já criado no volume. Por padrão
-(`BOOK_STORAGE=mongo`) tudo fica no MongoDB, no volume `mongo-data`: books, templates, conexões, configurações
-globais e sessões do navegador. Se já existir conteúdo antigo em arquivos (`data/books`, …) e o banco estiver
-vazio, ele é importado na primeira subida. Para usar SQLite, troque `BOOK_STORAGE` para `sqlite`; vazio, a escolha
-é feita em ⚙️ Configurações. Para abrir o banco no Compass, descomente a porta `27017` do serviço `mongo`.
+(`BOOK_STORAGE=sqlite`) tudo fica num arquivo SQLite no volume `book-data`: books, templates, conexões,
+configurações globais e sessões do navegador. Para usar o MongoDB, troque `BOOK_STORAGE` para `mongo` no `.env`
+(fica no volume `mongo-data`); vazio, a escolha é feita em ⚙️ Configurações. Se já existir conteúdo antigo em
+arquivos (`data/books`, …) e o banco estiver vazio, ele é importado na primeira subida. Para abrir o banco no Compass, descomente a porta `27017` do serviço `mongo`.
 
 O log do MongoDB não aparece no terminal: ele vai para `/data/db/mongod.log` dentro do container
 (`docker exec book-tecnico-mongo tail -f /data/db/mongod.log`). Com `BOOK_STORAGE` definido, ⚙️ Configurações
@@ -104,17 +104,17 @@ Docker Hub a cada push no `main`, como `<usuário>/book-tecnico:<versão>` e `:l
 `DOCKERHUB_USERNAME` (usuário) e `DOCKERHUB_TOKEN` (token *Read & Write* de **Account Settings › Personal access
 tokens**); sem eles o workflow só avisa e termina.
 
-**Usar a imagem publicada (com MongoDB, o padrão):** baixe só o
+**Usar a imagem publicada:** baixe só o
 [`docker-compose.hub.yml`](docker-compose.hub.yml) e o [`.env.example`](.env.example) (renomeie para `.env` e troque
 a senha) numa pasta e rode:
 
 ```bash
-docker compose -f docker-compose.hub.yml up -d     # http://localhost:5173 — app + MongoDB
+docker compose -f docker-compose.hub.yml up -d     # http://localhost:5173
 docker compose -f docker-compose.hub.yml pull && docker compose -f docker-compose.hub.yml up -d   # atualizar
 ```
 
-A imagem já vem com `BOOK_STORAGE=mongo`. Para um teste rápido **sem** MongoDB:
-`docker run -d -p 5173:5173 -e BOOK_STORAGE=sqlite -v book-teste:/data xdarkerx/book-tecnico:latest`.
+O padrão é SQLite (no volume `book-data`); para MongoDB, `BOOK_STORAGE=mongo` no `.env`. Só a imagem, sem compose:
+`docker run -d -p 5173:5173 -v book-teste:/data xdarkerx/book-tecnico:latest`.
 
 ## Como a página e os dados são organizados
 
