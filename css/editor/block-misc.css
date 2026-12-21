@@ -184,3 +184,6 @@
 .tchk-it.on .tchk-box{background:var(--p);border-color:var(--p)}
 .tchk-l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
 .tchk-sub{grid-column:2;font-size:10.5px;color:var(--mt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* topologia: explicação do "Resumir linhas" (aparece com a opção marcada) */
+.topo-sum-note{font-size:12px;line-height:1.45;margin:6px 2px 0;padding:8px 10px;border-radius:8px;background:var(--bg-soft,#f4f5fa);border-left:3px solid #5E3FE1}
