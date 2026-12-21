@@ -102,8 +102,19 @@ O workflow `.github/workflows/docker.yml` monta a imagem completa (com o Chromiu
 Docker Hub a cada push no `main`, como `<usuário>/book-tecnico:<versão>` e `:latest`. Também dá para rodar na mão em
 **Actions › Docker Hub › Run workflow**. Antes, cadastre em **Settings › Secrets and variables › Actions** os secrets
 `DOCKERHUB_USERNAME` (usuário) e `DOCKERHUB_TOKEN` (token *Read & Write* de **Account Settings › Personal access
-tokens**); sem eles o workflow só avisa e termina. Para usar a imagem publicada, troque o `build:` do
-`docker-compose.yml` por `image: <usuário>/book-tecnico:latest`.
+tokens**); sem eles o workflow só avisa e termina.
+
+**Usar a imagem publicada (com MongoDB, o padrão):** baixe só o
+[`docker-compose.hub.yml`](docker-compose.hub.yml) e o [`.env.example`](.env.example) (renomeie para `.env` e troque
+a senha) numa pasta e rode:
+
+```bash
+docker compose -f docker-compose.hub.yml up -d     # http://localhost:5173 — app + MongoDB
+docker compose -f docker-compose.hub.yml pull && docker compose -f docker-compose.hub.yml up -d   # atualizar
+```
+
+A imagem já vem com `BOOK_STORAGE=mongo`. Para um teste rápido **sem** MongoDB:
+`docker run -d -p 5173:5173 -e BOOK_STORAGE=sqlite -v book-teste:/data xdarkerx/book-tecnico:latest`.
 
 ## Como a página e os dados são organizados
 

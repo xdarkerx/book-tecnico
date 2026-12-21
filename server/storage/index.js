@@ -1,5 +1,5 @@
 /* ═══ Armazenamento ativo + configurações globais ═══
- * Dois bancos: "sqlite" (arquivo local, padrão) e "mongo" (MongoDB).
+ * Dois bancos: "sqlite" (arquivo local) e "mongo" (MongoDB, o padrão no container e quando há MONGO_URL).
  * Escolha:
  *   1. variável BOOK_STORAGE (sqlite | mongo) — fixa, a tela não troca;
  *   2. data/settings.json → { storage } — trocado em ⚙️ Configurações (com migração).
@@ -21,7 +21,8 @@ const writeFileSettings = (patch) => writeJson(SETTINGS, Object.assign(readFileS
 /** "file" (versões antigas) vira "sqlite": os arquivos são importados na inicialização. */
 const normalize = (k) => (k === 'file' ? 'sqlite' : backends[k] ? k : null);
 const envStorage = () => normalize(process.env.BOOK_STORAGE);
-const currentKind = () => envStorage() || normalize(readFileSettings().storage) || 'sqlite';
+// sem escolha: MongoDB quando há MONGO_URL (container/compose), senão SQLite (arquivo local)
+const currentKind = () => envStorage() || normalize(readFileSettings().storage) || (process.env.MONGO_URL ? 'mongo' : 'sqlite');
 /** Toda gravação passa por aqui e vira uma linha do log "db" (operação, alvo, banco, tempo, erro). */
 const WRITES = new Set(['saveBook', 'deleteBook', 'deleteClient', 'deleteYear', 'saveTemplate', 'deleteTemplate', 'saveConnections', 'saveDefaults', 'kvSet', 'kvDel', 'drop']);
 const QUIET = new Set(['locks', 'auth_sessions', 'book_version_blobs']); // sinais de vida, sessões e as imagens das versões (a versão em si já aparece): barulho demais
