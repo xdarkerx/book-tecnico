@@ -328,6 +328,7 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
     const areaOf = (sv) => [...sv.matchAll(/<rect x="[\d.]+" y="[\d.]+" width="([\d.]+)" height="([\d.]+)"/g)].map((m) => (Number(m[1]) + 2) * (Number(m[2]) + 2));
     const ar = areaOf(tm); assert.strictEqual(ar.length, 3); assert.ok(Math.abs(ar.reduce((a, b) => a + b, 0) - 600 * 200) < 1 && Math.abs(ar[0] / ar[1] - 2) < 0.01, 'treemap proporcional: ' + ar);
     assert.ok((BT.charts.svg({ kind: 'radar', labels: L, series: S2 }).match(/<polygon /g) || []).length === 6, 'radar: 4 anéis + 2 séries');
+    for (const k of ['pie', 'donut']) { const rg = BT.charts.svg({ kind: k, labels: ['a', 'b', 'c'], series: [{ name: 'v', values: [5, -2] }] }); assert.ok(!rg.includes('NaN') && rg.includes('100%'), k + ': série mais curta que os rótulos e negativos'); }
     assert.ok(BT.charts.svg({ kind: 'radar', labels: ['a', 'b'], series: S2 }).includes('<rect '), 'radar com menos de 3 eixos cai para colunas');
     ok('gráficos novos: área, empilhado, 100%, combinado (eixo duplo), medidor (máximo), treemap proporcional e radar');
     const cdef = defs.chart;

@@ -619,6 +619,31 @@ async function main() {
   // ── Conectores (fetch simulado) ─────────────────────────
   const mock = (handler) => { global.fetch = async (url, opts = {}) => { const r = handler(String(url), opts); return new Response(typeof r === 'string' ? r : JSON.stringify(r), { status: 200, headers: r && r.__headers || {} }); }; };
 
+  // GLPI: total múltiplo de 200 (página seguinte = 400 RANGE_EXCEED) e datas vazias/zeradas/não-texto
+  {
+    const tks = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, name: 'c' + i, date: '2026-11-' + String(28 - (i % 27)).padStart(2, '0') + ' 10:00:00', status: 2, type: 1 }));
+    global.fetch = async (url) => {
+      const u = new URL(String(url)); if (/initSession/.test(u.pathname)) return new Response('{"session_token":"S"}'); if (/killSession/.test(u.pathname)) return new Response('{}');
+      const a = Number((u.searchParams.get('range') || '0-199').split('-')[0]);
+      return a >= tks.length ? new Response('["ERROR_RANGE_EXCEED_TOTAL","x"]', { status: 400 }) : new Response(JSON.stringify(tks.slice(a, a + 200)), { status: 206 });
+    };
+    const g = require('../server/cloud/glpi');
+    const [gr] = await g.pull({ url: 'https://glpi.x', userToken: 't' }, 'tickets', { from: '2026-11-01', to: '2026-11-30' });
+    assert.strictEqual(gr.summary.total, 200); ok('GLPI: 200 chamados exatos (página seguinte "fora do total") não vira erro');
+    const [sm] = g.summarize([{ id: 1, date: null }, { id: 2, date: '2026-11-05 10:00:00', name: null, status: 5, solvedate: '0000-00-00 00:00:00' }, { id: 3, date: '2026-11-07 10:00:00', solvedate: 12345 }, { id: 4, date: '2026-11-08 10:00:00', solvedate: '2026-11-08 12:00:00', status: 5 }], {}, new Date('2026-11-01T00:00:00'), new Date('2026-11-30T23:59:59'));
+    assert.ok(sm.summary.total === 3 && sm.summary.mttrHoras === 2 && !/NaN|Invalid/.test(JSON.stringify(sm))); ok('GLPI: data vazia, zerada ou que não é texto não derruba o resumo');
+  }
+  // Zabbix: evento sem horário e pico de CPU vindo do item "idle"
+  {
+    const zr = { 'apiinfo.version': '7.0.0', 'hostgroup.get': [{ groupid: '1', name: 'G' }], 'host.get': [{ hostid: '1', host: 'h1', name: 'H1', status: '0' }],
+      'event.get': [{ eventid: '1', objectid: 't1', name: 'x', severity: '3', clock: 'abc' }], 'trigger.get': [{ triggerid: 't1', description: 'Alta utilização de CPU', status: '0', hosts: [{ hostid: '1', name: 'H1' }] }],
+      'item.get': [{ itemid: 'c1', hostid: '1', key_: 'system.cpu.util[,idle]', lastvalue: '70', status: '0' }], 'trend.get': [{ itemid: 'c1', value_min: '5', value_avg: '60', value_max: '95', num: '10' }] };
+    global.fetch = async (url, o) => { const b = JSON.parse(o.body); let r = zr[b.method] || []; if (b.method === 'item.get' && b.params.search) r = []; return new Response(JSON.stringify({ jsonrpc: '2.0', result: r, id: 1 })); };
+    const [zz] = await require('../server/cloud/zabbix').pull({ url: 'https://z.x', apiToken: 't' }, 'capacity', { from: '2026-11-01', to: '2026-11-30' });
+    assert.strictEqual(zz.summary.totalAlerts, 0); ok('Zabbix: evento sem horário válido é ignorado (não derruba a coleta)');
+    assert.deepStrictEqual([zz.summary.topCpu[0].avg, zz.summary.topCpu[0].peak], [40, 95]); ok('Zabbix: pico de CPU de item "idle" vem do menor valor ocioso');
+  }
+
   // AWS
   mock((url, o) => {
     assert.ok(/AWS4-HMAC-SHA256 Credential=AK\//.test(o.headers.Authorization));

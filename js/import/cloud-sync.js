@@ -523,6 +523,9 @@
       }));
       items.push(dataItem(res.sheets.tickets, 'Incidentes', 'Incidentes', 'Chamados do período'));
     }
+    // período sem nada (0 chamados, nenhum alerta): não cria gráfico vazio
+    const hasData = (b) => b.type !== 'chart' || (b.data.labels.length && b.data.series.some((s) => s.values.some((v) => Number(v))));
+    items.forEach((it) => { if (it.kind === 'blocks' && /^(zabbix|glpi)$/.test(p)) it.blocks = it.blocks.filter(hasData); });
     if (p === 'snmp' && res.summary && (res.summary.devices || []).length) {
       // storages físicos: menu Storage Físico › SAN / NAS / On-Premises (cria o menu se o book não tiver)
       const onprem = { groupHint: 'storage fisico', groupNew: { title: 'Storage Físico', icon: '🗄️' }, sourceLabel: 'SNMP dos storages' };

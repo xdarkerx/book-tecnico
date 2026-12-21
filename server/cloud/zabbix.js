@@ -120,7 +120,8 @@ async function pull(cfg, kind, opts = {}) {
   const tids = [...new Set([...events, ...active].map((e) => e.objectid))];
   for (const t of await batched(tids, 500, (b) => z.rpc('trigger.get', { triggerids: b, output: ['triggerid', 'description', 'status'], selectHosts: ['hostid', 'name'], expandDescription: true })))
     if (t.hosts && t.hosts.length) trig[t.triggerid] = { hostid: t.hosts[0].hostid, host: t.hosts[0].name, name: t.description, cls: classify(t.description), enabled: String(t.status) !== '1' };
-  events = events.filter((e) => (!trig[e.objectid] || trig[e.objectid].enabled) && sevOk(e.severity));
+  // evento sem horário válido não entra nas contagens
+  events = events.filter((e) => (!trig[e.objectid] || trig[e.objectid].enabled) && sevOk(e.severity) && Number.isFinite(Number(e.clock)) && e.clock !== '');
   for (let i = active.length - 1; i >= 0; i--) if (!sevOk(active[i].severity)) active.splice(i, 1);
 
   // 4. contagens
@@ -151,15 +152,21 @@ async function pull(cfg, kind, opts = {}) {
   const memItems = await pickItems(['vm.memory.utilization', 'vm.memory.util', 'vm.memory.size[pused]', 'vm.memory.size[pavailable]']);
   const trends = {};
   const allIds = [...Object.values(cpuItems), ...Object.values(memItems)].map((i) => i.itemid);
-  for (const t of await batched(allIds, 100, (b) => z.rpc('trend.get', { itemids: b, time_from: tf, time_till: tt, output: ['itemid', 'value_avg', 'value_max', 'num'] }).catch(() => []))) {
-    const s = trends[t.itemid] = trends[t.itemid] || { sum: 0, n: 0, peak: 0 };
-    const n = Number(t.num) || 1; s.sum += Number(t.value_avg) * n; s.n += n; s.peak = Math.max(s.peak, Number(t.value_max));
+  for (const t of await batched(allIds, 100, (b) => z.rpc('trend.get', { itemids: b, time_from: tf, time_till: tt, output: ['itemid', 'value_min', 'value_avg', 'value_max', 'num'] }).catch(() => []))) {
+    const s = trends[t.itemid] = trends[t.itemid] || { sum: 0, n: 0, peak: null, low: null };
+    const n = Number(t.num) || 1, avg = parseFloat(t.value_avg), mx = parseFloat(t.value_max), mn = parseFloat(t.value_min);
+    if (Number.isFinite(avg)) { s.sum += avg * n; s.n += n; }
+    if (Number.isFinite(mx)) s.peak = s.peak == null ? mx : Math.max(s.peak, mx);
+    if (Number.isFinite(mn)) s.low = s.low == null ? mn : Math.min(s.low, mn);
   }
   const stat = (it) => {
     if (!it) return { avg: null, peak: null, cur: null };
     const t = trends[it.itemid]; const lv = parseFloat(it.lastvalue);
     const avg = t && t.n ? toUsed(it, t.sum / t.n) : null;
-    return { avg: avg == null ? null : round(avg), peak: t ? round(toUsed(it, t.peak)) : null, cur: isNaN(lv) ? null : round(toUsed(it, lv)) };
+    // item "livre/ocioso" (idle, pfree, pavailable): o pico de uso vem do MENOR valor livre
+    const inv = /idle|pfree|pavailable/.test(it.key_); const raw = t ? (inv ? t.low : t.peak) : null;
+    const peak = raw == null ? null : toUsed(it, raw);
+    return { avg: avg == null ? null : round(avg), peak: peak == null ? null : round(peak), cur: isNaN(lv) ? null : round(toUsed(it, lv)) };
   };
 
   // 6. disco: % usado de cada filesystem (vfs.fs.size[*,pused|pfree])

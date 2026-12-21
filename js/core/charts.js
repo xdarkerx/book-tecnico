@@ -154,7 +154,8 @@
 
   function pie(o, donut) {
     const s = o.series[0] || { values: [] };
-    const vals = s.values.map(num);
+    // valores alinhados aos rótulos (série mais curta/longa vira 0/é ignorada) e sem fatias negativas
+    const vals = o.labels.map((_, i) => Math.max(0, num((s.values || [])[i])));
     const total = vals.reduce((a, b) => a + b, 0) || 1;
     // estreito (gráfico dividindo o slide): a legenda vai para baixo da pizza em vez de ficar espremida ao lado
     const H = o.height, W = o.width, n = Math.min(o.labels.length, 8);
