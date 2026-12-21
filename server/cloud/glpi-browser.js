@@ -15,7 +15,7 @@ function exportQuery(since) {
   const q = new URLSearchParams({ item_type: 'Ticket', itemtype: 'Ticket', display_type: '3', export_all: '1', is_deleted: '0',
     'criteria[0][link]': 'AND', 'criteria[0][field]': '15', 'criteria[0][searchtype]': 'morethan', 'criteria[0][value]': since,
     'criteria[1][link]': 'OR', 'criteria[1][field]': '12', 'criteria[1][searchtype]': 'equals', 'criteria[1][value]': 'notold' });
-  [2, 1, 12, 3, 14, 15, 7, 17, 80].forEach((f, i) => q.set('forcedisplay[' + i + ']', String(f)));
+  [2, 1, 12, 3, 14, 15, 7, 17, 80, 18].forEach((f, i) => q.set('forcedisplay[' + i + ']', String(f)));
   return q.toString();
 }
 /** Início da coleta: dia 1 de 13 meses atrás. */
@@ -45,7 +45,10 @@ function csvTickets(txt) {
   };
   const low = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').trim();
   const COLS = { id: /^id$/, name: /^(titulo|title|titre|nombre|nome)$/, status: /^(status|statut|estado)$/, priority: /^(prioridade|priority|priorite|prioridad)$/,
-    type: /^(tipo|type)$/, date: /(abertura|opening|ouverture|apertura)/, solvedate: /(solucao|resolution|solve|resolucion)/, cat: /(categoria|category|categorie)/, ent: /(entidade|entity|entite|entidad)/ };
+    type: /^(tipo|type)$/, date: /(abertura|opening|ouverture|apertura)/, solvedate: /(solucao|resolution|solve|resolucion)/, cat: /(categoria|category|categorie)/, ent: /(entidade|entity|entite|entidad)/,
+    due: /(tempo para (a )?solu|time to resolve|temps de resolution|tiempo (para|de) (la )?resolu)/ };
+  // "Tempo para solução" (prazo do SLA) não é a data de solução
+  const NOT = { solvedate: /tempo|time to|temps|tiempo|prazo/ };
   const status = (v) => { v = low(v); return /atribu|assign|attribu|asignad|processing|andamento/.test(v) ? 2 : /planej|plann|planifi/.test(v) ? 3 : /pend|attente|espera|waiting/.test(v) ? 4 : /soluc|solved|resolu|resuelt|resolv/.test(v) ? 5 : /fech|clos|cerrad/.test(v) ? 6 : /nov|new|nouv|nuev/.test(v) ? 1 : 0; };
   const prio = (v) => { v = low(v); const very = /muito|very|tres|muy/.test(v); return /crit|major|majeur/.test(v) ? 6 : /baix|low|bass|baj/.test(v) ? (very ? 1 : 2) : /alt|high|haut/.test(v) ? (very ? 5 : 4) : /med|moyen/.test(v) ? 3 : 0; };
   const type = (v) => { v = low(v); return /incid/.test(v) ? 1 : /requis|request|demand|solicit/.test(v) ? 2 : 0; };
@@ -59,11 +62,11 @@ function csvTickets(txt) {
     return m[3] + '-' + mm + '-' + dd + ' ' + String(m[4] || '0').padStart(2, '0') + ':' + (m[5] || '00') + ':00';
   };
   const rows = parse(txt); const head = (rows.shift() || []).map(low);
-  const at = {}; Object.keys(COLS).forEach((k) => { at[k] = head.findIndex((x) => COLS[k].test(x)); });
+  const at = {}; Object.keys(COLS).forEach((k) => { at[k] = head.findIndex((x) => COLS[k].test(x) && !(NOT[k] && NOT[k].test(x))); });
   if (at.id < 0 || at.date < 0 || at.status < 0) throw new Error('A exportação do GLPI não trouxe as colunas esperadas (ID, Status, Data de abertura). Colunas recebidas: ' + head.join(', '));
   const g = (r, k) => (at[k] >= 0 ? r[at[k]] || '' : '');
   const tickets = rows.map((r) => ({ id: Number(String(g(r, 'id')).replace(/\D/g, '')) || 0, name: g(r, 'name'), status: status(g(r, 'status')), priority: prio(g(r, 'priority')),
-    type: type(g(r, 'type')), date: date(g(r, 'date')), solvedate: date(g(r, 'solvedate')), itilcategories_id: g(r, 'cat').replace(/\s*>\s*/g, ' > '), entities_id: g(r, 'ent') })).filter((t) => t.id && t.date);
+    type: type(g(r, 'type')), date: date(g(r, 'date')), solvedate: date(g(r, 'solvedate')), itilcategories_id: g(r, 'cat').replace(/\s*>\s*/g, ' > '), entities_id: g(r, 'ent'), time_to_resolve: date(g(r, 'due')) })).filter((t) => t.id && t.date);
   return tickets;
 }
 
@@ -133,7 +136,7 @@ function clean(body) {
   const int = (v, max) => { const n = Number(v); return Number.isInteger(n) && n >= 0 && n <= max ? n : 0; };
   const dt = (v) => (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(String(v || '')) ? String(v) : '');
   const tickets = list.filter((t) => t && typeof t === 'object').map((t) => ({ id: int(t.id, 1e12), name: str(t.name, 300), status: int(t.status, 6), priority: int(t.priority, 6), type: int(t.type, 2),
-    date: dt(t.date), solvedate: dt(t.solvedate), itilcategories_id: str(t.itilcategories_id, 200), entities_id: str(t.entities_id, 200) })).filter((t) => t.id && t.date);
+    date: dt(t.date), solvedate: dt(t.solvedate), itilcategories_id: str(t.itilcategories_id, 200), entities_id: str(t.entities_id, 200), time_to_resolve: dt(t.time_to_resolve) })).filter((t) => t.id && t.date);
   return { at: Date.now(), count: tickets.length, since: dt(body.since), root: str(body.root, 300), method: str(body.method, 20), tickets };
 }
 

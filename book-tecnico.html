@@ -13,7 +13,7 @@
   -->
   <!-- ═══ html/head.html — Fontes e folhas de estilo (ordem importa: base → layout → componentes → editor → book) ═══ -->
   <!-- Tema antes de pintar (evita piscar): escolha salva ou preferência do sistema. Lógica: js/ui/theme.js -->
-  <script>try{document.documentElement.dataset.theme=localStorage.getItem("bt-theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark")}catch(e){}</script>
+  <script>try{document.documentElement.dataset.theme=localStorage.getItem("bt-theme")||(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark");var u=JSON.parse(localStorage.getItem("bt-ui")||"{}");["density","text","width","motion"].forEach(function(k){if(typeof u[k]==="string"&&/^[a-z]{1,10}$/.test(u[k]))document.documentElement.dataset[k]=u[k]})}catch(e){}</script>
   <!-- Fontes -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&family=Trispace:wght@300;400;600;700&display=swap" rel="stylesheet">
@@ -46,6 +46,7 @@
   <link rel="stylesheet" href="css/editor/review.css">
   <!-- Importação -->
   <link rel="stylesheet" href="css/import/import-wizard.css">
+  <link rel="stylesheet" href="css/base/ui-prefs.css">
   <!-- Book (preview + impressão) -->
   <link rel="stylesheet" href="css/book/book.css">
   <link rel="stylesheet" href="css/book/print.css">
@@ -196,6 +197,7 @@
             <div class="set-help">Só para você. Com login, a escolha acompanha seu usuário em qualquer computador.</div>
             <div class="theme-cards" id="set-theme" role="radiogroup" aria-label="Tema"><!-- render: settings.js --></div>
           </div>
+          <div class="card set-card" id="set-ui"><!-- render: settings.js (drawUi) --></div>
         </div>
 
         <div class="set-panel" data-panel="import" hidden><div id="set-import"><!-- render: import-defaults.js --></div></div>
@@ -342,6 +344,7 @@
 <script src="js/ui/modal.js"></script>
 <script src="js/ui/toast.js"></script>
 <script src="js/ui/theme.js"></script>
+<script src="js/ui/ui-prefs.js"></script>
 <script src="js/ui/dropdown.js"></script>
 <script src="js/ui/dnd.js"></script>
 <script src="js/ui/level-slider.js"></script>
@@ -380,6 +383,8 @@
 <script src="js/import/wizard.js"></script>
 <script src="js/import/zip-import.js"></script>
 <script src="js/import/legacy-session.js"></script>
+<script src="js/data/brand-icons.js"></script>
+<script src="js/data/brand-logos.js"></script>
 <script src="js/import/cloud-sync.js"></script>
 <script src="js/import/oci-export.js"></script>
 <script src="js/import/m365.js"></script>

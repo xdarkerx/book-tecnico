@@ -132,7 +132,8 @@ function serveStatic(req, res, pathname) {
 }
 
 // ── credenciais: nunca devolvemos segredos ao navegador ────
-const SECRET = { oci: ['keyPem', 'passphrase'], aws: ['secretAccessKey', 'sessionToken'], azure: ['clientSecret'], gcp: ['serviceAccountJson'], vmware: ['password'], ovm: ['password'], zabbix: ['apiToken', 'password'], glpi: ['appToken', 'userToken', 'password'], wazuh: ['password', 'indexerPassword'], defender: ['clientSecret'], m365: ['clientSecret'], gws: ['serviceAccountJson'], snmp: ['community'] };
+const SECRET = { oci: ['keyPem', 'passphrase'], aws: ['secretAccessKey', 'sessionToken'], azure: ['clientSecret'], gcp: ['serviceAccountJson'], vmware: ['password'], ovm: ['password'], zabbix: ['apiToken', 'password'], glpi: ['appToken', 'userToken', 'password'], wazuh: ['password', 'indexerPassword'], defender: ['clientSecret'], m365: ['clientSecret'], gws: ['serviceAccountJson'], snmp: ['community'], fortigate: ['apiToken'], pfsense: ['apiKey', 'password'], veeam: ['password'], commvault: ['password'],
+  sophos: ['password'], meraki: ['apiKey'], proxmox: ['tokenSecret'], k8s: ['token'], hyperv: ['password'], veeamone: ['password'], asr: ['clientSecret'], securescore: ['clientSecret'], entra: ['clientSecret'], crowdstrike: ['clientSecret'], tenable: ['accessKey', 'secretKey'], restapi: ['password', 'token'] };
 const MASK = '••••••••';
 // várias contas por provedor: "aws" é a primeira, "aws~xyz" as demais (ex.: PRD e HML)
 const provType = (k) => String(k || '').split('~')[0];
@@ -150,6 +151,8 @@ function mergeConnections(old, incoming) {
     if (!isProv(p) || !cfg || typeof cfg !== 'object') continue;
     const from = typeof cfg._from === 'string' ? cfg._from : p; // conta que mudou de chave (ex.: a primeira foi removida)
     out.providers[p] = Object.assign({}, cfg); delete out.providers[p]._from;
+    // quando a conexão foi criada (o book automático inclui as criadas depois da última sincronização manual)
+    const prevAdded = (old.providers?.[from] || {})._added; out.providers[p]._added = Number(prevAdded) || (old.providers?.[from] ? 0 : Date.now());
     for (const f of SECRET[provType(p)]) if (cfg[f] === MASK) out.providers[p][f] = (old.providers?.[from] || {})[f] || '';
     if (provType(p) === 'snmp' && typeof cfg.devices === 'string' && cfg.devices.includes(MASK)) {
       const o = old.providers?.[from] || {};
@@ -322,6 +325,8 @@ async function api(req, res, url) {
       const b = await readBody(req);
       // padrões da equipe (o que vem marcado nos books novos e nas importações): só administradores, com login ligado
       if (auth.enabled() && me && me.user.role !== 'admin' && b && b.defaults) { delete b.defaults.blockDefaults; delete b.defaults.importDefaults; }
+      // os ícones das soluções no catálogo de Conexões são fixos (logotipo oficial): ninguém troca
+      if (b && b.defaults) delete b.defaults.connIcons;
       return send(res, 200, await storage.saveSettings(b));
     }
     case 'GET /api/settings/storage': return send(res, 200, await storage.status());

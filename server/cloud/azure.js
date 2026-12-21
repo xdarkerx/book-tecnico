@@ -125,6 +125,18 @@ async function pull(cfg, kind, opts = {}) {
     }
     if (kind === 'network') {
       const SPECIAL = { gatewaysubnet: 'VPN / ExpressRoute GW', azurefirewallsubnet: 'Azure Firewall', azurebastionsubnet: 'Bastion', routeserversubnet: 'Route Server' };
+      // caminho de cada subnet: rota definida pelo usuário (UDR) para 0.0.0.0/0, senão NAT Gateway, senão a saída padrão da Azure (internet)
+      const T = require('./topology');
+      const udr = Object.fromEntries((await arm(cfg, `${S}/providers/Microsoft.Network/routeTables?api-version=2023-09-01`).catch(() => [])).map((t) => [String(t.id).toLowerCase(), t]));
+      const routeOf = (sn) => {
+        const p = sn.properties || {}; const t = udr[String(p.routeTable?.id || '').toLowerCase()];
+        const ri = T.routeInfo(((t && t.properties?.routes) || []).map((x) => ({ dest: x.properties?.addressPrefix, target: x.properties?.nextHopType, name: x.properties?.nextHopIpAddress || x.name })));
+        if (ri.egress === 'none' && !(t && (t.properties?.routes || []).some((x) => /^0\.0\.0\.0\/0$/.test(x.properties?.addressPrefix || '')))) {
+          if (p.natGateway) Object.assign(ri, { egress: 'nat', via: String(p.natGateway.id).split('/').pop() });
+          else Object.assign(ri, { egress: p.defaultOutboundAccess === false ? 'none' : 'internet', via: p.defaultOutboundAccess === false ? '' : 'saída padrão' });
+        }
+        return ri;
+      };
       for (const n of await arm(cfg, `${S}/providers/Microsoft.Network/virtualNetworks?api-version=2023-09-01`)) {
         const subs = n.properties?.subnets || [];
         const pfx = (s) => s.properties?.addressPrefix || (s.properties?.addressPrefixes || []).join(',');
@@ -133,7 +145,7 @@ async function pull(cfg, kind, opts = {}) {
         // topologia: subnets especiais viram gateways; NAT por subnet; peerings entre VNets
         const id = String(n.id).toLowerCase();
         topo.networks.push({ id, name: n.name, cidr: (n.properties?.addressSpace?.addressPrefixes || []).join(', '), group: rg(n.id), region: n.location,
-          subnets: subs.filter((s) => !SPECIAL[s.name.toLowerCase()]).map((s) => ({ name: s.name, cidr: pfx(s), public: null })),
+          subnets: subs.filter((s) => !SPECIAL[s.name.toLowerCase()]).map((s) => ({ name: s.name, cidr: pfx(s), public: null, ...routeOf(s) })),
           gateways: [...subs.filter((s) => SPECIAL[s.name.toLowerCase()]).map((s) => ({ type: SPECIAL[s.name.toLowerCase()], name: '' })), ...(subs.some((s) => s.properties?.natGateway) ? [{ type: 'NAT GW', name: '' }] : [])] });
         for (const p of n.properties?.virtualNetworkPeerings || [])
           if (/connected/i.test(p.properties?.peeringState || '')) topo.link(id, String(p.properties?.remoteVirtualNetwork?.id || '').toLowerCase(), 'peering', 'Peering');

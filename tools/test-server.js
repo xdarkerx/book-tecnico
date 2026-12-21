@@ -211,6 +211,14 @@ async function main() {
   await j('PUT', '/api/connections?cliente=acme-logistica', { providers: { aws: Object.assign({}, m2.providers['aws~hml1'], { _from: 'aws~hml1' }) } });
   const c3 = storage.api.getConnections('acme-logistica').providers;
   assert.deepStrictEqual([c3.aws.name, c3.aws.secretAccessKey, c3.aws._from, c3['aws~hml1']], ['HML', 'S-HML', undefined, undefined]); ok('remover a primeira conta mantém o segredo da que assume o lugar');
+  { // book automático: conexão nova (criada depois da última sincronização manual) é marcada com a data de criação
+    const t0 = Date.now(); const before = storage.api.getConnections('acme-logistica').providers;
+    await j('PUT', '/api/connections?cliente=acme-logistica', { providers: Object.assign({}, before, { restapi: { url: 'https://api.x/h' } }) });
+    const c4 = storage.api.getConnections('acme-logistica').providers;
+    assert.ok(c4.restapi._added >= t0 && !(Number(c4.aws._added) >= t0), JSON.stringify([c4.restapi._added, c4.aws._added]));
+    await j('PUT', '/api/connections?cliente=acme-logistica', { providers: Object.assign({}, c4, { restapi: Object.assign({}, c4.restapi, { _added: undefined }) }) });
+    assert.strictEqual(storage.api.getConnections('acme-logistica').providers.restapi._added, c4.restapi._added);
+    ok('conexões: a data de criação de cada conexão é guardada e não muda ao salvar de novo'); }
   assert.strictEqual((await j('POST', '/api/cloud/test?cliente=acme-logistica', { provider: 'aws~nada' })).data.ok, false); ok('testar conta inexistente responde sem erro 500');
   assert.strictEqual((await j('DELETE', '/api/book' + q)).status, 200);
   assert.strictEqual((await j('GET', '/api/books?cliente=acme-logistica')).data.length, 0); ok('excluir book');
@@ -328,7 +336,7 @@ async function main() {
     await new Promise((r) => setTimeout(r, 30));
     const got = sent.find((m) => m.tickets);
     assert.ok(asked.startsWith('https://glpi.acme.com/glpi/front/report.dynamic.php?') && /criteria%5B1%5D%5Bvalue%5D=notold/.test(asked));
-    assert.deepStrictEqual(JSON.parse(JSON.stringify(got.tickets)), [{ id: 12, name: 'VPN', status: 5, priority: 4, type: 1, date: '2026-11-03 10:00:00', solvedate: '2026-11-03 12:30:00', itilcategories_id: 'Rede > VPN', entities_id: 'Acme' }]);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(got.tickets)), [{ id: 12, name: 'VPN', status: 5, priority: 4, type: 1, date: '2026-11-03 10:00:00', solvedate: '2026-11-03 12:30:00', itilcategories_id: 'Rede > VPN', entities_id: 'Acme', time_to_resolve: '' }]);
     ok('GLPI navegador: favorito exporta o CSV da aba e entrega os chamados');
     const GL = require('../server/cloud/glpi-login');
     const ck = GL.cookieHeader([{ name: 'glpi_a', value: '1', domain: 'glpi.acme.com' }, { name: 'sso', value: '2', domain: '.acme.com', expires: 2e9 }, { name: 'x', value: '3', domain: 'outro.com' }, { name: 'y', value: '4', domain: 'evilacme.com' }], 'glpi.acme.com');
@@ -379,6 +387,10 @@ async function main() {
   assert.strictEqual((await call('GET', '/api/logs?kind=audit', null, bruno)).status, 403); assert.strictEqual((await call('GET', '/api/trash', null, bruno)).status, 403); ok('usuário comum não acessa áreas de admin (banco, usuários, logs, lixeira, conexões com senhas)');
   assert.strictEqual((await call('PUT', '/api/settings', { defaults: { comparativo: true } }, bruno)).status, 200); ok('todos os usuários ajustam as opções de book');
   assert.strictEqual((await call('PUT', '/api/users', { id: list0.find((u) => u.username === 'admin').id, role: 'user' }, ana)).status, 400); ok('admin não remove o próprio acesso de admin');
+  { const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+    await call('PUT', '/api/settings', { defaults: { connIcons: { zabbix: PNG, aws: 'generic' } } }, ana);
+    assert.strictEqual((await call('GET', '/api/settings', null, bruno)).data.defaults.connIcons, undefined); }
+  ok('ícones das conexões são fixos: nem o administrador grava outro');
   // ── CSS do book: global e por cliente (todos leem; só administradores gravam) ──
   assert.strictEqual((await call('PUT', '/api/book-css', { css: '.bcov{background:red}' }, bruno)).status, 403);
   { const r = await call('PUT', '/api/client/options?cliente=acme', { versions: true, review: true }, bruno);
@@ -608,6 +620,10 @@ async function main() {
   // preferências do usuário (tema)
   assert.strictEqual((await call('PUT', '/api/auth/prefs', { theme: 'light' }, ana3b)).data.prefs.theme, 'light');
   assert.strictEqual((await call('GET', '/api/auth/me', null, ana3b)).data.user.prefs.theme, 'light'); ok('tema salvo nas preferências do usuário');
+  const pr = (await call('PUT', '/api/auth/prefs', { ui: { density: 'compact', text: 'huge', startView: 'last', confirmDelete: true, evil: '<x>' } }, ana3b)).data.prefs;
+  assert.deepStrictEqual(pr.ui, { density: 'compact', startView: 'last', confirmDelete: true }); ok('interface nas preferências: só valores conhecidos ficam');
+  const im = (await call('PUT', '/api/auth/prefs', { importDefaults: { review: { kpi: false, charts: true, x: 1 }, emptyNotice: false, glpiSlaHours: '24.4', firewallRules: 0 } }, ana3b)).data.prefs.importDefaults;
+  assert.deepStrictEqual([im.review, im.emptyNotice, im.glpiSlaHours, im.firewallRules], [{ kpi: false, charts: true }, false, 24, false]); ok('importação padrão: opções da revisão, aviso sem dados, SLA do GLPI e regras do firewall ficam no usuário');
   await call('PUT', '/api/auth/config', { enabled: false, lock: { enabled: false } }, ana3b);
   const sqlDel = (await call('POST', '/api/settings/storage/delete', { storage: 'sqlite', confirm: 'SQLITE' })).data;
   assert.ok(sqlDel.active && (await call('GET', '/api/clients')).data.length === 0); ok('excluir o banco em uso (SQLite) zera os dados');
@@ -643,6 +659,272 @@ async function main() {
     assert.strictEqual(zz.summary.totalAlerts, 0); ok('Zabbix: evento sem horário válido é ignorado (não derruba a coleta)');
     assert.deepStrictEqual([zz.summary.topCpu[0].avg, zz.summary.topCpu[0].peak], [40, 95]); ok('Zabbix: pico de CPU de item "idle" vem do menor valor ocioso');
   }
+
+  // Firewalls e backup (FortiGate, pfSense, Veeam, Commvault) com respostas simuladas
+  {
+    const J = (o, st = 200) => new Response(JSON.stringify(o), { status: st });
+    const now = Date.now(), sec = (d) => Math.floor((now + d * 86400000) / 1000);
+    global.fetch = async (url, o = {}) => {
+      const u = new URL(String(url)); const p = u.pathname;
+      if (u.hostname === 'fg.x') {
+        assert.strictEqual(o.headers.authorization, 'Bearer TK');
+        if (p.endsWith('/monitor/system/status')) return J({ results: { hostname: 'FW-MATRIZ', model_name: 'FortiGate', model_number: '100F' }, version: 'v7.2.5', serial: 'FG100F' });
+        if (p.endsWith('/resource/usage')) return J({ results: { cpu: [{ current: 91 }], mem: [{ current: 40 }], session: [{ current: 1200 }] } });
+        if (p.endsWith('/monitor/system/interface')) return J({ results: { port1: { name: 'port1', ip: '10.0.0.1', mask: '255.255.255.0', link: true, speed: 1000 }, port2: { name: 'port2', ip: '192.168.9.1', mask: 24, link: false } } });
+        if (p.endsWith('/cmdb/firewall/policy')) return J({ results: [{ policyid: 1, name: 'any-any', srcintf: [{ name: 'port1' }], dstintf: [{ name: 'wan1' }], srcaddr: [{ name: 'all' }], dstaddr: [{ name: 'all' }], service: [{ name: 'ALL' }], action: 'accept', status: 'enable', logtraffic: 'disable' },
+          { policyid: 2, name: 'web', srcaddr: [{ name: 'LAN' }], dstaddr: [{ name: 'WEB' }], service: [{ name: 'HTTPS' }], action: 'accept', status: 'enable', logtraffic: 'all' }, { policyid: 3, name: 'old', srcaddr: [{ name: 'X' }], dstaddr: [{ name: 'Y' }], service: [{ name: 'SSH' }], action: 'deny', status: 'disable' }] });
+        if (p.endsWith('/monitor/firewall/policy')) return J({ results: [{ policyid: 1, hit_count: 50 }, { policyid: 2, hit_count: 0 }] });
+        if (p.endsWith('/monitor/vpn/ipsec')) return J({ results: [{ name: 'VPN-FILIAL', rgwy: '200.1.1.1', proxyid: [{ status: 'down' }] }, { name: 'VPN-AWS', rgwy: '3.3.3.3', proxyid: [{ status: 'up' }] }] });
+        if (p.endsWith('/monitor/license/status')) return J({ results: { forticare: { status: 'registered', expires: sec(10) }, ips: { status: 'licensed', expires: sec(300) } } });
+        if (p.endsWith('/monitor/system/firmware')) return J({ results: { current: { version: 'v7.2.5' }, available: [{ version: 'v7.2.8' }, { version: 'v7.0.1' }] } });
+      }
+      if (u.hostname === 'pf.x') {
+        assert.strictEqual(o.headers['x-api-key'], 'K');
+        if (p === '/api/v2/status/system') return J({ status: 'ok', data: { hostname: 'pf-filial', platform: 'Netgate 4100', cpu_usage: 12.5, mem_usage: 88, disk_usage: 30 } });
+        if (p === '/api/v2/system/version') return J({ data: { version: '2.7.2-RELEASE' } });
+        if (p === '/api/v2/status/interfaces') return J({ data: [{ name: 'wan', descr: 'WAN', status: 'up', ipaddr: '200.2.2.2', subnet: '29' }, { name: 'opt1', descr: 'DMZ', status: 'no carrier', ipaddr: '172.16.0.1', subnet: '24' }] });
+        if (p === '/api/v2/firewall/rules') return J({ data: [{ tracker: 10, type: 'pass', interface: ['wan'], source: 'any', destination: 'any', protocol: null, descr: 'liberar tudo', disabled: false, log: false }, { tracker: 11, type: 'block', interface: ['lan'], source: 'lan', destination: 'any', descr: 'bloq', disabled: true, log: true }] });
+        if (p === '/api/v2/status/gateways') return J({ data: [{ name: 'WAN_GW', monitorip: '8.8.8.8', status: 'online', loss: '0.0%', delay: '3ms' }, { name: 'LINK2', status: 'down', loss: '100%' }] });
+        if (p === '/api/v2/status/ipsec/sas') return J({ data: [] });
+        if (p === '/api/v2/status/openvpn/servers') return J({ data: [{ name: 'RA', conns: [{}, {}] }] });
+      }
+      if (u.hostname === 'vb.x') {
+        if (p === '/api/oauth2/token') { assert.ok(String(o.body).includes('username=leitura')); return J({ access_token: 'AT' }); }
+        if (p === '/api/oauth2/logout') return J({});
+        assert.strictEqual(o.headers.authorization, 'Bearer AT');
+        if (p === '/api/v1/serverInfo') return J({ name: 'VBR01', buildVersion: '12.1.2' });
+        if (p === '/api/v1/jobs/states') return J({ data: [{ name: 'Job SQL', type: 'Backup', status: 'Inactive', lastResult: 'Failed', lastRun: '2026-11-20T01:00:00Z', nextRun: '2026-11-21T01:00:00Z' }, { name: 'Job FS', type: 'Backup', status: 'Disabled', lastResult: 'Success' }, { name: 'Job VMs', type: 'Backup', status: 'Inactive', lastResult: 'Success' }], pagination: { total: 3 } });
+        if (p === '/api/v1/sessions') return J({ data: [
+          { name: 'Job VMs', sessionType: 'BackupJob', creationTime: '2026-11-10T01:00:00Z', endTime: '2026-11-10T01:40:00Z', state: 'Stopped', result: { result: 'Success' } },
+          { name: 'Job VMs', sessionType: 'BackupJob', creationTime: '2026-11-11T01:00:00Z', endTime: '2026-11-11T01:30:00Z', state: 'Stopped', result: { result: 'Warning', message: 'VM sem tools' } },
+          { name: 'Job SQL', sessionType: 'BackupJob', creationTime: '2026-11-20T01:00:00Z', endTime: '2026-11-20T01:05:00Z', state: 'Stopped', result: { result: 'Failed', message: 'Erro de VSS' } }], pagination: { total: 3 } });
+        if (p.endsWith('/repositories/states')) return J({ data: [{ name: 'REPO-01', type: 'WinLocal', capacityGB: 1000, freeGB: 40, isOnline: true }] });
+      }
+      if (u.hostname === 'cv.x') {
+        if (p === '/webconsole/api/Login') { assert.strictEqual(JSON.parse(o.body).password, Buffer.from('pw').toString('base64')); return J({ token: 'QSDK 1', userName: 'leitor' }); }
+        if (p === '/webconsole/api/Logout') return J({});
+        assert.strictEqual(o.headers.authtoken, 'QSDK 1');
+        if (p === '/webconsole/api/Job') return J({ jobs: [
+          { jobSummary: { jobId: 1, status: 'Completed', jobType: 'Backup', jobStartTime: Date.parse('2026-11-05T02:00:00Z') / 1000, jobEndTime: Date.parse('2026-11-05T03:00:00Z') / 1000, sizeOfApplication: 5 * 1024 ** 3, subclient: { clientName: 'srv-db', subclientName: 'default', appName: 'SQL Server' } } },
+          { jobSummary: { jobId: 2, status: 'Failed', jobType: 'Backup', jobStartTime: Date.parse('2026-11-06T02:00:00Z') / 1000, jobEndTime: Date.parse('2026-11-06T02:10:00Z') / 1000, subclient: { clientName: 'srv-db', subclientName: 'default', appName: 'SQL Server' }, pendingReason: 'Falha de rede' } },
+          { jobSummary: { jobId: 3, status: 'Completed', jobType: 'Restore', jobStartTime: Date.parse('2026-11-07T02:00:00Z') / 1000 } }] });
+        if (p === '/webconsole/api/StoragePool') return J({ storagePoolList: [{ storagePoolEntity: { storagePoolName: 'POOL-DISK' }, totalCapacity: 1024 * 1024, totalFreeSpace: 512 * 1024 }] });
+      }
+      throw new Error('inesperado ' + url);
+    };
+    const C = require('../server/cloud');
+    const fg = await C.pull('fortigate', { url: 'https://fg.x', apiToken: 'TK', licenseDays: 30 }, [], {});
+    const f = fg.results[0];
+    assert.deepStrictEqual(fg.errors, []);
+    assert.ok(f.kind === 'firewall' && f.summary.device === 'FW-MATRIZ' && f.summary.version === 'v7.2.5' && f.summary.firmwareUpdate === 'v7.2.8');
+    assert.deepStrictEqual([f.summary.rules.enabled, f.summary.rules.disabled, f.summary.rules.anyAny, f.summary.rules.unused, f.summary.rules.noLog, f.summary.vpn.down, f.summary.licenses.soon], [2, 1, 1, 1, 1, 1, 1]);
+    ok('FortiGate: equipamento, regras (qualquer → qualquer, sem uso, sem log), VPN fora, licença vencendo e firmware novo');
+    const rec = f.sheets.recommendations.rows.map((r) => r.Item + ':' + r.Prioridade);
+    assert.ok(rec[0].endsWith(':Alta') && rec.includes('CPU:Média') && rec.includes('Firmware:Média') && f.sheets.interfaces.rows.find((r) => r['Interface / VLAN'] === 'port2')['Faixa de IP'] === '192.168.9.1/24'); ok('FortiGate: pontos de atenção por prioridade e interfaces com a máscara em bits');
+    const pf = (await C.pull('pfsense', { url: 'https://pf.x/', apiKey: 'K' }, [], {})).results[0];
+    assert.deepStrictEqual([pf.summary.device, pf.summary.version, pf.summary.mem, pf.summary.rules.anyAny, pf.summary.rules.disabled, pf.summary.gateways.down, pf.summary.vpn.total, pf.summary.interfaces.down], ['pf-filial', '2.7.2-RELEASE', 88, 1, 1, 1, 1, 1]);
+    ok('pfSense (API v2): versão, memória, regra any → any, gateway fora, OpenVPN e interface sem link');
+    const vb = (await C.pull('veeam', { url: 'https://vb.x:9419', user: 'leitura', password: 'x' }, [], { from: '2026-11-01', to: '2026-11-30' })).results[0];
+    assert.deepStrictEqual([vb.summary.server, vb.summary.sessions.total, vb.summary.sessions.fail, vb.summary.successRate, vb.summary.jobs.disabled, vb.summary.jobs.failing, vb.summary.repos.full], ['VBR01', 3, 1, 66.7, 1, 1, 1]);
+    assert.ok(vb.sheets.jobs.rows.find((r) => r.Job === 'Job SQL').Resultado === 'Falha' && vb.sheets.failures.rows.length === 2 && vb.sheets.failures.rows[0]['Descrição'] === 'Erro de VSS');
+    assert.strictEqual(vb.summary.perDay[19].fail, 1); ok('Veeam: sessões do período, taxa de sucesso, job com falha, repositório cheio e falhas com a mensagem');
+    const cv = (await C.pull('commvault', { url: 'https://cv.x/webconsole', user: 'u', password: 'pw' }, [], { from: '2026-11-01', to: '2026-11-30' })).results[0];
+    assert.deepStrictEqual([cv.summary.sessions.total, cv.summary.sessions.ok, cv.summary.sessions.fail, cv.summary.repos.total, cv.summary.jobs.total], [2, 1, 1, 1, 1]);
+    assert.ok(cv.sheets.repos.rows[0]['% usado'] === '50%' && cv.sheets.jobs.rows[0].Job === 'srv-db · SQL Server' && cv.sheets.jobs.rows[0].Resultado === 'Falha'); ok('Commvault: login com senha em base64, jobs de backup (restore fica de fora), storage pool e último resultado por cliente');
+    global.fetch = async (url) => { const u = new URL(String(url)); if (u.hostname === 'fg.x') return J({ error: 'x' }, 401); throw new Error('x'); };
+    assert.match((await C.test('fortigate', { url: 'https://fg.x', apiToken: 'TK' })).message, /Trusted hosts/); ok('FortiGate: token recusado vira mensagem clara');
+    // GLPI: SLA (prazo do GLPI ou o padrão da equipe) e primeira resposta
+    const g = require('../server/cloud/glpi');
+    const [sl] = g.summarize([
+      { id: 1, date: '2026-11-02 08:00:00', solvedate: '2026-11-02 10:00:00', time_to_resolve: '2026-11-02 12:00:00', status: 5, takeintoaccount_delay_stat: 1800 },
+      { id: 2, date: '2026-11-03 08:00:00', solvedate: '2026-11-04 10:00:00', time_to_resolve: '2026-11-03 12:00:00', status: 5, takeintoaccount_delay_stat: 5400 },
+      { id: 3, date: '2026-11-04 08:00:00', status: 2 }], { slaHours: 8 }, new Date('2026-11-01T00:00:00'), new Date('2026-11-30T23:59:59'));
+    assert.deepStrictEqual([sl.summary.sla.total, sl.summary.sla.late, sl.summary.sla.pct, sl.summary.firstResponseHours], [3, 2, 33.3, 1]);
+    assert.ok(sl.sheets.tickets.rows[0].SLA === 'No prazo' && sl.sheets.tickets.rows[1].SLA === 'Estourado'); ok('GLPI: SLA no prazo / estourado (prazo do GLPI ou o padrão em horas) e tempo da 1ª resposta');
+  }
+
+  // Conectores novos (Sophos, Meraki, Proxmox, Kubernetes, Hyper-V, Veeam ONE, Azure Recovery, CrowdStrike, Tenable, Secure Score, Entra ID)
+  {
+    const J = (o, st = 200) => new Response(typeof o === 'string' ? o : JSON.stringify(o), { status: st });
+    const wsItems = (cls, list, end = true) => `<s:Envelope xmlns:s="x" xmlns:w="y" xmlns:p="z"><s:Body><n:EnumerateResponse xmlns:n="e"><w:Items>${list.map((o) => `<p:${cls}>${Object.entries(o).map(([k, v]) => [].concat(v).map((x) => `<p:${k}>${x}</p:${k}>`).join('')).join('')}</p:${cls}>`).join('')}</w:Items>${end ? '<w:EndOfSequence/>' : ''}</n:EnumerateResponse></s:Body></s:Envelope>`;
+    const VMG = '11111111-2222-3333-4444-555555555555';
+    global.fetch = async (url, o = {}) => {
+      const u = new URL(String(url)); const p = u.pathname; const q = u.search;
+      if (u.hostname === 'sfos.x') {
+        const xml = decodeURIComponent(String(o.body).replace(/^reqxml=/, ''));
+        assert.ok(xml.includes('<Username>api</Username>') && xml.includes('<Get><FirewallRule/></Get>'));
+        return J(`<?xml version="1.0"?><Response APIVersion="2000.1"><Login><status>Authentication Successful</status></Login>
+          <Interface><Name>Port1</Name><Hardware>Port1</Hardware><IPAddress>10.1.1.1</IPAddress><Netmask>255.255.255.0</Netmask><InterfaceStatus>ON</InterfaceStatus></Interface>
+          <Interface><Name>Port2</Name><IPAddress>10.2.2.1</IPAddress><Netmask>255.255.255.0</Netmask><InterfaceStatus>OFF</InterfaceStatus></Interface>
+          <FirewallRule><Name>LAN-any</Name><Status>Enable</Status><NetworkPolicy><Action>Accept</Action><LogTraffic>Disable</LogTraffic></NetworkPolicy></FirewallRule>
+          <FirewallRule><Name>Web</Name><Status>Disable</Status><NetworkPolicy><Action>Accept</Action><SourceNetworks><Network>LAN</Network></SourceNetworks><DestinationNetworks><Network>WEB</Network></DestinationNetworks><Services><Service>HTTPS</Service></Services></NetworkPolicy></FirewallRule>
+          <IPSecConnection><Name>VPN-SP</Name><Status>Inactive</Status><RemoteHost>200.1.1.1</RemoteHost></IPSecConnection></Response>`);
+      }
+      if (u.hostname === 'api.meraki.com') {
+        assert.strictEqual(o.headers.authorization, 'Bearer MK');
+        if (p === '/api/v1/organizations') return J([{ id: '9', name: 'ACME' }]);
+        if (p.endsWith('/networks')) return J([{ id: 'N1', name: 'Matriz', productTypes: ['appliance', 'switch'] }, { id: 'N2', name: 'Filial', productTypes: ['appliance'] }]);
+        if (p.endsWith('/devices/statuses')) return J([{ name: 'MX-MATRIZ', serial: 'Q1', model: 'MX85', status: 'online', lanIp: '10.0.0.1', networkId: 'N1' }, { name: 'MX-FILIAL', serial: 'Q2', model: 'MX67', status: 'offline', publicIp: '200.9.9.9', networkId: 'N2' }]);
+        if (p.endsWith('/uplink/statuses')) return J([{ networkId: 'N1', serial: 'Q1', uplinks: [{ interface: 'wan1', status: 'active', publicIp: '200.1.1.1' }, { interface: 'wan2', status: 'failed' }] }]);
+        if (p.endsWith('/vpn/statuses')) return J([{ networkId: 'N1', networkName: 'Matriz', merakiVpnPeers: [{ networkName: 'Filial', reachability: 'unreachable' }], thirdPartyVpnPeers: [{ name: 'AWS', publicIp: '3.3.3.3', reachability: 'reachable' }] }]);
+        if (p.endsWith('/licenses/overview')) return J({ status: 'OK', expirationDate: new Date(Date.now() + 10 * 86400000).toUTCString().replace('GMT', 'UTC') });
+        if (p.endsWith('/l3FirewallRules')) return J({ rules: [{ comment: 'tudo', policy: 'allow', protocol: 'any', srcCidr: 'Any', destCidr: 'Any', destPort: 'Any' }, { comment: 'Default rule', policy: 'allow', protocol: 'Any', srcCidr: 'Any', destCidr: 'Any' }] });
+      }
+      if (u.hostname === 'pve.x') {
+        assert.strictEqual(o.headers.authorization, 'PVEAPIToken=leitura@pve!book=S3');
+        if (p === '/api2/json/version') return J({ data: { version: '8.2.4' } });
+        if (p === '/api2/json/cluster/status') return J({ data: [{ type: 'cluster', name: 'PVE-CL', quorate: 1 }] });
+        if (p === '/api2/json/cluster/resources') return J({ data: [{ type: 'node', node: 'pve1', status: 'online' }, { type: 'qemu', id: 'qemu/100', vmid: 100, name: 'srv-app', node: 'pve1', status: 'running', maxcpu: 4, maxmem: 8 * 1024 ** 3 },
+          { type: 'lxc', id: 'lxc/101', vmid: 101, name: 'ct-dns', node: 'pve1', status: 'stopped', maxcpu: 1, maxmem: 512 * 1024 ** 2 }, { type: 'qemu', id: 'qemu/900', vmid: 900, name: 'tpl', template: 1, node: 'pve1' },
+          { type: 'storage', id: 'storage/pve1/local', storage: 'local', node: 'pve1', plugintype: 'dir', maxdisk: 100 * 1024 ** 3, disk: 40 * 1024 ** 3, status: 'available' }] });
+        if (p.endsWith('/qemu/100/config')) return J({ data: { ostype: 'l26' } });
+        if (p.endsWith('/lxc/101/config')) return J({ data: { ostype: 'debian' } });
+        if (p.endsWith('/qemu/100/agent/network-get-interfaces')) return J({ data: { result: [{ name: 'lo', 'ip-addresses': [{ 'ip-address-type': 'ipv4', 'ip-address': '127.0.0.1' }] }, { name: 'eth0', 'ip-addresses': [{ 'ip-address-type': 'ipv4', 'ip-address': '10.0.0.5' }] }] } });
+      }
+      if (u.hostname === 'k8s.x') {
+        assert.strictEqual(o.headers.authorization, 'Bearer KT');
+        if (p === '/version') return J({ gitVersion: 'v1.30.2' });
+        if (p === '/api/v1/nodes') return J({ items: [{ metadata: { name: 'cp-1', labels: { 'node-role.kubernetes.io/control-plane': '' } }, status: { addresses: [{ type: 'InternalIP', address: '10.0.1.1' }], nodeInfo: { osImage: 'Ubuntu 22.04', kubeletVersion: 'v1.30.2' }, capacity: { cpu: '4', memory: '16Gi' }, conditions: [{ type: 'Ready', status: 'True' }] }, spec: {} },
+          { metadata: { name: 'w-1', labels: {} }, status: { addresses: [], nodeInfo: {}, capacity: { cpu: '8', memory: '32768Mi' }, conditions: [{ type: 'Ready', status: 'False' }] }, spec: {} }] });
+        if (p === '/api/v1/pods') return J({ items: [{ metadata: { name: 'api', namespace: 'app' }, spec: { nodeName: 'w-1' }, status: { phase: 'Running', containerStatuses: [{ state: { waiting: { reason: 'CrashLoopBackOff' } } }] } }, { metadata: { name: 'db', namespace: 'app' }, spec: { nodeName: 'cp-1' }, status: { phase: 'Running' } }] });
+        if (p === '/api/v1/namespaces') return J({ items: [{ metadata: { name: 'app' } }, { metadata: { name: 'kube-system' } }] });
+        if (p === '/apis/apps/v1/deployments') return J({ items: [{ metadata: { name: 'api', namespace: 'app' }, spec: { replicas: 2 }, status: { readyReplicas: 1 } }] });
+      }
+      if (u.hostname === 'hv1.x') {
+        assert.strictEqual(o.headers.authorization, 'Basic ' + Buffer.from('leitura:pw').toString('base64'));
+        const b = String(o.body);
+        if (b.includes('Msvm_ComputerSystem')) return J(wsItems('Msvm_ComputerSystem', [{ ElementName: 'SRV-WEB', Name: VMG, EnabledState: 2 }, { ElementName: 'SRV-OLD', Name: 'AAAAAAAA-2222-3333-4444-555555555555', EnabledState: 3 }]));
+        if (b.includes('Msvm_ProcessorSettingData')) return J(wsItems('Msvm_ProcessorSettingData', [{ InstanceID: `Microsoft:${VMG}\\b637f346-6a0e-4dec-af52-bd70cb80a21d\\0`, VirtualQuantity: 4 }, { InstanceID: 'Microsoft:99999999-2222-3333-4444-555555555555\\x', VirtualQuantity: 64 }]));
+        if (b.includes('Msvm_MemorySettingData')) return J(wsItems('Msvm_MemorySettingData', [{ InstanceID: `Microsoft:${VMG}\\4764334d-e001-4176-82ee-5594ec9b530e`, VirtualQuantity: 8192 }]));
+        if (b.includes('Msvm_GuestNetworkAdapterConfiguration')) return J(wsItems('Msvm_GuestNetworkAdapterConfiguration', [{ InstanceID: `Microsoft:GuestNetwork\\${VMG}\\abc`, IPAddresses: ['10.0.0.9', 'fe80::1'] }]));
+      }
+      if (u.hostname === 'hv2.x') return J('<s:Envelope><s:Body><s:Fault><s:Reason><s:Text>Access is denied.</s:Text></s:Reason></s:Fault></s:Body></s:Envelope>', 500);
+      if (u.hostname === 'vone.x') {
+        if (p === '/api/token') return J({ access_token: 'VT' });
+        assert.strictEqual(o.headers.authorization, 'Bearer VT');
+        if (p === '/api/v2.2/alarms/triggeredAlarms') return J({ items: [{ name: 'Job falhou', status: 'Error', triggeredTime: '2026-11-15T03:00:00Z', alarmAssignment: { objectName: 'Job SQL', objectType: 'Job' } }, { name: 'Pouco espaço', status: 'Resolved', triggeredTime: '2026-11-03T03:00:00Z', alarmAssignment: { objectName: 'REPO' } }, { name: 'Antigo', status: 'Warning', triggeredTime: '2025-01-01T00:00:00Z' }], totalCount: 3 });
+        return J({ error: 'x' }, 404);
+      }
+      if (u.hostname === 'login.microsoftonline.com') return J({ access_token: o.body && String(o.body).includes('management.azure.com') ? 'ARM' : 'GR', expires_in: 3600 });
+      if (u.hostname === 'management.azure.com') {
+        assert.strictEqual(o.headers.authorization, 'Bearer ARM');
+        const V0 = '/subscriptions/S1/resourceGroups/rg/providers/Microsoft.RecoveryServices/vaults/rsv-prd';
+        if (p === '/subscriptions/S1/providers/Microsoft.RecoveryServices/vaults') return J({ value: [{ id: V0, name: 'rsv-prd', location: 'brazilsouth', properties: { redundancySettings: { standardTierStorageRedundancy: 'GeoRedundant' } } }] });
+        if (p === V0 + '/backupProtectedItems') return J({ value: [{ name: 'i1', properties: { friendlyName: 'vm-app', workloadType: 'VM', lastBackupStatus: 'Healthy', lastBackupTime: '2026-11-29T22:00:00Z', protectionState: 'Protected', healthStatus: 'Passed' } }, { name: 'i2', properties: { friendlyName: 'vm-db', workloadType: 'VM', lastBackupStatus: 'Unhealthy', protectionState: 'ProtectionError', healthStatus: 'ActionRequired' } }] });
+        if (p === V0 + '/backupJobs') { assert.match(decodeURIComponent(q), /startTime eq '2026-11-01 \d\d:00:00 (AM|PM)'/); return J({ value: [{ properties: { entityFriendlyName: 'vm-app', status: 'Completed', startTime: '2026-11-10T22:00:00Z', endTime: '2026-11-10T22:30:00Z' } }, { properties: { entityFriendlyName: 'vm-db', status: 'Failed', startTime: '2026-11-12T22:00:00Z', endTime: '2026-11-12T22:05:00Z', errorDetails: [{ errorString: 'VM desligada' }] } }] }); }
+        if (p === V0 + '/replicationProtectedItems') return J({ value: [{ name: 'r1', properties: { friendlyName: 'vm-erp', replicationHealth: 'Critical', protectionStateDescription: 'Protected', providerSpecificDetails: { rpoInSeconds: 7200 } } }] });
+        if (p === V0 + '/usages') return J({ value: [{ name: { value: 'BackupStorageUsage' }, currentValue: 2 * 1024 ** 4 }] });
+      }
+      if (u.hostname === 'api.crowdstrike.com') {
+        if (p === '/oauth2/token') return J({ access_token: 'CS', expires_in: 1799 });
+        if (p === '/spotlight/combined/vulnerabilities/v1') return J({ resources: [{ cve: { id: 'CVE-2024-1', base_score: 9.8, severity: 'CRITICAL' }, host_info: { hostname: 'srv1' }, apps: [{ product_name_version: 'OpenSSL 3.0' }], remediation: { entities: [{ action: 'Atualizar OpenSSL' }] } },
+          { cve: { id: 'CVE-2024-1', base_score: 9.8, severity: 'CRITICAL' }, host_info: { hostname: 'srv2' } }, { cve: { id: 'CVE-2023-9', base_score: 5, severity: 'MEDIUM' }, host_info: { hostname: 'srv1' } }], meta: { pagination: {} } });
+      }
+      if (u.hostname === 'nessus.x') {
+        assert.strictEqual(o.headers['x-apikeys'], 'accessKey=A; secretKey=B');
+        if (p === '/scans') return J({ scans: [{ id: 1, name: 'Semanal', status: 'completed', last_modification_date: 100 }, { id: 2, name: 'Semanal novo', status: 'running', last_modification_date: 200 }, { id: 3, name: 'Mensal', status: 'completed', last_modification_date: 150 }] });
+        if (p === '/scans/3') return J({ hosts: [{ host_id: 1, hostname: '10.0.0.1' }, { host_id: 2, hostname: '10.0.0.2' }] });
+        if (p === '/scans/3/hosts/1') return J({ vulnerabilities: [{ plugin_id: 111, plugin_name: 'Apache desatualizado', severity: 4 }, { plugin_id: 5, plugin_name: 'Info', severity: 0 }] });
+        if (p === '/scans/3/hosts/2') return J({ vulnerabilities: [{ plugin_id: 111, plugin_name: 'Apache desatualizado', severity: 4 }, { plugin_id: 222, plugin_name: 'SSL fraco', severity: 2 }] });
+        if (p === '/plugins/plugin/111') return J({ attributes: [{ attribute_name: 'cve', attribute_value: 'CVE-2021-41773' }, { attribute_name: 'cvss3_base_score', attribute_value: '9.8' }, { attribute_name: 'solution', attribute_value: 'Atualizar o Apache.' }] });
+      }
+      if (u.hostname === 'graph.microsoft.com') {
+        assert.strictEqual(o.headers.authorization, 'Bearer GR');
+        if (p.endsWith('/security/secureScores')) return J({ value: [{ currentScore: 40, maxScore: 100, createdDateTime: '2026-11-30T00:00:00Z', controlScores: [{ controlName: 'MFA', score: 0, scoreInPercentage: 0 }] }] });
+        if (p.endsWith('/secureScoreControlProfiles')) return J({ value: [{ id: 'MFA', title: 'Exigir MFA', maxScore: 10 }] });
+        if (p.endsWith('/users')) return J({ value: [
+          { id: 'u1', displayName: 'Ana', userPrincipalName: 'ana@x.com', accountEnabled: true, userType: 'Member', createdDateTime: '2020-01-01T00:00:00Z', signInActivity: { lastSignInDateTime: new Date().toISOString() } },
+          { id: 'u2', displayName: 'Beto', userPrincipalName: 'beto@x.com', accountEnabled: true, userType: 'Member', createdDateTime: '2020-01-01T00:00:00Z', signInActivity: { lastSignInDateTime: '2025-01-01T00:00:00Z' } },
+          { id: 'u3', displayName: 'Guest', userPrincipalName: 'g#EXT#@x.com', mail: 'g@y.com', accountEnabled: true, userType: 'Guest', createdDateTime: '2026-01-01T00:00:00Z' }] });
+        if (p.endsWith('/userRegistrationDetails')) return J({ value: [{ id: 'u1', isMfaRegistered: true }, { id: 'u2', isMfaRegistered: false, methodsRegistered: [] }] });
+        if (p.endsWith('/directoryRoles')) return J({ value: [] });
+        if (p.endsWith('/riskyUsers')) return J({ error: { code: 'Forbidden' } }, 403);
+      }
+      throw new Error('inesperado ' + url);
+    };
+    const C = require('../server/cloud');
+    const so = await C.pull('sophos', { url: 'https://sfos.x', user: 'api', password: 'x' }, [], {});
+    const s0 = so.results[0];
+    assert.deepStrictEqual([so.errors.length, s0.kind, s0.summary.version, s0.summary.rules.anyAny, s0.summary.rules.disabled, s0.summary.rules.noLog, s0.summary.vpn.down, s0.sheets.interfaces.rows[0]['Faixa de IP']], [0, 'firewall', 'API 2000.1', 1, 1, 1, 1, '10.1.1.1/24']);
+    ok('Sophos Firewall (API XML): interfaces, regra qualquer → qualquer, regra desativada, sem log e VPN fora');
+    const mk = (await C.pull('meraki', { apiKey: 'MK', licenseDays: 30 }, [], {})).results[0];
+    const mrec = mk.sheets.recommendations.rows.map((r) => r.Item);
+    assert.deepStrictEqual([mk.summary.device, mk.summary.interfaces.down, mk.summary.gateways.down, mk.summary.vpn.down, mk.summary.vpn.total, mk.summary.licenses.soon, mk.summary.rules.anyAny, mk.summary.rules.total], ['ACME', 1, 1, 1, 2, 1, 2, 2]);
+    assert.ok(mrec.includes('Equipamentos') && !mrec.includes('Interfaces')); ok('Cisco Meraki: equipamento offline, uplink com falha, AutoVPN fora, licença vencendo e regras L3 (sem a regra padrão)');
+    const pv = await C.pull('proxmox', { url: 'pve.x', tokenId: 'leitura@pve!book', tokenSecret: 'S3' }, ['servers', 'storage', 'tenant'], {});
+    const pvs = pv.results.find((r) => r.kind === 'servers').rows;
+    assert.deepStrictEqual(pvs.map((r) => [r.Name, r['IP Address'], r['Operating System'], r.Status, r['Memory (MB)']]), [['ct-dns', '', 'Contêiner LXC (debian)', 'stopped', '512'], ['srv-app', '10.0.0.5', 'Linux', 'running', '8192']]);
+    assert.ok(pv.results.find((r) => r.kind === 'storage').rows[0].Used === '40 GB' && /PVE-CL \(com quórum\)/.test(pv.results.find((r) => r.kind === 'tenant').rows[0].Cluster) && !pv.errors.length);
+    ok('Proxmox: VMs e contêineres (sem templates), IP pelo guest agent, storage e cluster com quórum');
+    const ks = await C.pull('k8s', { url: 'https://k8s.x', token: 'KT', name: 'prd' }, ['servers', 'tenant', 'baseline'], {});
+    const kn = ks.results.find((r) => r.kind === 'servers').rows; const kt = ks.results.find((r) => r.kind === 'tenant').rows[0];
+    assert.deepStrictEqual([kn[0].Host, kn[0]['Memory (MB)'], kn[1].Status, kn[1]['Memory (MB)'], kt['Nós'], kt['Pods com problema'].startsWith('1:'), kt['Deployments incompletos'].startsWith('1:')], ['control-plane', '16384', 'NotReady', '32768', '2 (1 prontos)', true, true]);
+    ok('Kubernetes: nós (papel, memória, NotReady), pods em CrashLoop e deployments incompletos');
+    const hv = await C.pull('hyperv', { hosts: 'hv1.x, hv2.x', user: 'leitura', password: 'pw', port: 5986 }, ['servers'], {});
+    const hr = hv.results[0].rows;
+    assert.deepStrictEqual(hr.map((r) => [r.Name, r.Status, r.CPUs, r['Memory (MB)'], r['IP Address']]), [['SRV-OLD', 'stopped', '', '', ''], ['SRV-WEB', 'running', '4', '8192', '10.0.0.9']]);
+    assert.ok(hv.errors.length === 1 && /hv2\.x: Access is denied/.test(hv.errors[0].message)); ok('Hyper-V (WinRM): VMs com CPU/memória da configuração atual (snapshot fica de fora), IP do convidado e host sem acesso vira aviso');
+    const vo = (await C.pull('veeamone', { url: 'https://vone.x:1239', user: 'u', password: 'p' }, [], { from: '2026-11-01', to: '2026-11-30' })).results[0];
+    assert.deepStrictEqual([vo.kind, vo.summary.alarms.active, vo.summary.alarms.errors, vo.summary.alarms.period, vo.sheets.alarms.rows.length, vo.sheets.recommendations.rows[0].Prioridade], ['backupjobs', 2, 1, 2, 3, 'Alta']);
+    ok('Veeam ONE: alarmes ativos/resolvidos (API v2.2), pontos de atenção e versões sem jobs não quebram');
+    const az = await C.pull('asr', { tenantId: 'T', clientId: 'C', clientSecret: 'S', subscriptionIds: 'S1' }, [], { from: '2026-11-01', to: '2026-11-30' });
+    const a0 = az.results[0]; const arec = a0.sheets.recommendations.rows.map((r) => r.Item);
+    assert.deepStrictEqual([az.errors.length, a0.summary.sessions.total, a0.summary.sessions.fail, a0.summary.jobs.total, a0.summary.jobs.failing], [0, 2, 1, 3, 2]);
+    assert.ok(arec.includes('vm-erp') && arec.includes('vm-db') && /GeoRedundant · 2 TB usados/.test(a0.sheets.repos.rows[0].Camada)); ok('Azure Recovery Services: itens protegidos, jobs do período, Site Recovery crítico e uso do cofre');
+    const cs = (await C.pull('crowdstrike', { clientId: 'a', clientSecret: 'b' }, [], {})).results[0];
+    assert.deepStrictEqual([cs.kind, cs.summary.total, cs.summary.agents, cs.sheets.vulns.rows[0].CVE, cs.sheets.vulns.rows[0]['Sistemas afetados'], cs.sheets.vulns.rows[0]['Ação sugerida']], ['vulns', 2, 2, 'CVE-2024-1', '2 — srv1, srv2', 'Atualizar OpenSSL']);
+    ok('CrowdStrike Falcon (Spotlight): CVEs abertos agrupados com os hosts afetados');
+    const tn = (await C.pull('tenable', { url: 'https://nessus.x', accessKey: 'A', secretKey: 'B' }, [], {})).results[0];
+    assert.deepStrictEqual([tn.summary.periodLabel, tn.summary.total, tn.sheets.vulns.rows[0].CVE, tn.sheets.vulns.rows[0].CVSS, tn.sheets.vulns.rows[0]['Sistemas afetados'].startsWith('2 —'), tn.sheets.vulns.rows[1].Vulnerabilidade], ['scan "Mensal"', 2, 'CVE-2021-41773', '9.8', true, 'SSL fraco']);
+    ok('Tenable/Nessus: último scan concluído, plugins por host (informativos fora) e CVE/CVSS dos mais graves');
+    const ss = await C.pull('securescore', { tenantId: 'T', clientId: 'C', clientSecret: 'S' }, ['score'], {});
+    assert.deepStrictEqual(ss.results.map((r) => r.kind), ['score', 'score_recs']); assert.strictEqual(ss.results[0].rows[0]['Pontuação'], '40');
+    const en = await C.pull('entra', { tenantId: 'T', clientId: 'C', clientSecret: 'S', inactiveDays: 90 }, ['identity'], {});
+    const ek = (k) => en.results.find((r) => r.kind === k);
+    assert.deepStrictEqual([ek('entra_inactive').rows.map((r) => r['Usuário']), ek('entra_guests').rows.length, ek('m365_mfa').rows.map((r) => r['Usuário']), ek('entra_summary').rows[0]['Convidados']], [['beto@x.com'], 1, ['beto@x.com'], '1']);
+    assert.ok(en.errors.some((e) => /P2/.test(e.message))); ok('Secure Score e Entra ID: pontuação, contas inativas, convidados, sem MFA e aviso de usuários em risco (sem P2)');
+  }
+
+  // API genérica (REST): autenticação, corpo com o período, lista, paginação, mapeamento, CSV e destino Vulnerabilidades
+  {
+    const J = (o, st = 200, ct = 'application/json') => new Response(typeof o === 'string' ? o : JSON.stringify(o), { status: st, headers: { 'content-type': ct } });
+    let posted = null, desde = null;
+    global.fetch = async (url, o = {}) => {
+      const u = new URL(String(url));
+      if (u.hostname === 'api.x') {
+        assert.strictEqual(o.headers['x-api-key'], 'K1'); assert.strictEqual(o.headers['x-tenant'], 'acme');
+        if (u.pathname === '/hosts' && !u.searchParams.get('page')) { desde = u.searchParams.get('desde'); return J({ meta: { next: '/hosts?page=2' }, result: { rows: [{ hostname: 'srv-a', net: { ips: ['10.0.0.1', '10.0.0.2'] }, os: { name: 'Ubuntu', ver: '22.04' }, tags: [{ n: 'prd' }, { n: 'web' }] }] } }); }
+        if (u.pathname === '/hosts') return J({ meta: {}, result: { rows: [{ hostname: 'srv-b', net: { ips: [] }, os: { name: 'Windows', ver: '2022' }, tags: [] }] } });
+        if (u.pathname === '/vulns') { posted = { method: o.method, body: o.body, ct: o.headers['content-type'] }; return J([{ id: 'CVE-2024-9', sev: 'High', score: 8.1, asset: 'srv-a' }, { id: 'CVE-2024-9', sev: 'High', asset: 'srv-b' }]); }
+        if (u.pathname === '/export.csv') return J('Nome;Local;Qtde\nImpressora 1;Matriz;3\nImpressora 2;Filial;1\n', 200, 'text/csv');
+      }
+      if (u.hostname === 'api.y') return J({ error: 'x' }, 401);
+      throw new Error('inesperado ' + url);
+    };
+    const C = require('../server/cloud');
+    const base = { url: 'https://api.x/hosts?desde={from}', auth: 'header', headerName: 'X-Api-Key', token: 'K1', headers: 'X-Tenant: acme', listPath: 'result.rows', nextPath: 'meta.next' };
+    const t = await C.test('restapi', Object.assign({}, base, { mapping: 'Name = hostname' }));
+    assert.ok(t.ok && t.fields.includes('net.ips') && t.fields.includes('tags[0].n') && /Name = "srv-a"/.test(t.message)); ok('API genérica: teste mostra os campos do 1º item e o valor de cada coluna mapeada');
+    const sv = await C.pull('restapi', Object.assign({}, base, { dest: 'servers', mapping: 'Name = hostname\nIP Address = net.ips\nOperating System = {os.name} {os.ver}\n# comentário\nDescription = tags[*].n\nLocation = "Matriz"\nStatus = ' }), [], { from: '2026-11-01', to: '2026-11-30' });
+    const r0 = sv.results[0]; assert.strictEqual(desde, '2026-11-01');
+    assert.deepStrictEqual([r0.kind, r0.summary.dest, r0.summary.menu, r0.summary.section, r0.sheets.data.kind, r0.sheets.data.fields], ['generic', 'servers', 'On-Premises', 'Servidores', 'servers', ['Name', 'IP Address', 'Operating System', 'Description', 'Location']]);
+    assert.deepStrictEqual(r0.sheets.data.rows.map((r) => [r.Name, r['IP Address'], r['Operating System'], r.Description, r.Location]), [['srv-a', '10.0.0.1, 10.0.0.2', 'Ubuntu 22.04', 'prd, web', 'Matriz'], ['srv-b', '', 'Windows 2022', '', 'Matriz']]);
+    ok('API genérica: cabeçalhos, {from} na URL, lista por caminho, próxima página e mapeamento (caminho, lista, modelo, texto fixo)');
+    const vu = (await C.pull('restapi', { url: 'https://api.x/vulns', method: 'POST', body: '{"de":"{from}","ate":"{to}"}', auth: 'header', headerName: 'X-Api-Key', token: 'K1', headers: 'X-Tenant: acme', dest: 'vulns', mapping: 'CVE = id\nSeveridade = sev\nCVSS = score\nHost = asset' }, [], { from: '2026-11-01', to: '2026-11-30' })).results[0];
+    assert.deepStrictEqual([posted.method, posted.body, posted.ct, vu.kind, vu.summary.total, vu.sheets.vulns.rows[0]['Sistemas afetados'], vu.sheets.vulns.rows[0].Severidade], ['POST', '{"de":"2026-11-01","ate":"2026-11-30"}', 'application/json', 'vulns', 1, '2 — srv-a, srv-b', 'Alta']);
+    ok('API genérica: POST com o período no corpo e destino Vulnerabilidades (um CVE por linha)');
+    const cs = (await C.pull('restapi', Object.assign({}, base, { url: 'https://api.x/export.csv', listPath: '', nextPath: '', dest: 'raw', menu: 'Impressão', section: 'Impressoras' }), [], {})).results[0];
+    assert.deepStrictEqual([cs.summary.menu, cs.summary.section, cs.sheets.data.rows.length, cs.sheets.data.rows[1].Local], ['Impressão', 'Impressoras', 2, 'Filial']); ok('API genérica: CSV com ";" sem mapeamento vira tabela livre no menu escolhido');
+    assert.match((await C.test('restapi', { url: 'https://api.y/x', auth: 'bearer', token: 'T' })).message, /recusou o acesso \(401\)/); ok('API genérica: acesso negado vira mensagem clara');
+    assert.match((await C.test('restapi', { url: 'https://api.y/x', auth: 'bearer' })).message, /Informe o token/); ok('API genérica: autenticação incompleta é avisada antes de chamar a API');
+    { const R = require('../server/cloud/restapi');
+      assert.deepStrictEqual(R._parseMapping('Hora: início = start\nNome: name\nURL = "http://x"'), [['Hora: início', 'start'], ['Nome', 'name'], ['URL', '"http://x"']]);
+      assert.deepStrictEqual(R._csv('Nome;Obs\n"a;b";"diz ""oi"""\nc;d\n'), [{ Nome: 'a;b', Obs: 'diz "oi"' }, { Nome: 'c', Obs: 'd' }]);
+      for (const u of ['http://169.254.169.254/latest/meta-data/', 'http://metadata.google.internal/x', 'http://[fd00:ec2::254]/', 'file:///etc/passwd'])
+        await assert.rejects(R._guard(u), /metadados|http/, u);
+      ok('API genérica: mapeamento com ":" no nome, CSV com aspas, metadados da cloud e file:// bloqueados'); }
+  }
+
 
   // AWS
   mock((url, o) => {
@@ -1259,6 +1541,14 @@ async function main() {
   const zt = (await cloudIdx.pull('azure', { tenantId: 't3', clientId: 'c', clientSecret: 's' }, ['network'])).results.find((s) => s.kind === 'topology').topology;
   assert.deepStrictEqual([zt.networks[0].gateways.map((g) => g.type).join(','), zt.networks[0].subnets.map((s) => s.name).join(','), zt.links.map((l) => l.type).sort().join(',')], ['VPN / ExpressRoute GW,NAT GW', 'snet-app', 'peering,vpn']); ok('Azure: topologia com GatewaySubnet como gateway, NAT, peering e VPN do gateway');
 
+  {
+    const RT = require('../server/cloud/topology');
+    assert.deepStrictEqual(RT.routeInfo([{ dest: '10.0.0.0/16', target: 'local' }, { dest: '0.0.0.0/0', target: 'nat-1', name: 'nat-prd' }, { dest: '192.168.0.0/16', target: 'vgw-9' }]), { egress: 'nat', via: 'nat-prd', private: ['vpn'] });
+    assert.deepStrictEqual(['igw-1', 'ocid1.natgateway.oc1..x', 'ocid1.drg.oc1..x', 'tgw-1', 'pcx-1', 'ocid1.servicegateway.oc1..x', 'VirtualAppliance', 'VirtualNetworkGateway', 'Internet', 'local', 'VnetLocal'].map(RT.routeKind),
+      ['internet', 'nat', 'hub', 'hub', 'peering', 'service', 'firewall', 'vpn', 'internet', '', '']);
+    assert.deepStrictEqual(RT.routeInfo([{ dest: '10.9.0.0/16', target: 'ocid1.drg.oc1..x' }]), { egress: 'none', via: '', private: ['hub'] });
+    assert.deepStrictEqual(zt.networks[0].subnets.map((x) => x.egress), ['nat']); ok('topologia: caminho de cada subnet pela rota padrão (internet, NAT, VPN, DRG/TGW, firewall) e pelas rotas privadas; Azure com NAT Gateway');
+  }
   // ── VMware vCenter (menu On-Premises) ──
   const vcHits = [];
   const vcFetch = (style) => { global.fetch = async (url, o = {}) => {

@@ -27,6 +27,9 @@
       ociExportParts: ['network_vcn', 'all_resources', 'compute', 'block_volumes', 'object_storage_buckets', 'block_volumes_backups', 'security_cloud_guards'],
       ociExportOthers: false,     // demais CSVs do export (identidade, limites, rotas…)
       zipNewSections: true,       // ZIP: arquivo sem seção no book cria seção nova (false = vem desmarcado na revisão)
+      emptyNotice: true,          // fonte sem dados no período (0 chamados/alertas/execuções): aviso "Nenhum … no período" no book
+      firewallRules: true,        // FortiGate/pfSense: a planilha de regras vem marcada na revisão (pode ser longa)
+      glpiSlaHours: 0,            // GLPI: prazo padrão (horas) para chamados sem SLA; 0 = só o SLA configurado no GLPI
       // revisão da importação (sync e ZIP): como os dados entram no book. Cada importação guarda o que foi usado.
       review: { kpi: true, charts: true, note: false, texts: true }
     }

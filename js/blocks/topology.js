@@ -193,7 +193,179 @@
     return '#' + [ch(n >> 16), ch((n >> 8) & 255), ch(n & 255)].map((v) => v.toString(16).padStart(2, '0')).join('');
   }
 
+  // ── Detalhado das clouds: tudo dentro da zona da cloud; cada subnet mostra o caminho (rota padrão) e cada rede
+  //    liga às saídas que usa (Internet Gateway, NAT, VPN, DRG/Transit Gateway, firewall) — e só elas saem da zona ──
+  const PATH = {
+    internet: ['Internet', '#4b5170', '#eef0f6'], nat: ['NAT', '#b86e00', '#fff3df'], vpn: ['VPN', '#c23b6c', '#fdf0f4'],
+    hub: ['Hub', '#5E3FE1', '#f0ecff'], peering: ['Peering', '#00845f', '#e6f7f2'], firewall: ['Firewall', '#b3261e', '#fdecea'],
+    service: ['Serviços', '#0b6fa4', '#e7f3fa'], none: ['Isolada', '#8a91ad', '#f2f3f8']
+  };
+  const EXIT = {
+    'x:internet': ['INTERNET GATEWAY', 'internet'], 'x:nat': ['NAT GATEWAY', 'nat'], 'x:fw': ['FIREWALL / NVA', 'firewall'],
+    'x:svc': ['SERVICE GATEWAY', 'service'], 'x:vpn': ['VPN GATEWAY', 'vpn']
+  };
+  /** Caminhos de uma rede: pela rota de cada subnet (sincronização nova) ou, sem rotas, pelos gateways e ligações. */
+  function netPaths(n, m) {
+    const subs = n.subnets || []; const ls = (m.links || []).filter((l) => l.a === n.id || l.b === n.id); const other = (l) => (l.a === n.id ? l.b : l.a);
+    const out = new Set(); const routed = subs.some((s) => s.egress);
+    if (routed) subs.forEach((s) => { if (s.egress && s.egress !== 'none') out.add(s.egress); (s.private || []).forEach((k) => out.add(k)); });
+    else {
+      if (ls.some((l) => l.type === 'internet')) out.add('internet');
+      if ((n.gateways || []).some((g) => /NAT/i.test(g.type))) out.add('nat');
+      if ((n.gateways || []).some((g) => /Firewall/i.test(g.type))) out.add('firewall');
+    }
+    if (ls.some((l) => other(l) === 'onprem')) out.add('vpn');
+    out.delete('peering');
+    return out;
+  }
+  function zone(d, pos, frag) {
+    const m = d.model || {};
+    const hidden = new Set(d.hidden || []);
+    const nets = (m.networks || []).filter((n) => !hidden.has(n.id)).slice(0, 80);
+    if (!nets.length) return null;
+    const ids = new Set(nets.map((n) => n.id));
+    const hubById = Object.fromEntries((m.hubs || []).map((x) => [x.id, x]));
+    const name = Object.fromEntries((m.networks || []).map((n) => [n.id, n.name]));
+    const accent = COLOR[d.provider] || '#5E3FE1';
+    const edges = []; const outer = [];
+    // saídas usadas por cada rede
+    const exits = {}; const useExit = (k, n) => { (exits[k] = exits[k] || new Set()).add(n.id); };
+    const hubKids = {};
+    nets.forEach((n) => {
+      const p = netPaths(n, m);
+      if (p.has('internet')) { useExit('x:internet', n); edges.push({ a: n.id, b: 'x:internet', type: 'internet', nolabel: true }); }
+      if (p.has('nat')) { useExit('x:nat', n); edges.push({ a: n.id, b: 'x:nat', type: 'nat', nolabel: true }); }
+      if (p.has('firewall')) { useExit('x:fw', n); edges.push({ a: n.id, b: 'x:fw', type: 'auto' }); }
+      if (p.has('service')) { useExit('x:svc', n); edges.push({ a: n.id, b: 'x:svc', type: 'auto' }); }
+      const direct = (m.links || []).filter((l) => (l.a === n.id || l.b === n.id) && (l.a === 'onprem' || l.b === 'onprem'));
+      if (direct.length) { useExit('x:vpn', n); edges.push({ a: n.id, b: 'x:vpn', type: 'vpn', nolabel: true }); direct.forEach((l) => outer.push({ a: 'x:vpn', b: 'onprem', type: l.type === 'dedicated' ? 'dedicated' : 'vpn', label: l.label })); }
+    });
+    (m.links || []).forEach((l) => {
+      const [hb, o] = hubById[l.a] ? [l.a, l.b] : hubById[l.b] ? [l.b, l.a] : [null, null];
+      if (!hb) return;
+      if (ids.has(o)) { (hubKids[hb] = hubKids[hb] || new Set()).add(o); edges.push({ a: o, b: hb, type: 'auto' }); }
+      if (o === 'onprem') outer.push({ a: hb, b: 'onprem', type: l.type === 'dedicated' ? 'dedicated' : 'vpn', label: l.label });
+    });
+    const hubs = (m.hubs || []).filter((x) => hubKids[x.id] || outer.some((l) => l.a === x.id));
+    if (exits['x:internet']) outer.push({ a: 'x:internet', b: 'internet', type: 'internet', label: 'Internet' });
+    if (exits['x:nat']) outer.push({ a: 'x:nat', b: 'internet', type: 'internet', label: 'Saída NAT' });
+    if (exits['x:fw']) outer.push({ a: 'x:fw', b: 'internet', type: 'internet', label: 'Saída filtrada' });
+    const exitIds = ['x:internet', 'x:nat', 'x:fw', 'x:svc'].filter((k) => exits[k]);
+    const rightIds = [...(exits['x:vpn'] ? ['x:vpn'] : []), ...hubs.map((x) => x.id)];
+    const hasNet = outer.some((l) => l.b === 'internet'), hasOn = outer.some((l) => l.b === 'onprem');
+    // medidas
+    const CW = 244, G = 18, ZP = 22, XW = 128, XH = 74, EW = 132, EH = 78;
+    const cols = Math.max(1, Math.min(4, nets.length));
+    const exitN = exitIds.length + rightIds.length;
+    const title0 = (PROV_NAME[d.provider] || 'Cloud') + (d.account ? ' · ' + d.account : '');
+    const HW = Math.min(300, Math.max(150, 50 + title0.length * 7.4)); // cabeçalho à esquerda das saídas (as linhas da internet não passam por cima)
+    const innerW = Math.max(cols * CW + (cols - 1) * G, HW + 24 + exitN * XW + (exitN - 1) * 26, 560);
+    const Wt = innerW + 2 * ZP + 2 * PAD;
+    const out = [];
+    const zx = PAD, zw = Wt - 2 * PAD;
+    let y = PAD;
+    // fora da zona: Internet (esquerda) e on-premises (direita)
+    const extY = y;
+    if (hasNet || hasOn) y += EH + 46;
+    const zy = y;
+    // cabeçalho da zona (a "raiz"): nuvem + nome da cloud + regiões
+    const dcs = [...new Set((m.hubs || []).map((x) => x.region).concat(nets.map((n) => n.region)).filter(Boolean))];
+    const title = (PROV_NAME[d.provider] || 'Cloud') + (d.account ? ' · ' + d.account : '');
+    const hw = Math.max(150, 46 + title.length * 7.4, 46 + Math.min(dcs.join(' · ').length, 60) * 5.4);
+    const hy = zy + 30 + 74 / 2 - 22;
+    pos.root = { x: zx + 14, y: hy + 2, w: hw, h: 38 };
+    frag.root = ICON.cloud(zx + 16, hy, 34, accent)
+      + `<text x="${zx + 58}" y="${hy + 18}" font-size="13" font-weight="800" fill="#1f2547">${esc(cut(title, 40))}</text>`
+      + (dcs.length ? `<text x="${zx + 58}" y="${hy + 33}" font-size="9.5" fill="#6b7194">${esc(cut(dcs.slice(0, 4).join(' · ') + (dcs.length > 4 ? ` +${dcs.length - 4}` : ''), 60))}</text>` : '');
+    out.push(frag.root);
+    // linha das saídas (dentro da zona, no alto): internet/NAT/firewall à esquerda, VPN e hubs à direita
+    const xy = zy + 30;
+    const all = [...exitIds, ...rightIds];
+    const rowW = all.length * XW + (all.length - 1) * 26;
+    let xx = Math.max(zx + ZP + HW + 24, zx + zw / 2 - rowW / 2);
+    const exitArt = (id, x0) => {
+      let label, sub, col, icon;
+      if (EXIT[id]) {
+        const [t, k] = EXIT[id]; col = PATH[k][1]; label = t;
+        const nn = exits[id].size; sub = `${nn} rede${nn > 1 ? 's' : ''}`;
+        const gwNames = [...new Set(nets.filter((n) => exits[id].has(n.id)).flatMap((n) => (n.subnets || []).filter((s) => s.egress === k && s.via).map((s) => s.via)))];
+        if (gwNames.length === 1) sub = cut(gwNames[0], 20) + ' · ' + sub;
+        icon = k === 'internet' ? ICON.globe(x0 + XW / 2 - 14, xy + 6, 28, col) : k === 'vpn' ? ICON.lock(x0 + XW / 2 - 12, xy + 6, 26, col)
+          : k === 'firewall' && EQ.firewall ? EQ.firewall[2](x0 + XW / 2 - 15, xy + 4, 30, col) : k === 'service' ? ICON.cloud(x0 + XW / 2 - 16, xy + 2, 32, col)
+            : `<rect x="${x0 + XW / 2 - 18}" y="${xy + 8}" width="36" height="24" rx="5" fill="${col}"/><text x="${x0 + XW / 2}" y="${xy + 24}" font-size="10" font-weight="800" text-anchor="middle" fill="#fff">NAT</text>`;
+      } else {
+        const hb = hubById[id]; col = '#0b6fa4'; label = String(hb.type || 'HUB').toUpperCase(); sub = hb.name;
+        icon = ICON.switch(x0 + 34, xy + 12, XW - 76, col);
+      }
+      return `<rect x="${x0}" y="${xy}" width="${XW}" height="${XH}" rx="10" fill="#fff" stroke="${col}" stroke-opacity=".45"/>` + icon
+        + `<text x="${x0 + XW / 2}" y="${xy + 50}" font-size="8.8" font-weight="800" text-anchor="middle" letter-spacing=".04em" fill="${col}">${esc(cut(label, 22))}</text>`
+        + `<text x="${x0 + XW / 2}" y="${xy + 64}" font-size="9.5" text-anchor="middle" fill="#4b5170">${esc(cut(sub, 24))}</text>`;
+    };
+    all.forEach((id) => { pos[id] = { x: xx, y: xy, w: XW, h: XH }; frag[id] = exitArt(id, xx); out.push(frag[id]); xx += XW + 26; });
+    // externos, acima do centro das saídas de cada lado
+    const midOf = (list) => { const ps = list.map((k) => pos[k]).filter(Boolean); return ps.length ? (Math.min(...ps.map((p) => p.x)) + Math.max(...ps.map((p) => p.x + p.w))) / 2 : zx + zw / 2; };
+    const ext = (id, cx, label, sub, art) => { const x0 = cx - EW / 2; pos[id] = { x: x0, y: extY, w: EW, h: EH }; frag[id] = art(x0) + `<text x="${cx}" y="${extY + 58}" font-size="11.5" font-weight="700" text-anchor="middle" fill="#1f2547">${esc(label)}</text>` + (sub ? `<text x="${cx}" y="${extY + 72}" font-size="9.5" text-anchor="middle" fill="#6b7194">${esc(cut(sub, 26))}</text>` : ''); out.push(frag[id]); };
+    let ix = hasNet ? midOf(exitIds.length ? exitIds : all) : 0, ox = hasOn ? midOf(rightIds.length ? rightIds : all) : 0;
+    if (hasNet && hasOn && Math.abs(ix - ox) < EW + 30) { const c = (ix + ox) / 2; ix = c - EW / 2 - 20; ox = c + EW / 2 + 20; }
+    if (hasNet) ext('internet', ix, 'Internet', '', (x0) => ICON.globe(x0 + EW / 2 - 20, extY + 4, 40, '#4b5170'));
+    if (hasOn) { const kinds = [...new Set(outer.filter((l) => l.b === 'onprem').map((l) => (l.type === 'dedicated' ? String(l.label || 'Dedicado').split(' · ')[0] : 'VPN')))]; ext('onprem', ox, 'On-premises', kinds.join(', '), (x0) => (EQ.datacenter ? EQ.datacenter[2](x0 + EW / 2 - 20, extY + 4, 40, EQ.datacenter[1]) : ICON.server(x0 + EW / 2 - 18, extY + 6, 36, '#3d4466'))); }
+    // redes: cartões com a lista de subnets e o caminho de cada uma
+    const MAXS = 6;
+    const cardH = (n) => { const s = (n.subnets || []).length; const peer = (m.links || []).some((l) => l.type === 'peering' && (l.a === n.id || l.b === n.id)); return 46 + Math.min(s, MAXS) * 17 + (s > MAXS ? 14 : 0) + (peer ? 18 : 0) + 6; };
+    const card = (n, nx, ry) => {
+      const subs = n.subnets || []; const H = cardH(n);
+      pos[n.id] = { x: nx, y: ry, w: CW, h: H };
+      let c = `<rect x="${nx}" y="${ry}" width="${CW}" height="${H}" rx="9" fill="#fff" stroke="#cfd5e6"/><rect x="${nx}" y="${ry}" width="${CW}" height="4" rx="2" fill="${accent}"/>`
+        + ICON[roleOf(n)](nx + 10, ry + 12, 20, accent)
+        + `<text x="${nx + 38}" y="${ry + 23}" font-size="11.5" font-weight="700" fill="#1f2547">${esc(cut(n.name, 24))}</text>`
+        + `<text x="${nx + 38}" y="${ry + 37}" font-size="9.5" fill="#6b7194">${esc(cut([n.cidr, n.group].filter(Boolean).join(' · '), 34))}</text>`;
+      subs.slice(0, MAXS).forEach((s, i) => {
+        const yy = ry + 52 + i * 17;
+        const hubT = hubs[0] ? String(hubs[0].type).replace(/Transit Gateway/i, 'TGW') : 'Hub';
+        const short = (x) => (x === 'hub' ? hubT : x === 'service' ? 'SGW' : x === 'firewall' ? 'FW' : PATH[x][0]);
+        const eg = s.egress || (s.public === true ? 'internet' : '');
+        const priv = (s.private || []).filter((x) => x !== eg && PATH[x]);
+        // sem rota padrão mas com rotas privadas (ex.: só on-premises pelo DRG): a etiqueta mostra esse caminho
+        const k = eg === 'none' && priv.length ? priv[0] : eg;
+        const rest = eg === 'none' && priv.length ? priv.slice(1) : priv;
+        const [, fg, bg] = k ? PATH[k] : ['', '#8a91ad', '#f2f3f8'];
+        const pill = k ? [short(k), ...rest.map(short)].join(' · ') : '';
+        c += `<text x="${nx + 12}" y="${yy + 3}" font-size="9.5" fill="#1f2547">${esc(cut(s.name, 15))}</text><text x="${nx + 92}" y="${yy + 3}" font-size="8.8" fill="#8a91ad">${esc(cut(s.cidr, 15))}</text>`;
+        if (pill) { const w = Math.min(78, 12 + pill.length * 4.5); c += `<rect x="${nx + CW - 8 - w}" y="${yy - 7}" width="${w}" height="13" rx="6.5" fill="${bg}"/><text x="${nx + CW - 8 - w / 2}" y="${yy + 2.4}" font-size="8" font-weight="700" text-anchor="middle" fill="${fg}">${esc(cut(pill, 16))}</text>`; }
+      });
+      let fy = ry + 52 + Math.min(subs.length, MAXS) * 17;
+      if (subs.length > MAXS) { c += `<text x="${nx + 12}" y="${fy + 2}" font-size="9" fill="#8a91ad">+ ${subs.length - MAXS} subnet(s)</text>`; fy += 14; }
+      const peers = (m.links || []).filter((l) => l.type === 'peering' && (l.a === n.id || l.b === n.id)).map((l) => name[l.a === n.id ? l.b : l.a]).filter(Boolean);
+      if (peers.length) c += `<text x="${nx + 12}" y="${fy + 4}" font-size="9" font-weight="600" fill="#00845f">↔ ${esc(cut(peers.join(', '), 34))}</text>`;
+      if (!subs.length) c += `<text x="${nx + 12}" y="${ry + 56}" font-size="9" fill="#8a91ad">sem subnets</text>`;
+      out.push(c); frag[n.id] = c;
+    };
+    let ry = xy + XH + 54;
+    const gx = zx + zw / 2 - (cols * CW + (cols - 1) * G) / 2;
+    for (let r = 0; r * cols < nets.length; r++) {
+      const row = nets.slice(r * cols, r * cols + cols);
+      row.forEach((n, i) => card(n, gx + i * (CW + G), ry));
+      ry += Math.max(...row.map(cardH)) + 30;
+    }
+    const zh = ry - zy - 8;
+    frag.zone = { ids: ['root', ...all, ...nets.map((n) => n.id)], color: accent };
+    const zoneBox = `<rect x="${zx}" y="${zy}" width="${zw}" height="${zh}" rx="16" fill="${accent}" fill-opacity=".035" stroke="${accent}" stroke-opacity=".55" stroke-width="1.6" stroke-dasharray="7 5"/>`;
+    // ligações: rede → saída (sem rótulo; a cor diz o caminho) e saída → internet / on-premises (com rótulo)
+    edges.concat(outer).forEach((l) => frag.edges.push([l.a, l.b, l.type, l.label, l.nolabel]));
+    (m.links || []).forEach((l) => { if (l.type === 'peering' && ids.has(l.a) && ids.has(l.b)) frag.edges.push([l.a, l.b, 'peering']); });
+    const L1 = linksSvg(edges, pos, true, false, null, false, true);
+    const L2 = linksSvg(dedupe(outer), pos, true, false, null, false, false);
+    // legenda: caminhos
+    const ly = ry + 8; let lx = PAD; let legend = `<text x="${lx}" y="${ly + 1}" font-size="10" font-weight="700" fill="#6b7194">Caminho da subnet:</text>`; lx += 104;
+    const usedK = new Set(nets.flatMap((n) => (n.subnets || []).flatMap((s) => [s.egress === 'none' && (s.private || []).length ? '' : s.egress || (s.public === true ? 'internet' : ''), ...(s.private || [])]).filter(Boolean)));
+    Object.entries(PATH).filter(([k]) => usedK.has(k) || k === 'internet' || k === 'nat' || k === 'vpn').forEach(([k, [t, fg, bg]]) => { const w = 14 + t.length * 5.6; legend += `<rect x="${lx}" y="${ly - 9}" width="${w}" height="14" rx="7" fill="${bg}"/><text x="${lx + w / 2}" y="${ly + 1}" font-size="9" font-weight="700" text-anchor="middle" fill="${fg}">${t}</text>`; lx += w + 8; });
+    const more = (m.networks || []).filter((n) => !hidden.has(n.id)).length - nets.length;
+    return { W: Wt, H: ly + 16, body: zoneBox + L1.body + L2.body + out.join(''), legY: ly - 10, zone: true,
+      legend: `${legend}${more > 0 ? `<text x="${Wt - PAD}" y="${ly + 1}" font-size="10" text-anchor="end" fill="#9098b8">+ ${more} rede(s) fora do desenho</text>` : ''}` };
+  }
+  const dedupe = (ls) => { const s = new Set(); return ls.filter((l) => { const k = [l.a, l.b, l.type, l.label].join('|'); if (s.has(k)) return false; s.add(k); return true; }); };
   function tree(d, pos, frag = { edges: [] }) {
+    if (isZone(d)) return zone(d, pos, frag);
     const m = d.model || {};
     const hidden = new Set(d.hidden || []);
     const nets = (m.networks || []).filter((n) => !hidden.has(n.id)).slice(0, 80);
@@ -236,7 +408,7 @@
     // raiz
     const rootW = 96, rootX = Wt / 2 - rootW / 2, rootY = PAD;
     const dcs = [...new Set((m.hubs || []).map((x) => x.region).concat(nets.map((n) => n.region)).filter(Boolean))].slice(0, 3);
-    const isVM = d.provider === 'vmware' || d.provider === 'ovm';
+    const isVM = d.provider === 'vmware' || !!(BT.data.providers[d.provider] || {}).onprem;
     pos.root = { x: rootX, y: rootY - 4, w: rootW, h: 86 };
     frag.root = (isVM ? ICON.server(rootX + 14, rootY, rootW - 28, '#3d4466') : ICON.cloud(rootX + 6, rootY - 4, rootW - 12, accent))
       + `<text x="${Wt / 2}" y="${rootY + 62}" font-size="13" font-weight="700" text-anchor="middle" fill="#1f2547">${esc(PROV_NAME[d.provider] || 'Rede')}${d.account ? ' · ' + esc(d.account) : ''}</text>`
@@ -395,6 +567,7 @@
     mpls: ['🛰️ MPLS', '#8a6408', '', 2.6],
     dedicated: ['⚡ Link dedicado', '#00845f', '', 2.6],
     internet: ['🌐 Internet', '#4b5170', '2 4', 2],
+    nat: ['↗ Saída NAT', '#b86e00', '4 3', 2],
     lan: ['🔗 LAN / cabo', '#7d86ab', '', 1.8],
     backup: ['💾 Backup', '#00845f', '7 3', 2.2],
     replica: ['🔁 Replicação / cópia', '#5E3FE1', '10 4', 2.2]
@@ -488,7 +661,7 @@
       lines += `<path d="${d}" fill="none" stroke="${on ? '#d9d1ff' : '#fff'}" stroke-width="${sw + (on ? 8 : 4)}" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><path d="${d}" fill="none" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
       // no editor: faixa invisível mais larga para clicar na ligação (abre a edição de tipo e rótulo)
       if (hit && l.id) hits += `<path d="${d}" fill="none" stroke="transparent" stroke-width="14" data-link="${esc(l.id)}" style="cursor:pointer"/>`;
-      const t = l.type === 'auto' || noLabels ? '' : String(l.label || (LINK[l.type] || LINK.lan)[0].replace(/^\S+\s/, ''));
+      const t = l.type === 'auto' || noLabels || l.nolabel ? '' : String(l.label || (LINK[l.type] || LINK.lan)[0].replace(/^\S+\s/, ''));
       if (t) {
         const w = 12 + cut(t, 26).length * 5.4;
         // rótulo em cima de outro: tenta um pouco acima/abaixo
@@ -508,7 +681,9 @@
   /** Posições automáticas de tudo (topologia em árvore + faixas de itens), usadas pelo modo livre como ponto de partida. */
   function autoLayout(d) {
     const ex = extraOf(d), pos = {}, frag = { edges: [] };
-    const base = tree(d, pos, frag);
+    // Livre arrumado antes da zona da cloud: continua na árvore antiga (as posições salvas são dela)
+    const old = d.layout && Object.keys(d.layout).length && !d.zoneFree;
+    const base = tree(old ? Object.assign({}, d, { zone: false }) : d, pos, frag);
     const top = base ? ex.items.filter((i) => i.place !== 'bottom') : ex.items, bot = base ? ex.items.filter((i) => i.place === 'bottom') : [];
     const Wt = Math.max(base ? base.W : 640, rowW(top.length), rowW(bot.length));
     const T = itemsRow(top, ex.icons, Wt, PAD, pos, 60, frag);
@@ -539,11 +714,15 @@
    *  opt: viewBox (congela a área no arraste), selected (ids; áreas como "area:<id>"), selLink, editor (marca os nós),
    *  zoom (multiplica a largura). */
   // ── posições e áreas de cada estilo: Livre guarda em d.layout/d.areas; Detalhado e Compacto em d.views[estilo] ──
-  const viewRead = (d, style) => (style === 'free' ? d : (d.views && d.views[style]) || {});
+  // o Detalhado das clouds (zona com caminhos) guarda as posições à parte: as do desenho antigo (árvore) continuam lá
+  const isZone = (d) => d.provider !== 'vmware' && !(BT.data.providers[d.provider] || {}).onprem && d.zone !== false;
+  const vkey = (d, style) => (style === 'tree' && isZone(d) ? 'zone' : style);
+  const viewRead = (d, style) => (style === 'free' ? d : (d.views && d.views[vkey(d, style)]) || {});
   const viewOf = (d, style) => {
     if (style === 'free') return d;
     if (!d.views || typeof d.views !== 'object') d.views = {};
-    return d.views[style] || (d.views[style] = {});
+    const k = vkey(d, style);
+    return d.views[k] || (d.views[k] = {});
   };
   /** O usuário mexeu no desenho deste estilo (arrastou, criou área…)? Sem isso, sai o desenho automático. */
   const edited = (d, style) => { const v = viewRead(d, style); return !!((v.layout && Object.keys(v.layout).length) || areasOf(v).length); };
@@ -617,12 +796,22 @@
     // ligação só aparece com as duas pontas na tela (a "cloud" do compacto não é desenhada, mas é ponta válida)
     const endOk = (id) => P[id] && layerOn(id);
     // peering entre redes: a rede já mostra a etiqueta "↔ outra-rede"; como linha só se pedir (👁 Camadas)
-    const auto = hide.auto ? [] : frag.edges.filter(([a, b, t]) => endOk(a) && endOk(b) && (t !== 'peering' || d.showPeering)).map(([a, b, t]) => ({ a, b, type: t === 'peering' ? 'peering' : 'auto' }));
+    const auto = hide.auto ? [] : frag.edges.filter(([a, b, t]) => endOk(a) && endOk(b) && (t !== 'peering' || d.showPeering)).map(([a, b, t, label, nolabel]) => ({ a, b, type: t === 'peering' ? 'peering' : LINK[t] && t !== 'lan' ? t : 'auto', label, nolabel }));
     const manual = hide.links ? [] : ex.links.filter((l) => endOk(l.a) && endOk(l.b));
     const Lb = linksSvg(auto, P, true, false, null, style === 'tree'), Lm = linksSvg(manual, P, true, opt.editor, opt.selLink, false, !!hide.labels);
     const areaBody = areas.map((a) => areaSvg(a, opt.editor, sel.has('area:' + a.id))).join('');
+    // zona da cloud: a moldura acompanha o que está dentro dela (cabeçalho, saídas e redes) depois de arrastar
+    let zoneBody = '', zoneBox = null;
+    if (frag.zone && !hide.nets) {
+      const zs = frag.zone.ids.filter((id) => P[id] && layerOn(id) && pos[id].h > 0).map((id) => P[id]);
+      if (zs.length) {
+        const zx0 = Math.min(...zs.map((b) => b.x)) - 16, zy0 = Math.min(...zs.map((b) => b.y)) - 12, zx1 = Math.max(...zs.map((b) => b.x + b.w)) + 16, zy1 = Math.max(...zs.map((b) => b.y + b.h)) + 18;
+        zoneBox = { x: zx0, y: zy0, w: zx1 - zx0, h: zy1 - zy0 };
+        zoneBody = `<rect x="${Math.round(zx0)}" y="${Math.round(zy0)}" width="${Math.round(zx1 - zx0)}" height="${Math.round(zy1 - zy0)}" rx="16" fill="${frag.zone.color}" fill-opacity=".035" stroke="${frag.zone.color}" stroke-opacity=".55" stroke-width="1.6" stroke-dasharray="7 5"/>`;
+      }
+    }
     // a cloud tem o nome mais largo que o ícone: entra na área do desenho
-    const boxes = shown.map((id) => (id === 'root' ? { x: P[id].x - 70, y: P[id].y, w: P[id].w + 140, h: P[id].h } : P[id])).concat(areas.map((a) => ({ x: a.x, y: a.y - 12, w: a.w, h: a.h + 12 })));
+    const boxes = shown.map((id) => (id === 'root' && !frag.zone ? { x: P[id].x - 70, y: P[id].y, w: P[id].w + 140, h: P[id].h } : P[id])).concat(areas.map((a) => ({ x: a.x, y: a.y - 12, w: a.w, h: a.h + 12 })), zoneBox ? [zoneBox] : []);
     // detalhado/compacto editados: a legenda do estilo (switch/rede, etiquetas) vai embaixo
     const bl = style !== 'free' && L0.base && !hide.legend && !hide.nets ? L0.base : null;
     const x0 = Math.min(...boxes.map((b) => b.x)) - PAD, y0 = Math.min(...boxes.map((b) => b.y)) - PAD;
@@ -632,7 +821,7 @@
     const leg = Lm.used.length && !hide.legend ? linkLegend(Lm.used, vb[1] + vb[3] - 14).replace(/x(\d?)="(\d+(\.\d+)?)"/g, (m0, k, v) => `x${k}="${Number(v) + vb[0]}"`) : '';
     const baseLeg = bl ? `<g transform="translate(${vb[0]},${vb[1] + vb[3] - (leg ? 34 : 0) - 22 - bl.legY})">${bl.legend}</g>` : '';
     const wpx = Math.round(width * (opt.zoom || 1));
-    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${wpx}" height="${Math.round(vb[3] * wpx / vb[2])}" viewBox="${vb.join(' ')}" font-family="${FONT}">${areaBody}${Lb.body}${body}${Lm.body}${baseLeg}${leg}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${wpx}" height="${Math.round(vb[3] * wpx / vb[2])}" viewBox="${vb.join(' ')}" font-family="${FONT}">${zoneBody}${areaBody}${Lb.body}${body}${Lm.body}${baseLeg}${leg}</svg>`;
   }
 
   /** Posição atual de cada nó (a gravada pelo arraste ou a automática) no estilo. */
@@ -643,7 +832,7 @@
     return out;
   }
   /** Congela as posições atuais (ao começar a editar e depois de "Reorganizar"). */
-  const freeze = (d, style = styleOf(d)) => { const P = positions(d, style); viewOf(d, style).layout = Object.fromEntries(Object.entries(P).map(([k, v]) => [k, { x: Math.round(v.x), y: Math.round(v.y) }])); };
+  const freeze = (d, style = styleOf(d)) => { if (style === 'free' && isZone(d) && !(d.layout && Object.keys(d.layout).length)) d.zoneFree = true; const P = positions(d, style); viewOf(d, style).layout = Object.fromEntries(Object.entries(P).map(([k, v]) => [k, { x: Math.round(v.x), y: Math.round(v.y) }])); };
 
   /** Desenho final (Detalhado/Compacto): itens de cima → topologia sincronizada → itens de baixo → legendas.
    *  Devolve as posições de tudo (pos) e o desenho de cada nó (frag), usados também para editar o estilo. */
@@ -1219,7 +1408,7 @@
         nets.length ? null : h('div', { class: 'muted', style: { margin: '6px 0' } }, 'Preenchido ao sincronizar "🌐 Redes" desta cloud (Sincronizar dados).'),
         styleRow,
         tools, wrap,
-        BT.ui.opt.group('Mostrar no desenho', [subLbl, BT.ui.opt.check(d.showGateways !== false, '🚪 Mostrar gateways', (on) => { d.showGateways = on; save(); })]),
+        BT.ui.opt.group('Mostrar no desenho', [subLbl, BT.ui.opt.check(d.showGateways !== false, '🚪 Mostrar gateways', (on) => { d.showGateways = on; save(); }), ...(d.provider !== 'vmware' && !(BT.data.providers[d.provider] || {}).onprem ? [BT.ui.opt.check(d.zone !== false, '☁️ Zona da cloud com o caminho de cada subnet (NAT, internet, VPN)', (on) => { if (on) delete d.zone; else d.zone = false; save(); })] : [])]),
         nets.length ? list : null,
         BT.ui.opt.section('Itens e ligações manuais', [(extraBox = extraEditor(d, () => save(true)))])
       ]);

@@ -62,6 +62,7 @@ async function pull(cfg, kind, opts = {}) {
   const now = new Date();
   const from = opts.from ? new Date(opts.from + 'T00:00:00') : new Date(now.getFullYear(), now.getMonth(), 1);
   const to = opts.to ? new Date(opts.to + 'T23:59:59') : now;
+  if (Number(opts.slaHours) > 0) cfg = Object.assign({}, cfg, { slaHours: Number(opts.slaHours) }); // prazo padrão da equipe (sem SLA no GLPI)
   if (cfg.authMode === 'browser') {
     const d = dropOf(cfg);
     const out = summarize(d.tickets, cfg, from, to);
@@ -106,7 +107,17 @@ function summarize(tickets, cfg, from, to) {
   inPeriod.forEach((t) => { const i = Math.floor((pd(t.date) - from) / 86400000); if (perDay[i]) perDay[i].abertos++; });
   solved.forEach((t) => { const i = Math.floor((pd(t.solvedate) - from) / 86400000); if (perDay[i]) perDay[i].resolvidos++; });
 
+  // SLA: prazo de solução do GLPI (time_to_resolve) ou, sem ele, o prazo padrão da equipe (horas após a abertura)
+  const slaH = Number(cfg.slaHours) || 0; const nowMs = Date.now();
+  const dueOf = (t) => pd(t.time_to_resolve) || (slaH > 0 ? new Date(pd(t.date).getTime() + slaH * 3600000) : null);
+  const lateOf = (t) => { const due = dueOf(t); if (!due) return null; const end = pd(t.solvedate) || (Number(t.status) >= 5 ? null : new Date(nowMs)); return end ? end > due : null; };
+  const withSla = inPeriod.filter((t) => lateOf(t) !== null);
+  const late = withSla.filter((t) => lateOf(t));
+  // primeira resposta: tempo até o chamado ser atendido (takeintoaccount_delay_stat, em segundos)
+  const first = inPeriod.map((t) => Number(t.takeintoaccount_delay_stat)).filter((x) => Number.isFinite(x) && x > 0);
   const summary = {
+    sla: withSla.length ? { total: withSla.length, late: late.length, onTime: withSla.length - late.length, pct: Math.round(((withSla.length - late.length) / withSla.length) * 1000) / 10, fallbackHours: slaH || null } : null,
+    firstResponseHours: first.length ? Math.round((first.reduce((a, b) => a + b, 0) / first.length / 3600) * 10) / 10 : null,
     periodLabel: `${from.toLocaleDateString('pt-BR')} – ${to.toLocaleDateString('pt-BR')}`,
     total: inPeriod.length,
     incidentes: inPeriod.filter((t) => Number(t.type) === 1).length,
@@ -122,7 +133,9 @@ function summarize(tickets, cfg, from, to) {
   };
   const rows = [...inPeriod, ...backlog].map((t) => ({
     'Chamado': '#' + t.id, 'Título': t.name == null ? '' : String(t.name), 'Tipo': TYPE[t.type] || '', 'Categoria': typeof t.itilcategories_id === 'string' ? t.itilcategories_id : '',
-    'Prioridade': PRIORITY[t.priority] || '', 'Status': STATUS[t.status] || '', 'Abertura': ddmmyyyy(t.date), 'Solução': ddmmyyyy(t.solvedate)
+    'Prioridade': PRIORITY[t.priority] || '', 'Status': STATUS[t.status] || '', 'Abertura': ddmmyyyy(t.date), 'Solução': ddmmyyyy(t.solvedate),
+    // colunas de SLA só quando algum chamado tem prazo
+    ...(withSla.length ? { 'Prazo (SLA)': dueOf(t) ? dueOf(t).toLocaleDateString('pt-BR') : '', 'SLA': lateOf(t) === null ? '' : lateOf(t) ? 'Estourado' : 'No prazo' } : {})
   }));
   return [{ kind: 'tickets', name: 'GLPI', summary, sheets: { tickets: U.sheet('raw', 'Chamados (GLPI)', rows) } }];
 }

@@ -230,9 +230,25 @@ daquele ambiente; as dos outros ficam. Sem arquivo de baseline no ZIP, as planil
 
 ### Dados de cloud direto das APIs (sem ZIP)
 1. No editor, clique em **👤 Cliente › 🔑 Conexões** (ou, na página do cliente, **🧰 Mais › ⚙️ Configurações do cliente › 🔑 Conexões**) e configure OCI, AWS, Azure e/ou GCP. Depois use **⚡ Testar conexão**.
+   As conexões aparecem como um **catálogo** (no estilo de um marketplace): um cartão por solução,
+   com o logotipo da solução, o fabricante, o que ela traz para o book e a situação
+   (✓ Conectado / Não configurado), em grade de 4 por linha (3 em telas menores), com **🔎 pesquisa** no topo (ex.: "firewall",
+   "backup", "aws", "fortinet") e os filtros de categoria ao lado: **Todas, Cloud, On-premises, Network, Backup,
+   Monitoramento, Infosec e M365 / Workspace**. Em **Todas**, os cartões aparecem juntos em ordem de nome; ao clicar numa
+   categoria, só as conexões dela (a pesquisa vale dentro da categoria escolhida).
+   Clique no cartão para ver só os campos daquela conexão; **← Todas as conexões** volta ao catálogo.
+   Cada solução aparece com o **logotipo oficial** do fabricante (também na lista de fontes da sincronização), num
+   quadro branco. Os ícones são fixos (ninguém troca). Soluções sem logotipo livre para uso (Commvault, CrowdStrike,
+   Sophos, Tenable, Wazuh, Zabbix e o SNMP) têm um ícone desenhado na cor do fabricante.
+   Os logotipos vêm dos pacotes públicos *gilbarbara/logos* (CC0), *Simple Icons* (CC0) e *devicon* (MIT) — gerados por
+   `tools/gen-brand-logos.js` em `js/data/brand-logos.js`. As marcas pertencem aos fabricantes e aparecem só para
+   identificar cada integração.
 2. No editor, use **📥 Importar › 🔄 Sincronizar**, escolha as clouds e o que buscar
-   (servidores, storage, redes, backup, baseline, Geral, Security Score). Na tela de revisão, confira o destino e escolha
-   as linhas antes de aplicar.
+   (servidores, storage, redes, backup, baseline, Geral, Security Score). Com muitas conexões, a caixa **🔎 Pesquisar fonte**
+   filtra a lista e marca/desmarca só as encontradas. Na tela de revisão, confira o destino e escolha
+   as linhas antes de aplicar: a revisão também tem **pesquisa** (selecionar / desmarcar só os encontrados) e o
+   **⏱ Resumo da busca**, com o tempo, o número de itens e de linhas e os erros de cada conexão — útil para
+   diagnosticar clientes grandes.
 
 **Quais recursos:**
 - **Servidores, storage e redes:** escolha **Todos os recursos** ou **Só os criados no mês** do book (pela coluna
@@ -376,6 +392,15 @@ alguns server pools. Vai para o mesmo menu **On-Premises** do book (o do VMware,
 guest reporta ao OVM), **Storage** (repositórios), **Networking**, **Geral** (versão, server pools, servidores e VMs) e
 **Baseline**. Com vCenter e Oracle VM no mesmo cliente, cada um vira uma tabela na mesma seção.
 
+#### Proxmox VE, Microsoft Hyper-V e Kubernetes — também no menu On-Premises
+Funcionam como o Oracle VM (mesmo menu **On-Premises**; sem ele, cria "On-Premises (Proxmox)", etc.):
+
+| Conexão | Como ligar | O que traz |
+|---|---|---|
+| **Proxmox VE** | URL (porta 8006) e um **API token** (`usuario@pve!nome` + segredo) de um usuário com a função `PVEAuditor` em `/` | VMs e contêineres LXC (sem templates) com IP pelo *QEMU guest agent*, SO, CPU, memória e nó; storages; bridges; cluster e quórum. |
+| **Microsoft Hyper-V** | Um ou mais hosts, conta **local** dos grupos *Hyper-V Administrators* e *Remote Management Users*, **WinRM por HTTPS** (5986) com autenticação básica (`winrm quickconfig -transport:https` e `Set-Item WSMan:\localhost\Service\Auth\Basic $true`) | VMs com estado, CPU e memória (configuração atual, sem os snapshots) e IP informado pelo convidado; volumes dos hosts (CSV incluídos); switches virtuais. Um host que não responde vira aviso e os outros entram. |
+| **Kubernetes** | URL da API (6443) e o token de uma **ServiceAccount** com o ClusterRole `view` (`kubectl create token …`); opcional: só alguns namespaces | Nós como servidores (papel, IP, SO, CPU, memória, pods), PersistentVolumes, Services, namespaces e workloads no Baseline, e no Geral os **pods com problema** (CrashLoop, ImagePull, Pending) e deployments incompletos. |
+
 #### Zabbix e GLPI (monitoramento e chamados)
 Configure-os nas mesmas **Conexões** do cliente. A sincronização usa o **período do book** (do primeiro ao
 último dia do mês), que pode ser ajustado.
@@ -422,6 +447,85 @@ servidor, ele não entra, mesmo com uso alto.
 Os limites que geram recomendações (padrão CPU 80%, memória 80%, disco 85%) são configuráveis. A classificação
 dos triggers é a mesma do book original: falha de coleta, swap, latência de I/O, serviços parados e jobs de
 backup não contam como consumo. Sincronizar de novo **atualiza** os blocos, sem duplicar.
+
+**SLA do GLPI:** quando os chamados têm **Tempo para solução** (SLA do GLPI), a planilha ganha as colunas **Prazo (SLA)** e
+**SLA** (No prazo / Estourado) e os indicadores **No prazo (SLA)** e **1ª resposta (h)** (tempo médio até o chamado ser
+atendido). Para chamados sem SLA dá para definir um **prazo padrão em horas** (Configurações › Importação padrão ou
+Padrões da equipe; 0 = só o SLA do GLPI).
+
+**Período sem dados:** quando o Zabbix, o GLPI, o Veeam ou o Commvault não trazem nada no período, o book recebe um
+destaque "**Nenhum chamado / alerta / execução no período (datas). A coleta foi feita normalmente em …**" em vez de
+gráficos vazios — fica claro que não houve ocorrência, e não que a coleta falhou. Dá para desligar nos padrões.
+
+#### Firewalls (FortiGate, pfSense, Sophos e Meraki) — menu Network
+| Conexão | O que traz |
+|---|---|
+| **FortiGate** (URL, token de um *REST API Admin* somente leitura, VDOM opcional) | Painel do firewall (modelo, versão, CPU, memória, sessões), interfaces/VLANs com IP e status, túneis IPsec, regras com contador de acessos, licenças (FortiCare/FortiGuard) e firmware disponível. Lembre de liberar o IP do servidor em *Trusted hosts*. |
+| **pfSense** (URL, chave do pacote REST API v2 — ou usuário/senha; a v1 é usada automaticamente) | Painel, interfaces, gateways (perda/latência), IPsec e OpenVPN e as regras. |
+| **Sophos Firewall** (URL na porta 4444, usuário/senha da API XML; ligue a API em *Backup & firmware › API* e libere o IP do servidor) | Interfaces e VLANs, regras de firewall (ação, zonas, redes, serviços, log) e túneis IPsec. |
+| **Cisco Meraki** (chave da API do Dashboard; opcional: ID da organização e filtro de redes) | Equipamentos online/offline/com alerta, uplinks WAN dos MX, AutoVPN e VPN de terceiros, regras L3 dos MX e o vencimento do licenciamento. |
+
+Os dois entram no menu **Network** (criado se o book não tiver): Firewall (painel), Endereçamento IP, VPN, Regras de
+firewall, Licenças e Links. Vários firewalls do mesmo cliente dividem as mesmas seções, com uma tabela por equipamento.
+Os **pontos de atenção** (regra "qualquer → qualquer", regras sem uso ou sem log, VPN fora do ar, licença vencendo,
+firmware desatualizado, link com falha) vão para Operações, com ação sugerida e prioridade.
+
+#### Backup (Veeam, Veeam ONE, Commvault e Azure Recovery Services) — menu Backup
+| Conexão | O que traz |
+|---|---|
+| **Veeam Backup & Replication** (URL do REST, porta 9419, usuário/senha) | Jobs com o último resultado, sessões do período (sucesso, aviso, falha por dia), repositórios com uso e status. |
+| **Commvault** (URL do Command Center/WebConsole, usuário/senha) | Jobs de backup do período por cliente/subclient, storage pools com capacidade e uso. |
+| **Veeam ONE** (URL do REST, porta 1239, usuário do grupo *Veeam ONE Read-Only Users*) | **Alarmes** ativos e do período (seção *Alarmes de backup* em Operações e nos pontos de atenção) e, quando a versão expõe, jobs e repositórios dos VBR monitorados. |
+| **Azure Recovery Services** (App Registration com a role `Backup Reader`; opcional: assinaturas e filtro de cofres) | Itens protegidos de cada cofre (último backup e saúde), jobs de backup do período, replicação do **Site Recovery** (crítica/aviso viram ponto de atenção) e o uso de cada cofre. |
+
+Gera indicadores (taxa de sucesso, jobs com falha, volume protegido), gráfico por dia, as planilhas de **Status dos
+backups** e **Consumo** (repositórios) e as **Falhas de backup** em Operações. Usa o mesmo período do Zabbix/GLPI.
+
+#### Microsoft Secure Score e Microsoft Entra ID
+Conexões próprias, para quem não quer dar ao book o acesso completo do Microsoft 365 (os dados vão para a
+**Segurança** do mesmo menu Microsoft 365):
+- **Secure Score:** App Registration com `SecurityEvents.Read.All` → bloco Microsoft Secure Score (pontuação, histórico e
+  ações recomendadas).
+- **Entra ID:** `User.Read.All`, `Directory.Read.All`, `AuditLog.Read.All` e `UserAuthenticationMethod.Read.All`
+  (+ `IdentityRiskyUser.Read.All` com Entra ID P2) → indicadores, **contas sem MFA**, **contas sem login há N dias**
+  (padrão 90; exige Entra ID P1), **convidados**, administradores e **usuários em risco**. Os achados vão para uma tabela
+  própria de **Melhorias** ("Melhorias de segurança — Entra ID"), sem apagar a do Microsoft 365.
+
+#### 🔌 API genérica (qualquer REST / JSON / CSV)
+Para sistemas que não têm conector próprio (CMDB, inventário interno, ferramenta de monitoramento etc.). Na conexão
+**API genérica** você informa:
+- **URL** e **método** (GET ou POST, com **corpo** opcional). Na URL e no corpo valem `{from}` e `{to}` (datas do
+  período, AAAA-MM-DD), `{ano}` e `{mes}`.
+- **Autenticação:** nenhuma, usuário/senha (Basic), Bearer token ou a chave num cabeçalho (ex.: `X-Api-Key`), além de
+  **outros cabeçalhos** (um por linha, `Nome: valor`). Senha e token ficam só no servidor, mascarados como nas outras conexões.
+- **Onde está a lista** na resposta (ex.: `result.rows`; vazio = detecta `data`, `items`, `value`, `results`…) e, se a
+  API pagina, o **link da próxima página** (ex.: `meta.next`, até 50 páginas). Uma resposta CSV também é aceita.
+- **Para onde vai no book:** Servidores, Storage ou Redes (On-Premises, com os indicadores e gráficos de sempre),
+  Vulnerabilidades (Operações) ou uma **planilha livre**, no **menu** e na **seção** que você escolher (o menu é criado se
+  não existir).
+- **Mapeamento** — qual campo da API vira qual coluna do book, uma linha por coluna:
+
+```
+# linhas começando com # são comentários
+Name             = hostname
+# lista vira "10.0.0.1, 10.0.0.2"
+IP Address       = net.ips
+# modelo juntando vários campos
+Operating System = {os.name} {os.ver}
+# um campo de cada item da lista
+Tags             = tags[*].nome
+Primeiro IP      = net.ips[0]
+# texto fixo
+Origem           = "CMDB"
+```
+
+Ao escolher o destino, o mapeamento já vem com as colunas que o book espera (é só completar o lado direito).
+**⚡ Testar conexão** mostra os campos do 1º item e como ele fica com o mapeamento; o botão **↓ Pôr esses campos no
+mapeamento** acrescenta os campos ainda não usados. Mapeamento vazio = todos os campos, com o nome da API.
+
+Por segurança, a API genérica não chama os endereços de metadados das clouds (ex.: `169.254.169.254`), nem
+direto nem por redirecionamento; a próxima página só é seguida no mesmo servidor, e a chave não vai para outro
+servidor num redirecionamento.
 
 #### Microsoft 365
 Preenche o menu **Microsoft 365**: Geral, Licenças, Uso SharePoint & OneDrive, Exchange, Segurança (Microsoft Secure
@@ -481,6 +585,7 @@ copiado (⧉ próximo mês) mantém o que estava no original e os books antigos 
 | Cloud Security Score (todas as clouds) | Recomendações ligadas; problemas/alertas desligados; comparativo e evolução ligados (só aparecem com pontuação de um mês anterior) |
 | Topologia de rede | Detalhado |
 | Sincronização e importação | Zabbix só Desastre e Alta; servidores sem alerta de fora; riscos de segurança só Crítica e Alta; backup só políticas / agendamentos |
+| Firewalls, backup e chamados | Aviso de período sem dados ligado; planilha de regras do firewall marcada; prazo padrão do GLPI 0 (só o SLA do GLPI) |
 
 Quem salvar os próprios padrões em **Usuário › Importação padrão** usa os dele (com **↺ Voltar ao padrão da equipe**).
 
@@ -495,7 +600,18 @@ desenhado a partir da API, no lugar da imagem vazia de topologia:
 | Azure | VNets e subnets, gateway de VPN/ExpressRoute, Azure Firewall, Bastion, NAT, peerings e conexões VPN/ExpressRoute |
 | GCP | Redes VPC e subnets por região, Cloud NAT, Cloud VPN, Interconnect, peerings e saída para a internet |
 
-Três estilos: **Detalhado** (padrão: árvore de cima para baixo — a cloud ou o vCenter no topo, os switches/hubs
+**Zona da cloud e caminho de cada subnet (OCI, AWS e Azure):** a sincronização lê as **tabelas de rota** e descobre o
+caminho de cada subnet pela rota padrão (0.0.0.0/0): **Internet** (Internet Gateway), **NAT**, **VPN**, **DRG/Transit
+Gateway**, **Firewall/NVA** (UDR da Azure ou IP privado da OCI) ou **isolada**, além das rotas privadas (ex.: on-premises
+pela VPN ou pelo DRG). No Detalhado tudo fica **dentro da zona da cloud** (moldura com o nome da cloud e as regiões):
+em cima as saídas usadas (Internet Gateway, NAT Gateway, Service Gateway, VPN Gateway, DRG/Transit Gateway), embaixo as
+redes com a lista de subnets e uma etiqueta do caminho de cada uma (ex.: `NAT · VPN`). Cada rede liga só às saídas que
+usa, e só as saídas saem da zona: para a **Internet** e para o **On-premises** (com o nome da VPN/IPSec/FastConnect).
+Na Azure, subnet sem UDR nem NAT Gateway aparece com a saída padrão para a internet. Books sincronizados antes ou sem
+rotas (GCP) usam os gateways e as ligações já conhecidos. Para voltar ao desenho antigo, desligue **☁️ Zona da cloud**
+nas opções do bloco (as posições arrastadas de cada desenho ficam guardadas à parte).
+
+Três estilos: **Detalhado** (padrão: nas clouds, a zona acima; no vCenter/Oracle VM, árvore de cima para baixo — os switches/hubs
 como vDS, vSwitch, DRG e Transit Gateway desenhados como equipamentos, e as redes embaixo, com linhas em ângulo reto),
 **Compacto** (cartões com etiquetas) e **✋ Livre (arrastar)**, para editar como no draw.io. No editor dá para trocar o
 estilo, esconder redes e ligar/desligar subnets e gateways; a escolha feita no editor continua na próxima sincronização.
@@ -625,7 +741,7 @@ O que o modelo não expõe por SNMP fica em branco; a capacidade usa a HOST-RESO
 não informa. Classificação: **crítico** (falha de disco/RAID/fonte ou uso ≥ 90%), **hardware** (alertas), **capacidade**
 (uso ≥ 80%) ou **OK**. Um storage que não responder vira aviso, e os outros entram no book normalmente.
 
-#### Vulnerabilidades (CVEs): clouds, Wazuh e Microsoft Defender
+#### Vulnerabilidades (CVEs): clouds, Wazuh, Microsoft Defender, CrowdStrike e Tenable/Nessus
 A seção **Operações › Vulnerabilidades** recebe uma linha por **CVE**, com severidade, CVSS, servidores afetados,
 ação sugerida e a fonte, mais indicadores e um gráfico por severidade. As fontes podem ser usadas juntas:
 
@@ -634,6 +750,8 @@ ação sugerida e a fonte, mais indicadores e um gráfico por severidade. As fon
 | **Clouds** (OCI, AWS, Azure, GCP) | Na sincronização, marque **🐞 Vulnerabilidades (CVEs)**. Usa o serviço de segurança de cada cloud (tabela acima). Vem desmarcado. |
 | **Wazuh** | Conexão **🐺 Wazuh**: URL da API do manager (porta 55000), usuário e senha. No **Wazuh 4.8 ou mais novo**, informe também o **indexer** (porta 9200), onde ficam os CVEs. Opcional: grupo de agentes. |
 | **Microsoft Defender for Endpoint** | Conexão **🛡️ Defender**: App Registration com a permissão de **aplicativo** `Vulnerability.Read.All` (API WindowsDefenderATP), com consentimento de administrador. Opcional: grupo de dispositivos. |
+| **CrowdStrike Falcon** | Conexão **CrowdStrike**: API client com o escopo `Vulnerabilities: Read` (e `Hosts: Read`) e a nuvem do Falcon (us-1, us-2, eu-1, gov-1). Traz os CVEs abertos do **Spotlight**, com os hosts e a remediação. |
+| **Tenable / Nessus** | Conexão **Tenable**: URL (`https://cloud.tenable.com` ou o Nessus na porta 8834) e as chaves da API. Lê o último scan concluído (ou o que tiver o nome informado); nas mais graves, busca os CVEs, o CVSS e a solução do plugin. |
 
 Na sincronização, escolha as **severidades** que entram no book (padrão: Crítica e Alta). O book automático usa a
 mesma escolha.
@@ -714,7 +832,9 @@ desmarcado. "Outros CSVs do export" faz os demais virem marcados.
 Pelo botão **⚙️** no topo do editor ou **⚙️ Configurações** na tela de clientes.
 
 **Usuário** (todos):
-- **Preferências:** tema claro, escuro ou igual ao sistema. Com login, a escolha fica no seu usuário (vale em qualquer computador).
+- **Preferências:** tema claro, escuro ou igual ao sistema, e **🖥️ Interface**: densidade (confortável/compacta),
+  tamanho do texto, largura da área de edição, o que abrir ao entrar (lista de clientes ou o último book editado),
+  confirmar antes de excluir um bloco preenchido e reduzir animações. Com login, as escolhas ficam no seu usuário (vale em qualquer computador).
 - **Opções de book:** template padrão, menus/seções de cada template, menus extras e comparativo mensal (valem para os novos books de todos).
 
 **Administrador** (só aparece para admins; com o login desligado, todos são admin):
@@ -739,6 +859,8 @@ Em **👤 Cliente › 🤖 Book automático** (no editor) ou **🧰 Mais › ⚙
    ferramentas, objetivo…). Se o book do mês já existir, usa ele.
 2. **Sincroniza** com as mesmas escolhas da **última sincronização manual** do cliente (clouds e contas, tipos,
    servidores todos ou do mês, backup, severidades do Zabbix e riscos da Segurança). Aplica direto, sem revisão.
+   Conexões criadas **depois** dessa sincronização (ex.: uma API genérica nova) também entram, sem precisar
+   sincronizar à mão antes.
 3. **Exporta** nos formatos marcados: PDF, Word e/ou HTML. Com mais de um, vai um **ZIP** com todos.
 4. **Salva** na pasta da rede do cliente e **envia por e-mail** para a(s) caixa(s) do cliente.
 

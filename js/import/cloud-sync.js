@@ -49,16 +49,67 @@
     return { fixed, managed, summary };
   }
 
-  const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'm365', 'gws', 'snmp', 'zabbix', 'glpi', 'wazuh', 'defender'];
+  const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'proxmox', 'hyperv', 'k8s', 'm365', 'gws', 'snmp', 'fortigate', 'pfsense', 'sophos', 'meraki', 'veeam', 'veeamone', 'commvault', 'asr', 'zabbix', 'glpi', 'wazuh', 'defender', 'crowdstrike', 'tenable', 'securescore', 'entra', 'restapi'];
   // categorias das fontes (abas das Conexões e fontes da sincronização)
   // Microsoft 365 e Google Workspace ficam por último e separados: poucos clientes usam
-  const CATS = [['Cloud', ['oci', 'aws', 'azure', 'gcp']], ['On-premises', ['vmware', 'ovm', 'snmp']],
-    ['Monitoramento e segurança', ['zabbix', 'glpi', 'wazuh', 'defender']], ['Microsoft 365 e Google Workspace', ['m365', 'gws'], 'sep']];
+  const CATS = [['Cloud', ['oci', 'aws', 'azure', 'gcp']], ['On-premises', ['vmware', 'ovm', 'proxmox', 'hyperv', 'k8s', 'snmp']],
+    ['Network e firewall', ['fortigate', 'pfsense', 'sophos', 'meraki']], ['Backup', ['veeam', 'veeamone', 'commvault', 'asr']],
+    ['Monitoramento e chamados', ['zabbix', 'glpi']], ['Infosec', ['wazuh', 'defender', 'crowdstrike', 'tenable', 'securescore', 'entra']], ['Microsoft 365 e Google Workspace', ['m365', 'gws'], 'sep'], ['Integrações genéricas', ['restapi']]];
+  // nome curto de cada categoria nos filtros do catálogo de Conexões
+  const CAT_CHIP = { 'Cloud': '☁️ Cloud', 'On-premises': '🏢 On-premises', 'Network e firewall': '🧱 Network', 'Backup': '💾 Backup', 'Monitoramento e chamados': '📈 Monitoramento', 'Infosec': '🛡️ Infosec', 'Microsoft 365 e Google Workspace': '📎 M365 / Workspace', 'Integrações genéricas': '🔌 Genérica' };
+  // catálogo das Conexões (estilo marketplace): ficha com a cor e a sigla de cada solução + o que ela traz para o book
+  // [cor, sigla, ícone genérico, fabricante, o que traz] — o logotipo oficial (js/data/brand-logos.js) é o padrão quando existe
+  const BRAND = {
+    oci: ['#c74634', 'OCI', 'cloud', 'Oracle', 'Servidores, storage, redes e topologia, backup, Cloud Guard e baseline da tenancy.'],
+    aws: ['#e07b00', 'AWS', 'cloud', 'Amazon', 'EC2, EBS/S3, VPCs com rotas e topologia, AWS Backup, Security Hub e baseline.'],
+    azure: ['#0078d4', 'AZURE', 'cloud', 'Microsoft', 'VMs, discos e storage, VNets com rotas, Azure Backup, Secure Score e baseline.'],
+    gcp: ['#1a73e8', 'GCP', 'cloud', 'Google', 'Compute Engine, discos e buckets, VPCs, snapshots e Security Command Center.'],
+    vmware: ['#607078', 'vSphere', 'compute', 'Broadcom', 'VMs, hosts, datastores, port groups e topologia do vCenter.'],
+    ovm: ['#c74634', 'OVM', 'compute', 'Oracle', 'VMs, servidores e repositórios do Oracle VM Manager 3.x.'],
+    snmp: ['#4f6a85', 'SNMP', 'storage', 'Dell · Synology · QNAP', 'Saúde e uso de storages físicos: discos, RAID e volumes.'],
+    fortigate: ['#da291c', 'FGT', 'wall', 'Fortinet', 'Painel do firewall, interfaces, VPN IPsec, regras com acessos e licenças.'],
+    pfsense: ['#1d3f72', 'pfSense', 'wall', 'Netgate', 'Interfaces, gateways (perda/latência), IPsec/OpenVPN e regras.'],
+    veeam: ['#00b336', 'VEEAM', 'backup', 'Veeam', 'Jobs, sessões do período (sucesso/falha) e repositórios do VBR.'],
+    commvault: ['#e35205', 'CV', 'backup', 'Commvault', 'Jobs de backup do período por cliente e storage pools.'],
+    zabbix: ['#d40000', 'ZABBIX', 'mon', 'Zabbix', 'Relatório de capacidade: alertas, CPU, memória, disco e recomendações.'],
+    glpi: ['#2c5aa0', 'GLPI', 'chat', 'Teclib', 'Chamados do período, SLA, primeira resposta, categorias e status.'],
+    wazuh: ['#3595f9', 'WAZUH', 'shield', 'Wazuh', 'Vulnerabilidades (CVEs) dos agentes, por severidade.'],
+    defender: ['#0f6cbd', 'MDE', 'shield', 'Microsoft', 'Vulnerabilidades do Microsoft Defender for Endpoint.'],
+    m365: ['#d83b01', 'M365', 'doc', 'Microsoft', 'Licenças, usuários, caixas, OneDrive/SharePoint e Secure Score.'],
+    gws: ['#1a73e8', 'GWS', 'mail', 'Google', 'Licenças, usuários, armazenamento e alertas do Workspace.'],
+    proxmox: ['#e57000', 'PVE', 'compute', 'Proxmox', 'VMs e contêineres, nós, storages e bridges do Proxmox VE.'],
+    hyperv: ['#0078d4', 'HYPER-V', 'compute', 'Microsoft', 'VMs, switches virtuais e volumes dos hosts Hyper-V (WinRM).'],
+    k8s: ['#326ce5', 'K8S', 'compute', 'CNCF', 'Nós, PersistentVolumes, Services, workloads e pods com problema.'],
+    sophos: ['#1d4ed8', 'SOPHOS', 'wall', 'Sophos', 'Interfaces, regras de firewall e túneis IPsec do Sophos Firewall.'],
+    meraki: ['#1ba0d7', 'MERAKI', 'wall', 'Cisco', 'Equipamentos online/offline, uplinks, AutoVPN, regras L3 e licenças.'],
+    veeamone: ['#00b336', 'V-ONE', 'backup', 'Veeam', 'Alarmes do Veeam ONE e status dos jobs monitorados.'],
+    asr: ['#0078d4', 'ASR', 'backup', 'Microsoft', 'Azure Backup (itens e jobs do período) e saúde do Site Recovery.'],
+    crowdstrike: ['#e5322d', 'FALCON', 'shield', 'CrowdStrike', 'Vulnerabilidades abertas do Falcon Spotlight, por severidade.'],
+    tenable: ['#3a7fd8', 'TENABLE', 'shield', 'Tenable', 'Vulnerabilidades do último scan do Tenable ou do Nessus.'],
+    securescore: ['#0078d4', 'SCORE', 'shield', 'Microsoft', 'Microsoft Secure Score e as ações recomendadas.'],
+    restapi: ['#475569', 'API', 'code', 'Qualquer sistema', 'Qualquer API REST (GET/POST, JSON ou CSV): você diz qual campo vira qual coluna do book.'],
+    entra: ['#0078d4', 'ENTRA', 'shield', 'Microsoft', 'Contas sem MFA, inativas, convidados, admins e usuários em risco.']
+  };
+  /** Ícone da solução (fixo, igual para todos): o logotipo oficial (js/data/brand-logos.js); sem ele, o ícone desenhado
+   *  na cor do fabricante (js/data/brand-icons.js); senão a ficha genérica. */
+  const logoSvg = (p, s = 44) => {
+    const el = h('span', { class: 'cx-card-logo', 'aria-hidden': 'true', style: { width: s + 'px', height: s + 'px' } });
+    if (BT.brandLogos && BT.brandLogos.has(p)) { el.classList.add('official'); el.innerHTML = BT.brandLogos.svg(p, Math.round(s * 0.7)); return el; }
+    if (BT.brandIcons && BT.brandIcons.has(p)) { el.innerHTML = BT.brandIcons.svg(p, s); return el; }
+    const b = BRAND[p]; const T = BT.topoIcons;
+    if (!b || !T) return h('span', { class: 'cx-card-emoji', 'aria-hidden': 'true' }, (P()[p] || {}).icon || '🔌');
+    el.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}" viewBox="0 0 ${s} ${s}">${T.tile(b[1], b[2])(0, 0, s, b[0])}</svg>`;
+    return el;
+  };
   /** Agrupa itens (ou chaves "aws~hml") pelas categorias, na ordem de CATS; grupos vazios saem. */
   const byCat = (keys) => CATS.map(([label, ps, sep]) => [label, keys.filter((k) => ps.includes(typeOf(k))), sep]).filter(([, l]) => l.length);
-  /** Bloco de uma categoria: título pequeno em cima e os botões numa grade de 4 colunas (alinhados entre as categorias). */
-  const catBlock = (label, kids, sep) => h('div', { class: 'src-cat' + (sep ? ' src-cat-sep' : '') }, [h('div', { class: 'src-cat-lbl' }, label), h('div', { class: 'src-grid' }, kids)]);
 
+  // API genérica: colunas que o book entende em cada destino (iguais a server/cloud/restapi.js › TEMPLATES)
+  const API_TEMPLATES = { servers: ['Name', 'IP Address', 'Operating System', 'Status', 'CPUs', 'Memory (MB)', 'Location', 'Description'], storage: ['Name', 'Type', 'Capacity', 'Used', 'Status'],
+    network: ['Network Name', 'Tipo', 'Faixa de IP', 'Descrição'], vulns: ['CVE', 'Vulnerabilidade', 'Severidade', 'CVSS', 'Host', 'Ação sugerida', 'Pacote'] };
+  // ao escolher o destino com o mapeamento vazio, já vem o modelo com as colunas (falta só o campo da API de cada uma)
+  const onSelect = { restapi: (k, cfg) => { if (k === 'dest' && API_TEMPLATES[cfg.dest] && String(cfg.mapping || '').split(/\r?\n/).every((l) => !l.trim() || /^[^=]*=\s*$/.test(l))) { cfg.mapping = API_TEMPLATES[cfg.dest].map((c) => c + ' = ').join('\n'); drawFormAgain(); } } };
+  let drawFormAgain = () => {};
   // Google Workspace: escopos da delegação em todo o domínio (iguais a server/cloud/gws.js › SCOPES)
   const GWS_SCOPES = ['admin.directory.user.readonly', 'admin.directory.domain.readonly', 'admin.directory.customer.readonly', 'admin.reports.usage.readonly', 'apps.licensing', 'apps.alerts'].map((x) => 'https://www.googleapis.com/auth/' + x).join(',');
   const ADV = ['userClientId', 'userApproved']; // ficam depois do botão Entrar
@@ -129,6 +180,82 @@
       fields: [['url', 'URL da API do manager', 'https://wazuh.empresa.com:55000'], ['user', 'Usuário da API', 'wazuh-wui'], ['password', 'Senha', '', 'secret'], ['group', 'Grupo de agentes (opcional)', 'default'],
         ['indexerUrl', 'URL do indexer (Wazuh 4.8+)', 'https://wazuh.empresa.com:9200'], ['indexerUser', 'Usuário do indexer (vazio = o da API)', 'admin'], ['indexerPassword', 'Senha do indexer', '', 'secret'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
     },
+    fortigate: {
+      help: 'Preenche o <b>Network</b>: painel do firewall (modelo, versão, CPU/memória, sessões, regras, VPNs e licenças), <b>Endereçamento IP</b> (interfaces), <b>VPN Site-to-Site</b> (túneis IPsec), as <b>regras de firewall</b> com o contador de acessos e os <b>pontos de atenção</b> (regras "qualquer → qualquer", sem uso ou sem log, VPN fora do ar, licença vencendo, firmware desatualizado). No FortiGate: <i>System › Administrators › Create New › REST API Admin</i> com um perfil <b>somente leitura</b> e o IP deste servidor em <i>Trusted hosts</i>.',
+      fields: [['url', 'URL do FortiGate', 'https://fw.empresa.com:443'], ['apiToken', 'Token da API (REST API Admin)', '', 'secret'], ['vdom', 'VDOM (opcional)', 'root'],
+        ['licenseDays', 'Avisar licença que vence em até (dias)', '30'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    pfsense: {
+      help: 'Preenche o <b>Network</b> igual ao FortiGate: painel do firewall, interfaces, <b>gateways</b> (links e perda de pacotes), túneis IPsec/OpenVPN, regras e pontos de atenção. O pfSense não tem API nativa: instale o pacote <b>REST API</b> (<i>System › Package Manager</i>) e crie uma chave em <i>System › REST API › Keys</i> — ou informe um usuário com o privilégio da API. A versão 1 do pacote também funciona.',
+      fields: [['url', 'URL do pfSense', 'https://pfsense.empresa.com'], ['apiKey', 'Chave da API (REST API › Keys)', '', 'secret'], ['user', 'ou usuário', ''], ['password', 'senha', '', 'secret'],
+        ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    veeam: {
+      help: 'Preenche o <b>Backup</b>: indicadores (taxa de sucesso, jobs, repositórios), gráfico das execuções por dia, <b>Status dos backups</b> (cada job com a última execução, resultado e duração), <b>Consumo</b> dos repositórios, <b>Falhas de backup</b> do período e os <b>pontos de atenção</b>. A API REST fica no servidor do Veeam Backup &amp; Replication (v12 ou mais novo), porta <b>9419</b>. Um usuário com a função <b>Backup Viewer</b> basta.',
+      fields: [['url', 'URL da API do Veeam', 'https://vbr.empresa.local:9419'], ['user', 'Usuário', 'DOMINIO\\leitura'], ['password', 'Senha', '', 'secret'],
+        ['repoWarn', 'Avisar repositório acima de (% usado)', '85'], ['apiVersion', 'Versão da API (avançado)', '1.1-rev0'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    commvault: {
+      help: 'Preenche o <b>Backup</b> igual ao Veeam: indicadores, execuções por dia, status de cada cliente/subclient, storage pools, falhas e pontos de atenção. Use a URL da API do Web Server (<code>…/webconsole/api</code> ou <code>…/commandcenter/api</code>) e um usuário com permissão de <b>visualização</b> nos clientes e jobs.',
+      fields: [['url', 'URL da API do Commvault', 'https://commserve.empresa.com/webconsole/api'], ['user', 'Usuário', ''], ['password', 'Senha', '', 'secret'],
+        ['repoWarn', 'Avisar storage pool acima de (% usado)', '85'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    proxmox: {
+      help: 'Preenche o menu <b>On-Premises</b> do book como o Oracle VM: <b>Servidores</b> (VMs e contêineres com IP pelo guest agent, SO, CPU, memória e nó), <b>Storage</b>, <b>Networking</b> (bridges), <b>Baseline</b> e <b>Geral</b>. Crie um <b>API token</b> em <i>Datacenter › Permissions › API Tokens</i> para um usuário com a função <code>PVEAuditor</code> em <code>/</code>.',
+      fields: [['url', 'URL do Proxmox', 'https://pve.empresa.local:8006'], ['tokenId', 'Token ID', 'leitura@pve!book'], ['tokenSecret', 'Segredo do token', '', 'secret'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    hyperv: {
+      help: 'Preenche o menu <b>On-Premises</b>: <b>Servidores</b> (VMs com estado, CPU, memória, IP e host), <b>Storage</b> (volumes dos hosts), <b>Networking</b> (switches virtuais), <b>Baseline</b> e <b>Geral</b>. Usa o <b>WinRM por HTTPS</b> (porta 5986) com autenticação básica e uma conta <b>local</b> dos grupos <i>Hyper-V Administrators</i> e <i>Remote Management Users</i>: <code>winrm quickconfig -transport:https</code> e <code>Set-Item WSMan:\\localhost\\Service\\Auth\\Basic $true</code>.',
+      fields: [['hosts', 'Hosts Hyper-V (separados por vírgula)', 'hv01.empresa.local, hv02.empresa.local'], ['user', 'Usuário (conta local)', 'leitura'], ['password', 'Senha', '', 'secret'], ['cluster', 'Nome do cluster (opcional)', 'CL-HYPERV'], ['port', 'Porta WinRM', '5986'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    k8s: {
+      help: 'Preenche o menu <b>On-Premises</b> com o cluster: <b>Servidores</b> (nós com IP, SO, CPU, memória e pods), <b>Storage</b> (PersistentVolumes), <b>Networking</b> (Services), <b>Baseline</b> (namespaces e workloads) e <b>Geral</b> (versão, pods com problema, deployments incompletos). Use o token de uma <b>ServiceAccount</b> com o ClusterRole <code>view</code> (<code>kubectl create token …</code>).',
+      fields: [['url', 'URL da API', 'https://k8s.empresa.local:6443'], ['token', 'Token da ServiceAccount', '', 'secret'], ['name', 'Nome do cluster', 'cluster-prd'], ['namespaces', 'Namespaces (vazio = todos)', 'app, banco'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    sophos: {
+      help: 'Preenche o <b>Network</b> igual ao FortiGate: painel do firewall, interfaces, <b>VPN</b> (túneis IPsec), regras e pontos de atenção. Ligue a API em <i>Backup &amp; firmware › API</i> e libere o IP deste servidor em <i>Allowed IP address</i>; use um administrador com perfil somente leitura.',
+      fields: [['url', 'URL do Sophos Firewall', 'https://fw.empresa.com:4444'], ['user', 'Usuário da API', 'api-leitura'], ['password', 'Senha', '', 'secret'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    meraki: {
+      help: 'Preenche o <b>Network</b>: painel com os equipamentos (online/offline), <b>links</b> (uplinks WAN dos MX), <b>VPN</b> (AutoVPN e terceiros), regras L3 e o vencimento do licenciamento. A chave fica em <i>Dashboard › My profile › API access</i> (a organização precisa ter o acesso à API ligado).',
+      fields: [['apiKey', 'Chave da API', '', 'secret'], ['orgId', 'ID da organização (vazio = a primeira)', ''], ['networks', 'Redes (filtra pelo nome, opcional)', 'Matriz'], ['licenseDays', 'Avisar licença que vence em até (dias)', '30']]
+    },
+    veeamone: {
+      help: 'Preenche o <b>Backup</b> com os <b>alarmes</b> do Veeam ONE (ativos e do período, nos pontos de atenção) e, quando a versão expõe, os jobs e repositórios dos VBR monitorados. A API REST fica no servidor do Veeam ONE, porta <code>1239</code>; use um usuário do grupo <i>Veeam ONE Read-Only Users</i>.',
+      fields: [['url', 'URL do Veeam ONE', 'https://veeamone.empresa.local:1239'], ['user', 'Usuário', 'DOMINIO\\leitura'], ['password', 'Senha', '', 'secret'], ['repoWarn', 'Avisar repositório acima de (% usado)', '85'], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    asr: {
+      help: 'Preenche o <b>Backup</b> com os cofres do <b>Recovery Services</b>: itens protegidos (último backup e saúde), jobs de backup do período, replicação do <b>Site Recovery</b> e o uso dos cofres. Use um <b>App Registration</b> com a role <code>Backup Reader</code> (ou <code>Reader</code>) nas assinaturas.',
+      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['subscriptionIds', 'Subscription IDs (vazio = todas visíveis)', ''], ['vaults', 'Cofres (filtra pelo nome, opcional)', 'rsv-prd']]
+    },
+    crowdstrike: {
+      help: 'Preenche <b>Vulnerabilidades</b> com os CVEs abertos do <b>Falcon Spotlight</b> (um por linha, com os hosts afetados). Crie um API client em <i>Support and resources › API clients and keys</i> com o escopo <code>Vulnerabilities: Read</code> (e <code>Hosts: Read</code>).',
+      fields: [['cloud', 'Nuvem do Falcon (us-1, us-2, eu-1, gov-1)', 'us-1'], ['clientId', 'Client ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['hostGroup', 'Hosts / grupo (filtra pelo nome, opcional)', '']]
+    },
+    tenable: {
+      help: 'Preenche <b>Vulnerabilidades</b> com o último scan concluído (ou o escolhido) do <b>Tenable Vulnerability Management</b> (<code>https://cloud.tenable.com</code>) ou de um <b>Nessus</b> (<code>https://nessus:8834</code>). As chaves ficam em <i>My Account › API Keys</i>.',
+      fields: [['url', 'URL', 'https://cloud.tenable.com'], ['accessKey', 'Access key', '', 'secret'], ['secretKey', 'Secret key', '', 'secret'], ['scan', 'Scan (parte do nome; vazio = o último)', ''], ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
+    securescore: {
+      help: 'Preenche a <b>Segurança</b> do menu <b>Microsoft 365</b> com o bloco <b>Microsoft Secure Score</b> (pontuação, histórico e ações recomendadas) — só isso, sem acesso a licenças ou caixas. App Registration com a permissão de <b>aplicativo</b> <code>SecurityEvents.Read.All</code> e consentimento de administrador.',
+      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret']]
+    },
+    entra: {
+      help: 'Preenche a <b>Segurança</b> do menu <b>Microsoft 365</b> com as identidades do <b>Entra ID</b>: contas sem MFA, contas sem login há N dias, convidados, administradores e usuários em risco. Permissões de <b>aplicativo</b>: <code>User.Read.All</code>, <code>Directory.Read.All</code>, <code>AuditLog.Read.All</code> e <code>UserAuthenticationMethod.Read.All</code> (+ <code>IdentityRiskyUser.Read.All</code> com Entra ID P2).',
+      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['inactiveDays', 'Conta inativa: sem login há (dias)', '90']]
+    },
+    restapi: {
+      help: 'Busca dados de <b>qualquer API REST</b> (ou de um arquivo JSON/CSV publicado por HTTP) e leva para o book. Na URL e no corpo dá para usar <code>{from}</code> e <code>{to}</code> (datas do período, AAAA-MM-DD), <code>{ano}</code> e <code>{mes}</code>. Use <b>⚡ Testar conexão</b> para ver os campos que a API devolve e depois diga, no <b>mapeamento</b>, qual campo vira qual coluna do book — uma linha por coluna: <code>Coluna do book = caminho.no.json</code>. Caminhos: <code>os.name</code>, <code>ips[0]</code>, <code>tags[*].nome</code> (todos da lista), um modelo <code>{nome} {sobrenome}</code> ou um texto fixo entre aspas. Mapeamento vazio = todos os campos.',
+      fields: [['method', 'Método', '', 'select', [['GET', 'GET'], ['POST', 'POST']]], ['url', 'URL', 'https://api.empresa.com/v1/hosts?desde={from}'],
+        ['auth', 'Autenticação', '', 'select', [['none', 'Nenhuma'], ['basic', 'Usuário e senha (Basic)'], ['bearer', 'Token (Bearer)'], ['header', 'Chave num cabeçalho (ex.: X-Api-Key)']]],
+        ['user', 'Usuário (Basic)', ''], ['password', 'Senha (Basic)', '', 'secret'], ['headerName', 'Nome do cabeçalho da chave', 'X-Api-Key'], ['token', 'Token / chave', '', 'secret'],
+        ['headers', 'Outros cabeçalhos (um por linha: Nome: valor)', 'Accept: application/json', 'area'], ['body', 'Corpo (só no POST)', '{ "de": "{from}", "ate": "{to}" }', 'area'],
+        ['listPath', 'Onde está a lista na resposta (vazio = detecta)', 'data.items'], ['nextPath', 'Link da próxima página (opcional)', 'links.next'],
+        ['dest', 'Para onde vai no book', '', 'select', [['raw', 'Tabela livre (menu e seção que você escolher)'], ['servers', 'Servidores (On-Premises)'], ['storage', 'Storage (On-Premises)'], ['network', 'Redes (On-Premises)'], ['vulns', 'Vulnerabilidades (Operações)']]],
+        ['menu', 'Menu do book (vazio = o padrão do destino)', 'Integrações'], ['section', 'Seção (vazio = o padrão do destino)', 'Inventário'],
+        ['mapping', 'Mapeamento — Coluna do book = campo da API (um por linha)', 'Name = hostname\nIP Address = network.ip\nOperating System = os.name', 'area'],
+        ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
     defender: {
       help: 'Preenche <b>Vulnerabilidades</b> com os CVEs dos dispositivos do <b>Microsoft Defender for Endpoint</b> (gerenciamento de vulnerabilidades). Crie um <b>App Registration</b> com a permissão de <b>aplicativo</b> <code>Vulnerability.Read.All</code> da API <i>WindowsDefenderATP</i> e dê o consentimento de administrador. Para os CVEs das VMs pelo <b>Defender for Cloud</b>, use a conexão Azure com a opção Vulnerabilidades.',
       fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['deviceGroup', 'Grupo de dispositivos (filtra pelo nome, opcional)', '']]
@@ -186,19 +313,64 @@
     data.nome = nome || data.nome || clienteSlug; data.providers = data.providers || {};
     let cur = typeOf(startTab || 'oci');
     let curKey = cur; // conta aberta dentro da aba
-    const tabs = h('div', { class: 'cx-tabs' });
+    // duas telas: a lista de conexões (com pesquisa) e o formulário da conexão clicada — evita mostrar tudo de uma vez
+    let view = startTab ? 'form' : 'list';
+    let q = ''; let catSel = ''; // filtro de categoria do catálogo ('' = todas)
+    const tabs = h('div', { class: 'cx-list' });
     const form = h('div', { class: 'cx-form' });
     const result = h('div');
+    const listView = h('div', { class: 'cx-list-view' });
+    const countEl = h('span', { class: 'cx-list-count muted', 'aria-live': 'polite' });
+    const formView = h('div', { class: 'cx-form-view' });
+    const formHead = h('div', { class: 'cx-form-head' });
+    const fold = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const summaryOf = (p) => {
+      const keys = accountsOf(data.providers, p); const on = keys.filter((k) => isOn(data.providers[k]));
+      return { on: on.length };
+    };
+    const openForm = (p) => { cur = p; curKey = p; view = 'form'; drawTabs(); drawForm(); showView(); };
     const drawTabs = () => {
       tabs.innerHTML = '';
-      byCat(ORDER).forEach(([label, ps, sep]) => tabs.appendChild(catBlock(label, ps.map((p) => {
-        const n = accountsOf(data.providers, p).length; const on = accountsOf(data.providers, p).some((k) => isOn(data.providers[k]));
-        return h('button', { class: 'src-tile' + (p === cur ? ' on' : ''), 'aria-pressed': String(p === cur), title: on ? 'Conectado' : 'Não configurado', onclick: () => { cur = p; curKey = p; drawTabs(); drawForm(); } },
-          [h('span', { class: 'src-ic', 'aria-hidden': 'true' }, P()[p].icon), h('span', { class: 'src-name', title: P()[p].label }, P()[p].label + (n > 1 ? ` (${n})` : '')), h('span', { class: 'dot' + (on ? ' ok' : '') })]);
-      }), sep)));
-
+      const words = fold(q).split(/\s+/).filter(Boolean);
+      const hit = (p) => { const hay = fold([P()[p].label, P()[p].display, (CATS.find(([, ps]) => ps.includes(p)) || [''])[0], ...(BRAND[p] || []).slice(3)].join(' ')); return words.every((w) => hay.includes(w)); };
+      let shown = 0;
+      chips.querySelectorAll('[data-cat]').forEach((b) => { const on = b.dataset.cat === catSel; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+      // "Todas": uma grade só, em ordem de nome; com uma categoria escolhida, só as conexões dela (também em ordem de nome)
+      const byName = (a, b) => P()[a].label.localeCompare(P()[b].label, 'pt-BR', { sensitivity: 'base' });
+      const inCat = (p) => !catSel || ((CATS.find(([label]) => label === catSel) || [, []])[1]).includes(p);
+      const grid = h('div', { class: 'cx-grid', role: 'list' });
+      ORDER.filter((p) => hit(p) && inCat(p)).sort(byName).forEach((p) => {
+        shown++;
+        const st = summaryOf(p); const b = BRAND[p] || [];
+        grid.appendChild(h('button', { type: 'button', role: 'listitem', class: 'cx-card' + (st.on ? ' on' : ''), onclick: () => openForm(p), title: 'Configurar ' + P()[p].display }, [
+          h('span', { class: 'cx-card-top' }, [logoSvg(p), h('span', { class: 'cx-card-name' }, [h('b', {}, P()[p].label), h('small', {}, b[3] || P()[p].display)])]),
+          h('span', { class: 'cx-card-desc' }, b[4] || P()[p].display),
+          h('span', { class: 'cx-card-foot' }, [
+            h('span', { class: 'cx-row-st' + (st.on ? ' ok' : '') }, st.on ? `✓ ${st.on > 1 ? st.on + ' contas' : 'Conectado'}` : 'Não configurado'),
+            h('span', { class: 'cx-card-go' }, st.on ? 'Editar ›' : 'Configurar ›')])]));
+      });
+      if (shown) tabs.appendChild(grid);
+      countEl.textContent = `${ORDER.filter((p) => summaryOf(p).on).length} de ${ORDER.length} conectadas`;
+      if (!shown) tabs.appendChild(h('div', { class: 'cx-help', style: { margin: '10px 4px' } }, q ? `Nenhuma conexão encontrada para "${q}"${catSel ? ' em ' + catSel : ''}.` : 'Nenhuma conexão nesta categoria.'));
+      // formulário aberto: cabeçalho com o provedor e o estado
+      const st = summaryOf(cur);
+      formHead.replaceChildren(
+        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { view = 'list'; drawTabs(); showView(); } }, '← Todas as conexões'),
+        h('span', { class: 'cx-form-title' }, [logoSvg(cur, 30), h('span', {}, [h('b', {}, P()[cur].display), BRAND[cur] ? h('small', {}, BRAND[cur][4]) : null])]),
+        h('span', { class: 'cx-row-st' + (st.on ? ' ok' : '') }, st.on ? '✓ Conectado' : 'Não configurado'));
+    };
+    const search = h('input', { class: 'inp cx-search', type: 'search', placeholder: '🔎 Pesquisar conexão (ex.: firewall, backup, aws, zabbix)', 'aria-label': 'Pesquisar conexão', oninput: (e) => { q = e.target.value; drawTabs(); } });
+    // filtros por categoria ao lado da pesquisa (Todas, Cloud, On-premises, Network, Backup, Monitoramento, Infosec…)
+    const chips = h('div', { class: 'cx-chips', role: 'group', 'aria-label': 'Filtrar por categoria' },
+      [['', '✦ Todas'], ...CATS.map(([label]) => [label, CAT_CHIP[label] || label])].map(([k, t]) => h('button', { type: 'button', class: 'cx-chip' + (k === catSel ? ' on' : ''), 'data-cat': k, 'aria-pressed': String(k === catSel), onclick: () => { catSel = k; drawTabs(); } }, t)));
+    let testBtn = null;
+    const showView = () => {
+      listView.hidden = view !== 'list'; formView.hidden = view !== 'form';
+      if (testBtn) testBtn.hidden = view !== 'form';
+      if (view === 'list') setTimeout(() => search.focus(), 0);
     };
     const drawForm = () => {
+      drawFormAgain = drawForm;
       if (!data.providers[curKey]) curKey = cur;
       const cfg = data.providers[curKey] = data.providers[curKey] || { enabled: false };
       // SNMP: linhas antigas (endereço ; nome ; localidade ; fabricante ; comunidade) passam para a ordem nova
@@ -239,7 +411,9 @@
       const modes = F.modes || [['', '🔑 App Registration'], ['user', '👤 Minha conta Microsoft']];
       const on = h('input', { type: 'checkbox', checked: isOn(cfg), onchange: (e) => { cfg.enabled = e.target.checked; drawTabs(); } });
       const touch = () => { if (cfg.enabled === false || !on.checked) { cfg.enabled = true; on.checked = true; drawTabs(); } };
-      const fieldsBox = (list) => h('div', { class: 'fg fg2' }, list.map(([k, label, ph, type]) => {
+      const fieldsBox = (list) => h('div', { class: 'fg fg2' }, list.map(([k, label, ph, type, opts]) => {
+        if (type === 'select') return h('div', { class: 'fd' }, [h('label', {}, label), h('select', { class: 'inp', onchange: (e) => { cfg[k] = e.target.value; touch(); if (onSelect[typeOf(cur)]) onSelect[typeOf(cur)](k, cfg); } },
+          opts.map(([v, l]) => h('option', { value: v, selected: (cfg[k] || opts[0][0]) === v }, l)))]);
         if (type === 'check') return h('label', { class: 'switch span-all' }, [h('input', { type: 'checkbox', checked: !!cfg[k], onchange: (e) => { cfg[k] = e.target.checked; touch(); } }), label]);
         return h('div', { class: 'fd' + (type === 'area' ? ' span-all' : '') }, [
           h('label', {}, label),
@@ -437,24 +611,42 @@
       e.target.value = '';
       if (!got.length) return BT.ui.toast('Nenhuma credencial reconhecida nos arquivos.', { type: 'err' });
       const nc = ORDER.find((p) => got.includes(P()[p].label)) || cur; if (nc !== cur) { cur = nc; curKey = nc; }
-      drawTabs(); drawForm();
+      view = 'form'; drawTabs(); drawForm(); showView();
       BT.ui.toast(`Chaves importadas: ${[...new Set(got)].join(', ')} — confira e clique em Salvar.`, { type: 'ok', ms: 6000 });
     } });
     const save = async () => { await BT.api.saveConnections(clienteSlug, data); drawTabs(); };
     const test = async () => {
       result.innerHTML = '<div class="cx-result">Testando…</div>';
-      try { await save(); const r = await BT.api.cloudTest(clienteSlug, curKey); result.innerHTML = ''; result.appendChild(h('div', { class: 'cx-result ' + (r.ok ? 'ok' : 'err') }, (r.ok ? '✓ ' : '✕ ') + r.message)); }
+      try { await save(); const r = await BT.api.cloudTest(clienteSlug, curKey); result.innerHTML = ''; result.appendChild(h('div', { class: 'cx-result ' + (r.ok ? 'ok' : 'err') }, (r.ok ? '✓ ' : '✕ ') + r.message));
+        // API genérica: os campos que vieram viram linhas do mapeamento num clique
+        if (r.ok && typeOf(curKey) === 'restapi' && r.fields && r.fields.length) {
+          const cfg = data.providers[curKey];
+          result.appendChild(h('button', { type: 'button', class: 'btn btn-ghost btn-xs', style: { marginTop: '6px' }, onclick: () => {
+            const lines = String(cfg.mapping || '').split(/\r?\n/).filter((l) => l.trim());
+            const used = new Set();
+            lines.forEach((l) => { const v = (l.match(/=|->/) ? l.split(/=|->/).slice(1).join('=') : l.split(':').slice(1).join(':')).trim(); if (!v) return; used.add(v); (v.match(/\{([^}]+)\}/g) || []).forEach((x) => used.add(x.slice(1, -1).trim())); });
+            // linhas do modelo ainda sem campo ("Name = ") ficam; os campos novos entram com o próprio nome como coluna
+            cfg.mapping = [...lines, ...r.fields.filter((f) => !used.has(f)).map((f) => `${f} = ${f}`)].join('\n'); drawForm();
+          } }, '↓ Pôr esses campos no mapeamento'));
+        } }
       catch (e) { result.innerHTML = ''; result.appendChild(h('div', { class: 'cx-result err' }, '✕ ' + e.message)); }
     };
     drawTabs(); drawForm();
-    const m = BT.ui.modal.open({
-      title: BT.editor.client.title({ slug: clienteSlug, nome: data.nome }), size: 'md',
-      body: [BT.editor.client.bar({ slug: clienteSlug, nome: data.nome }, 'conn'), tabs, h('div', { class: 'cx-import' }, [
+    listView.append(
+      h('div', { class: 'cx-list-top' }, [search, countEl]),
+      chips,
+      tabs,
+      h('div', { class: 'cx-import' }, [
         h('button', { class: 'btn btn-sec btn-xs', onclick: () => fileIn.click() }, '📥 Importar chaves (arquivos)'),
-        h('span', { class: 'cx-help', style: { margin: 0 } }, '~/.oci/config, .pem, CSV de access key da AWS, ~/.aws/credentials, JSON da conta de serviço GCP, JSON do service principal Azure'), fileIn]),
-        form, result,
+        h('span', { class: 'cx-help', style: { margin: 0 } }, '~/.oci/config, .pem, CSV de access key da AWS, ~/.aws/credentials, JSON da conta de serviço GCP, JSON do service principal Azure'), fileIn]));
+    formView.append(formHead, form, result);
+    testBtn = h('button', { class: 'btn btn-ghost btn-sm', onclick: test }, '⚡ Testar conexão');
+    showView();
+    const m = BT.ui.modal.open({
+      title: BT.editor.client.title({ slug: clienteSlug, nome: data.nome }), size: 'lg',
+      body: [BT.editor.client.bar({ slug: clienteSlug, nome: data.nome }, 'conn'), listView, formView,
         h('div', { class: 'cx-help', style: { marginTop: '12px' } }, '🔒 As credenciais ficam apenas no servidor (pasta data/connections). O navegador recebe os segredos mascarados.')],
-      footer: [h('button', { class: 'btn btn-ghost btn-sm', onclick: test }, '⚡ Testar conexão'), h('span', { class: 'spacer' }),
+      footer: [testBtn, h('span', { class: 'spacer' }),
         h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Fechar'),
         h('button', { class: 'btn btn-primary btn-sm', onclick: async () => { await save(); m.close(); BT.ui.toast('Conexões salvas ✓', { type: 'ok' }); } }, 'Salvar')]
     });
@@ -515,7 +707,9 @@
       items.push(Object.assign({}, base, {
         id: BT.uid('zi'), kind: 'blocks', path: 'GLPI · Indicadores e gráficos de chamados', destTitle: 'Incidentes', origin: 'glpi-tickets', entry: { name: 'Incidentes' },
         blocks: [
-          { type: 'kpi', data: { title: `Chamados (${g.periodLabel})`, items: [{ label: 'Chamados', value: String(g.total) }, { label: 'Incidentes', value: String(g.incidentes) }, { label: 'Requisições', value: String(g.requisicoes) }, { label: 'Resolvidos', value: String(g.resolvidos) }, { label: 'Em aberto', value: String(g.abertos) }, { label: 'Backlog anterior', value: String(g.backlog) }, ...(g.mttrHoras != null ? [{ label: 'Tempo médio (h)', value: String(g.mttrHoras) }] : [])] } },
+          { type: 'kpi', data: { title: `Chamados (${g.periodLabel})`, items: [{ label: 'Chamados', value: String(g.total) }, { label: 'Incidentes', value: String(g.incidentes) }, { label: 'Requisições', value: String(g.requisicoes) }, { label: 'Resolvidos', value: String(g.resolvidos) }, { label: 'Em aberto', value: String(g.abertos) }, { label: 'Backlog anterior', value: String(g.backlog) }, ...(g.mttrHoras != null ? [{ label: 'Tempo médio (h)', value: String(g.mttrHoras) }] : []),
+            ...(g.sla ? [{ label: 'No prazo (SLA)', value: fmtPct(g.sla.pct), sub: `${g.sla.late} de ${g.sla.total} estourado(s)` }] : []),
+            ...(g.firstResponseHours != null ? [{ label: '1ª resposta (h)', value: String(g.firstResponseHours).replace('.', ',') }] : [])] } },
           chart('Chamados por status', 'donut', ent(g.byStatus).map((e) => e[0]), [{ name: 'Chamados', values: ent(g.byStatus).map((e) => e[1]) }], { height: 220 }),
           chart('Chamados por categoria', 'bar', ent(g.byCategory).slice(0, 10).map((e) => e[0]), [{ name: 'Chamados', values: ent(g.byCategory).slice(0, 10).map((e) => e[1]) }]),
           chart('Abertos × resolvidos por dia', 'line', g.perDay.map((d) => d.label), [{ name: 'Abertos', values: g.perDay.map((d) => d.abertos) }, { name: 'Resolvidos', values: g.perDay.map((d) => d.resolvidos) }])
@@ -523,9 +717,27 @@
       }));
       items.push(dataItem(res.sheets.tickets, 'Incidentes', 'Incidentes', 'Chamados do período'));
     }
-    // período sem nada (0 chamados, nenhum alerta): não cria gráfico vazio
+    // API genérica: uma tabela no menu/seção escolhidos (servidores, storage e redes usam os mapeadores do book)
+    if (res.kind === 'generic' && res.sheets && res.sheets.data) {
+      const g = res.summary; const sh = res.sheets.data;
+      const menu = g.menu || 'Integrações';
+      items.push(Object.assign(dataItem(sh, g.section, g.section, `${res.name} · ${g.section} (${sh.rows.length})`), {
+        forceMapper: g.dest === 'raw' ? 'raw' : g.dest, tableTitle: sh.name, adoptEmpty: true, shareSection: true,
+        groupHint: /^on-?prem/i.test(menu) ? 'on-prem' : '', scopeGroup: /^on-?prem/i.test(menu) ? 'on-prem' : menu, groupNew: { title: menu, icon: /^on-?prem/i.test(menu) ? '🏢' : '🔌' } }));
+    }
+    if (res.kind === 'firewall') items.push(...firewallItems(p, res, opts, base, dataItem, chart));
+    if (res.kind === 'backupjobs') items.push(...backupItems(p, res, opts, base, dataItem, chart));
+    // período sem nada (0 chamados, nenhum alerta, nenhuma execução): não cria gráfico vazio;
+    // no lugar entra um aviso "Nenhum … no período" (dá para desligar em Padrões da equipe / Importação padrão)
     const hasData = (b) => b.type !== 'chart' || (b.data.labels.length && b.data.series.some((s) => s.values.some((v) => Number(v))));
-    items.forEach((it) => { if (it.kind === 'blocks' && /^(zabbix|glpi)$/.test(p)) it.blocks = it.blocks.filter(hasData); });
+    const EMPTY = { zabbix: ['nenhum alerta', (r) => !r.summary.totalAlerts], glpi: ['nenhum chamado', (r) => !r.summary.total && !r.summary.backlog],
+      veeam: ['nenhuma execução de backup', (r) => !r.summary.sessions.total], commvault: ['nenhuma execução de backup', (r) => !r.summary.sessions.total] };
+    const notice = (BT.auth && BT.auth.importDefaults ? BT.auth.importDefaults() : {}).emptyNotice !== false;
+    items.forEach((it) => {
+      if (it.kind !== 'blocks' || !EMPTY[p]) return;
+      it.blocks = it.blocks.filter(hasData);
+      if (notice && EMPTY[p][1](res)) it.blocks.push({ type: 'callout', data: { tone: 'ok', title: '', html: `<p>${P()[p].label}: ${EMPTY[p][0]} no período (${BT.esc(res.summary.periodLabel || '')}). A coleta foi feita normalmente em ${BT.esc(res.summary.fetchedAt || '')}.</p>` } });
+    });
     if (p === 'snmp' && res.summary && (res.summary.devices || []).length) {
       // storages físicos: menu Storage Físico › SAN / NAS / On-Premises (cria o menu se o book não tiver)
       const onprem = { groupHint: 'storage fisico', groupNew: { title: 'Storage Físico', icon: '🗄️' }, sourceLabel: 'SNMP dos storages' };
@@ -535,23 +747,91 @@
         blocks: [{ type: 'storage-health', data: BT.blocks.infra.storageHealth(res.summary, opts.book) }] }));
       items.push(Object.assign(dataItem(res.sheets.storage, 'SAN / NAS', 'SAN / NAS / On-Premises', `Storages físicos (${n})`), onprem, { tableTitle: 'Storage físico (SNMP)' }));
     }
-    if ((p === 'wazuh' || p === 'defender') && res.sheets && res.sheets.vulns) items.push(...vulnItems(res.sheets.vulns, { provider: p, label: P()[p].label, key: opts.key || p, severities: opts.severities }));
+    if (res.kind === 'vulns' && res.sheets && res.sheets.vulns) items.push(...vulnItems(res.sheets.vulns, { provider: p, label: P()[p].label, key: opts.key || p, severities: opts.severities }));
     return items;
   }
 
   // nome do que está sendo importado, como aparece no console de cada cloud
-  const SERVICE = { servers: { aws: 'EC2', oci: 'Compute (instâncias)', azure: 'Máquinas virtuais', gcp: 'Compute Engine', vmware: 'VMs', ovm: 'VMs' },
-    network: { aws: 'VPCs', oci: 'VCNs', azure: 'VNets', gcp: 'VPCs', vmware: 'Port groups e switches', ovm: 'Redes' },
-    storage: { vmware: 'Datastores', ovm: 'Repositórios' } };
-  const ONPREM = ['vmware', 'ovm'];
+  const SERVICE = { servers: { aws: 'EC2', oci: 'Compute (instâncias)', azure: 'Máquinas virtuais', gcp: 'Compute Engine', vmware: 'VMs', ovm: 'VMs', proxmox: 'VMs e contêineres', hyperv: 'VMs', k8s: 'Nós' },
+    network: { aws: 'VPCs', oci: 'VCNs', azure: 'VNets', gcp: 'VPCs', vmware: 'Port groups e switches', ovm: 'Redes', proxmox: 'Bridges', hyperv: 'Switches virtuais', k8s: 'Services' },
+    storage: { vmware: 'Datastores', ovm: 'Repositórios', proxmox: 'Storages', hyperv: 'Volumes', k8s: 'PersistentVolumes' } };
+  const ONPREM = ['vmware', 'ovm', 'proxmox', 'hyperv', 'k8s'];
+  const isOnprem = (p) => BT.data.isOnprem ? BT.data.isOnprem(p) : p === 'ovm';
+  // Microsoft Secure Score e Entra ID: as planilhas têm o formato do Microsoft 365 (vão para o mesmo menu)
+  const M365_LIKE = ['m365', 'securescore', 'entra'];
   // conectores com tipos próprios (não usam os tipos das clouds): tudo é buscado
-  const OWN_KINDS = { gws: [['tenant', 'Geral'], ['licenses', 'Licenças'], ['drive', 'Drive'], ['gmail', 'Gmail'], ['security', 'Segurança'], ['health', 'Saúde dos serviços']], m365: [['tenant', 'Geral'], ['licenses', 'Licenças'], ['storage', 'SharePoint e OneDrive'], ['exchange', 'Exchange'], ['security', 'Segurança (pode levar alguns minutos)'], ['health', 'Saúde dos serviços']] };
+  const OWN_KINDS = { gws: [['tenant', 'Geral'], ['licenses', 'Licenças'], ['drive', 'Drive'], ['gmail', 'Gmail'], ['security', 'Segurança'], ['health', 'Saúde dos serviços']], m365: [['tenant', 'Geral'], ['licenses', 'Licenças'], ['storage', 'SharePoint e OneDrive'], ['exchange', 'Exchange'], ['security', 'Segurança (pode levar alguns minutos)'], ['health', 'Saúde dos serviços']],
+    securescore: [['score', 'Secure Score']], entra: [['identity', 'Identidades (pode levar alguns minutos)']] };
   const kindLabel = (p, kind) => (OWN_KINDS[p] && (OWN_KINDS[p].find((x) => x[0] === kind) || [])[1]) || (SERVICE[kind] && SERVICE[kind][p]) || ((KINDS.find((x) => x[0] === kind) || [kind, kind])[1].replace(/^\S+\s/, '').replace(/ \(.*\)$/, ''));
   const ONPREM_DEST = { servers: ['Servidores', 'servers'], storage: ['Storage', 'storage'], network: ['Networking', 'network'] };
   const ALL_KINDS = ['servers', 'storage', 'network', 'backup', 'baseline', 'tenant', 'score'];
   /** Planilhas de uma cloud (do servidor ou do ZIP do baseline) → itens da revisão, iguais aos da sincronização:
    *  Geral › Tenant, topologia, painéis (backup, VMs, Object Storage), auto scaling separado, Cloud Security Score…
    *  c = { label, account, primary, k (chave da conexão), key (book), pf (escolhas), vsev (severidades de CVE) } */
+  // book sem os menus do template Network / Backup (ex.: Infra Cloud): os dados entram num menu próprio
+  const NET_GROUP = { title: 'Network', icon: '🧱' }, BK_GROUP = { title: 'Backup', icon: '💾' };
+  const fmtPct = (v) => (v == null ? '—' : String(v).replace('.', ',') + '%');
+  /** Firewall (FortiGate, pfSense) → Network: painel (indicadores + pontos de atenção + gráficos), interfaces, VPNs, regras, licenças e recomendações. */
+  function firewallItems(p, res, opts, base, dataItem, chart) {
+    const f = res.summary; const many = String(opts.key || '').includes('~');
+    const sfx = many ? ` (${f.device})` : '';
+    // tableTitle: cada firewall tem a sua planilha (dois firewalls na mesma seção não se sobrescrevem na próxima sincronização)
+    const one = (sheet, destTitle, hint, label, extra = {}) => (sheet && sheet.rows.length ? [Object.assign(dataItem(sheet, destTitle + sfx, hint + sfx, label), { groupHint: extra.group || 'equipamentos', groupNew: NET_GROUP, tableTitle: sheet.name, adoptEmpty: true, shareSection: true }, extra.more || {})] : []);
+    const att = (res.sheets.recommendations || { rows: [] }).rows;
+    const kpis = [
+      { label: 'Versão', value: f.version || '—', sub: f.model || f.vendor },
+      ...(f.cpu != null ? [{ label: 'CPU', value: fmtPct(f.cpu) }] : []), ...(f.mem != null ? [{ label: 'Memória', value: fmtPct(f.mem) }] : []),
+      ...(f.sessions != null ? [{ label: 'Sessões', value: String(f.sessions) }] : []),
+      { label: 'Regras ativas', value: String(f.rules.enabled), sub: f.rules.disabled ? `${f.rules.disabled} desativada(s)` : '' },
+      ...(f.vpn.total ? [{ label: 'VPNs no ar', value: `${f.vpn.up}/${f.vpn.total}` }] : []),
+      ...(f.gateways.total ? [{ label: 'Links com falha', value: String(f.gateways.down) }] : []),
+      { label: 'Pontos de atenção', value: String(f.attention) }];
+    const blocks = [
+      { type: 'kpi', data: { title: `${f.vendor} · ${f.device}`, items: kpis } },
+      att.length ? { type: 'callout', data: { tone: att.some((r) => r.Prioridade === 'Alta') ? 'risk' : 'warn', title: 'Pontos de atenção', html: '<ul>' + att.slice(0, 8).map((r) => `<li><b>${BT.esc(r.Item)}:</b> ${BT.esc(r['Situação'])}</li>`).join('') + '</ul>' } }
+        : { type: 'callout', data: { tone: 'ok', title: '', html: `<p>${BT.esc(f.vendor)} ${BT.esc(f.device)}: nenhum ponto de atenção encontrado (regras, VPNs, links, licenças e firmware).</p>` } },
+      chart('Regras ativas por ação', 'donut', ['Permitir', 'Bloquear'], [{ name: 'Regras', values: [f.rules.byAction.Permitir, f.rules.byAction.Bloquear] }], { height: 200 }),
+      f.rules.total ? chart('Saúde das regras', 'bar', ['Qualquer → qualquer', 'Sem uso', 'Sem log', 'Desativadas'], [{ name: 'Regras', values: [f.rules.anyAny, f.rules.unused || 0, f.rules.noLog, f.rules.disabled] }], { height: 200 }) : null
+    ].filter(Boolean);
+    return [
+      Object.assign({}, base, { id: BT.uid('zi'), kind: 'blocks', path: `${P()[p].label} · Painel do firewall (${f.device})`, destTitle: 'Firewall' + sfx, newTitleHint: 'Firewall' + sfx, groupHint: 'equipamentos', groupNew: NET_GROUP, shareSection: true, origin: 'fw-' + (opts.key || p), entry: { name: 'Firewall' }, blocks }),
+      ...one(res.sheets.interfaces, 'Endereçamento IP', 'Endereçamento IP', 'Interfaces', { group: 'conectividade' }),
+      ...one(res.sheets.vpn, 'VPN Site-to-Site', 'VPN Site-to-Site', 'VPNs', { group: 'conectividade' }),
+      ...one(res.sheets.gateways, 'Links de Internet', 'Links de Internet', 'Links / gateways', { group: 'conectividade' }),
+      ...one(res.sheets.rules, 'Regras de firewall', 'Regras de firewall', 'Regras de firewall', { more: { include: (BT.auth && BT.auth.importDefaults ? BT.auth.importDefaults() : {}).firewallRules !== false } }),
+      ...one(res.sheets.licenses, 'Licenças e contratos', 'Licenças e contratos', 'Licenças / contratos'),
+      ...one(res.sheets.recommendations, 'Firewall — pontos de atenção', 'Firewall — pontos de atenção', 'Pontos de atenção', { group: 'opera' })
+    ];
+  }
+  /** Backup (Veeam, Commvault) → Backup: indicadores + execuções por dia, status dos jobs, repositórios, falhas e pontos de atenção. */
+  function backupItems(p, res, opts, base, dataItem, chart) {
+    const b = res.summary; const many = String(opts.key || '').includes('~');
+    const sfx = many ? ` (${b.server})` : '';
+    const one = (sheet, destTitle, label, group) => (sheet && sheet.rows.length ? [Object.assign(dataItem(sheet, destTitle + sfx, destTitle + sfx, label), { groupHint: group, groupNew: group === 'opera' ? null : BK_GROUP, tableTitle: sheet.name, adoptEmpty: true, shareSection: true })] : []);
+    const att = (res.sheets.recommendations || { rows: [] }).rows;
+    const blocks = [
+      { type: 'kpi', data: { title: `${b.vendor} · ${b.server} (${b.periodLabel})`, items: [
+        { label: 'Taxa de sucesso', value: fmtPct(b.successRate), sub: `${b.sessions.total} execução(ões)` },
+        { label: 'Falhas', value: String(b.sessions.fail), sub: b.sessions.warn ? `${b.sessions.warn} com aviso` : '' },
+        { label: 'Jobs ativos', value: String(b.jobs.enabled), sub: b.jobs.disabled ? `${b.jobs.disabled} desativado(s)` : '' },
+        ...(b.repos.total ? [{ label: 'Repositórios', value: String(b.repos.total), sub: b.repos.capacity ? `${b.repos.used || '0'} de ${b.repos.capacity}` : '' }] : []),
+        ...(b.protectedSize ? [{ label: 'Volume copiado', value: b.protectedSize }] : []),
+        ...(b.alarms ? [{ label: 'Alarmes ativos', value: String(b.alarms.active), sub: b.alarms.errors ? `${b.alarms.errors} com erro` : '' }] : []),
+        { label: 'Pontos de atenção', value: String(b.attention) }] } },
+      chart(`Execuções por dia (${b.periodLabel})`, 'stacked', b.perDay.map((d) => d.label), [{ name: 'Sucesso', values: b.perDay.map((d) => d.ok) }, { name: 'Aviso', values: b.perDay.map((d) => d.warn) }, { name: 'Falha', values: b.perDay.map((d) => d.fail) }], { showValues: false }),
+      chart('Resultado das execuções', 'donut', ['Sucesso', 'Aviso', 'Falha'], [{ name: 'Execuções', values: [b.sessions.ok, b.sessions.warn, b.sessions.fail] }], { height: 200 }),
+      att.length ? { type: 'callout', data: { tone: att.some((r) => r.Prioridade === 'Alta') ? 'risk' : 'warn', title: 'Pontos de atenção', html: '<ul>' + att.slice(0, 8).map((r) => `<li><b>${BT.esc(r.Item)}:</b> ${BT.esc(r['Situação'])}</li>`).join('') + '</ul>' } } : null
+    ].filter(Boolean);
+    return [
+      Object.assign({}, base, { id: BT.uid('zi'), kind: 'blocks', path: `${P()[p].label} · Indicadores e execuções (${b.server})`, destTitle: 'Status dos backups' + sfx, newTitleHint: 'Status dos backups' + sfx, groupHint: 'execu', groupNew: BK_GROUP, shareSection: true, origin: 'bk-' + (opts.key || p), entry: { name: 'Backup' }, blocks }),
+      ...one(res.sheets.jobs, 'Status dos backups', 'Status dos jobs', 'execu'),
+      ...one(res.sheets.repos, 'Consumo dos buckets', 'Repositórios', 'execu'),
+      ...one(res.sheets.failures, 'Falhas de backup', 'Falhas de backup do período', 'opera'),
+      ...one(res.sheets.alarms, 'Alarmes de backup', 'Alarmes do Veeam ONE', 'opera'),
+      ...one(res.sheets.recommendations, 'Backup — pontos de atenção', 'Pontos de atenção', 'opera')
+    ];
+  }
+
   async function cloudItems(p, results, c) {
     const { label, account = '', primary = true, k = p, key = {}, pf = {}, vsev = ['Crítica', 'Alta'] } = c;
     const items = [];
@@ -618,7 +898,7 @@
         let vm = null; try { vm = BT.blocks.infra.vms(BT.importer.mappers.servers.map(sh, p), p, key); } catch (e) { /* sem painel */ }
         if (vm) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: false, // painel em imagem: desmarcado por padrão (dá para marcar na revisão)
           provider: p, account, primary, path: `${label} · Servidores / VMs por compartimento (${vm.vms.length} VM${vm.vms.length !== 1 ? 's' : ''})`,
-          destTitle: 'Servidores', newTitleHint: 'Servidores', origin: 'vm-panel-' + k, entry: { name: 'Servidores' }, ...(p === 'ovm' ? { provider: 'vmware' } : {}),
+          destTitle: 'Servidores', newTitleHint: 'Servidores', origin: 'vm-panel-' + k, entry: { name: 'Servidores' }, ...(isOnprem(p) ? { provider: 'vmware' } : {}),
           blocks: [{ type: 'vm-panel', data: vm }], dest: '', newTitle: '', how: 'new', note: '' });
       }
       if (sh.kind === 'storage') {
@@ -626,12 +906,12 @@
         const os = BT.blocks.infra.objectStorage(sh.rows, p, key);
         if (os) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: false, // painel em imagem: desmarcado por padrão (dá para marcar na revisão)
           provider: p, account, primary, path: `${label} · Object Storage por compartimento (${os.buckets.length} bucket${os.buckets.length !== 1 ? 's' : ''})`,
-          destTitle: 'Storage', newTitleHint: 'Storage', origin: 'object-storage-' + k, entry: { name: 'Storage' }, ...(p === 'ovm' ? { provider: 'vmware' } : {}),
+          destTitle: 'Storage', newTitleHint: 'Storage', origin: 'object-storage-' + k, entry: { name: 'Storage' }, ...(isOnprem(p) ? { provider: 'vmware' } : {}),
           blocks: [{ type: 'object-storage', data: os }], dest: '', newTitle: '', how: 'new', note: '' });
       }
       const kind = KINDS.find((x) => x[0] === sh.kind) || [sh.kind, sh.name, sh.kind];
       // Oracle VM: vai para o menu On-Premises do book (que pode ser o do VMware), na seção de mesmo nome
-      const onprem = p === 'ovm' && ONPREM_DEST[sh.kind] ? { destTitle: ONPREM_DEST[sh.kind][0], newTitleHint: ONPREM_DEST[sh.kind][0], forceMapper: ONPREM_DEST[sh.kind][1] } : {};
+      const onprem = isOnprem(p) && ONPREM_DEST[sh.kind] ? { destTitle: ONPREM_DEST[sh.kind][0], newTitleHint: ONPREM_DEST[sh.kind][0], forceMapper: ONPREM_DEST[sh.kind][1] } : {};
       items.push({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · ${sh.name}`, tokens: [p, kind[2]], entry: { name: kind[1].replace(/^\S+\s/, ''), path: '' }, ...onprem,
         parsed: { name: sh.name, sheets: [{ name: sh.name, fields: sh.fields, rows: sh.rows, aoa: [] }] }, dest: '', newTitle: '', how: 'new', note: '' });
       if (after) items.push(after);
@@ -652,19 +932,24 @@
     const pad = (n) => String(n).padStart(2, '0');
     const per = pf.period || { from: `${y}-${pad(mo)}-01`, to: `${y}-${pad(mo)}-${pad(new Date(y, mo, 0).getDate())}` };
       const items = []; const errors = [];
-      const sources = configured.filter((x) => !pf.sources || !pf.sources.length || pf.sources.includes(x) || pf.sources.includes(typeOf(x)));
+      // book automático: conexão criada depois da última sincronização manual também entra (não estava na lista daquela vez)
+      const isNew = (x) => (Array.isArray(pf.known) && !pf.known.includes(x)) || (pf.savedAt && Number(provs[x]._added) > Number(pf.savedAt));
+      const sources = configured.filter((x) => !pf.sources || !pf.sources.length || pf.sources.includes(x) || pf.sources.includes(typeOf(x)) || isNew(x));
       const cloudKinds = pf.kinds && pf.kinds.length ? pf.kinds : ALL_KINDS;
-      const kindsOf = (p) => (OWN_KINDS[p] ? OWN_KINDS[p].map((x) => x[0]) : cloudKinds);
+      // Oracle VM, Proxmox, Hyper-V e Kubernetes não têm backup nem Security Score pela API (o vCenter tem)
+      const kindsOf = (p) => (OWN_KINDS[p] ? OWN_KINDS[p].map((x) => x[0]) : isOnprem(p) ? cloudKinds.filter((x) => x !== 'backup' && x !== 'score') : cloudKinds);
       // progresso: cada tipo de dado de cada cloud é um passo (ferramentas como Zabbix e GLPI: um passo só)
       const total = sources.reduce((n, k) => n + (P()[typeOf(k)].tool ? 1 : kindsOf(typeOf(k)).length), 0) || 1;
       let done = 0;
+      const stats = []; // por conexão: quanto tempo levou, quantos itens/linhas vieram e se falhou algo
       for (const k of sources) {
         const p = typeOf(k); const label = labelOf(k); const kinds = kindsOf(p);
+        const t0 = Date.now(), before = items.length, errBefore = errors.length;
         const account = multiOf(p) ? accName(provs, k) : '';
         const primary = k === p; // a 1ª conta assume o menu da cloud que já existe no book
         const who = `${P()[p].display}${account ? ' · ' + account : ''}`;
         try {
-          const extra = p === 'zabbix' ? Object.assign({}, per, { severities: (pf.zabbix && pf.zabbix.severities) || [0, 1, 2, 3, 4, 5], onlyWithAlerts: !!(pf.zabbix && pf.zabbix.onlyWithAlerts) }) : Object.assign({}, per, { newOnly: !!pf.newOnly, backupMode: pf.backupMode || 'both' });
+          const extra = p === 'zabbix' ? Object.assign({}, per, { severities: (pf.zabbix && pf.zabbix.severities) || [0, 1, 2, 3, 4, 5], onlyWithAlerts: !!(pf.zabbix && pf.zabbix.onlyWithAlerts) }) : Object.assign({}, per, { newOnly: !!pf.newOnly, backupMode: pf.backupMode || 'both' }, p === 'glpi' && pf.glpi && pf.glpi.slaHours ? { slaHours: pf.glpi.slaHours } : {});
           let r;
           if (P()[p].tool) {
             onStatus(`Importando ${who}…`, done, total);
@@ -692,12 +977,15 @@
           r.errors.forEach((e) => errors.push(`${label}${e.kind !== p ? '/' + e.kind : ''}: ${e.message}`));
           const vsev = (pf.vulns && pf.vulns.severities) || ['Crítica', 'Alta'];
           if (P()[p].tool) r.results.forEach((res) => items.push(...toolItems(p, res, { key: k, severities: vsev, book: key }).map((it) => (account ? Object.assign(it, { path: it.path.replace(P()[p].label, label) }) : it))));
-          else if (p === 'm365') items.push(...await BT.importer.m365.items(r.results, { label, account, primary, k, key }));
+          else if (M365_LIKE.includes(p)) items.push(...await BT.importer.m365.items(r.results, { label, account, primary, k, key }));
           else if (p === 'gws') items.push(...await BT.importer.gws.items(r.results, { label, account, primary, k, key }));
           else items.push(...await cloudItems(p, r.results, { label, account, primary, k, key, pf, vsev }));
         } catch (e) { errors.push(`${label}: ${e.message}`); }
+        const got = items.slice(before);
+        stats.push({ key: k, label, icon: P()[p].icon, ms: Date.now() - t0, items: got.length,
+          rows: got.reduce((n, it) => n + (it.kind === 'data' ? ((it.parsed && it.parsed.sheets[0] && it.parsed.sheets[0].rows) || []).length : 0), 0), errors: errors.length - errBefore });
       }
-    return { items, errors, configured };
+    return { items, errors, configured, stats };
   }
 
   /** Puxa dados das conexões configuradas e abre a revisão (mesma do ZIP). */
@@ -763,7 +1051,7 @@
     const refresh = () => {
       kindsBox.hidden = ![...selP].some((k) => !P()[typeOf(k)].tool && !P()[typeOf(k)].saas);
       vulnBox.hidden = !([...selP].some((k) => ['wazuh', 'defender'].includes(typeOf(k))) || (selK.has('vulns') && !kindsBox.hidden));
-      periodBox.hidden = ![...selP].some((k) => ['zabbix', 'glpi'].includes(typeOf(k)));
+      periodBox.hidden = ![...selP].some((k) => ['zabbix', 'glpi', 'veeam', 'commvault'].includes(typeOf(k)));
       zbxBox.hidden = ![...selP].some((k) => typeOf(k) === 'zabbix');
     };
     // durante a busca as escolhas ficam travadas (mudar no meio não teria efeito e confundia)
@@ -775,18 +1063,18 @@
       if (!zbxBox.hidden && !zbxSev.size) return BT.ui.toast('Escolha ao menos uma severidade do Zabbix.', { type: 'err' });
       if (!vulnBox.hidden && !vulnSev.size) return BT.ui.toast('Escolha ao menos uma severidade das vulnerabilidades.', { type: 'err' });
       btn.disabled = true; lock(true);
-      const pf = { sources: [...selP], kinds: [...selK], newOnly, backupMode, managed: managedMode, zabbix: { severities: [...zbxSev].map(Number), onlyWithAlerts: !zbxAll.checked }, vulns: { severities: [...vulnSev] }, period: per };
+      const pf = { sources: [...selP], kinds: [...selK], newOnly, backupMode, managed: managedMode, zabbix: { severities: [...zbxSev].map(Number), onlyWithAlerts: !zbxAll.checked }, vulns: { severities: [...vulnSev] }, glpi: { slaHours: Number(defs.glpiSlaHours) || 0 }, period: per };
       let res;
       try { res = await collect(key, pf, onStatus); }
       catch (e) { btn.disabled = false; lock(false); bar.hidden = true; statusTxt.textContent = ''; return BT.ui.toast('Não foi possível sincronizar: ' + e.message, { type: 'err', ms: 10000 }); }
       onStatus('Pronto — abrindo a revisão…', 1, 1);
-      const { items, errors } = res;
+      const { items, errors, stats } = res;
       m.close();
       // sem itens: o aviso vai num toast; com itens, fica dentro da revisão (o toast cobria o botão Aplicar)
       if (!items.length) { if (errors.length) BT.ui.toast('Alguns itens falharam: ' + errors.join(' | '), { type: 'err', ms: 14000 }); return; }
       // guarda as escolhas desta sincronização: a geração automática do book do próximo mês usa as mesmas
-      const saveProfile = ({ risks }) => { const prof = Object.assign({}, pf, { risks, area: key.area }); delete prof.period; BT.api.saveSyncProfile && BT.api.saveSyncProfile(key.cliente, prof).catch(() => {}); };
-      BT.importer.zip.review(items, null, null, '🔄 Sincronizar — revisar e escolher itens', { onApplied: saveProfile, warnings: errors });
+      const saveProfile = ({ risks }) => { const prof = Object.assign({}, pf, { risks, area: key.area, known: res.configured || [] }); delete prof.period; BT.api.saveSyncProfile && BT.api.saveSyncProfile(key.cliente, prof).catch(() => {}); };
+      BT.importer.zip.review(items, null, null, '🔄 Sincronizar — revisar e escolher itens', { onApplied: saveProfile, warnings: errors, stats });
     };
     const btn = h('button', { class: 'btn btn-primary btn-sm', onclick: go }, '🔄 Buscar dados');
     const KCATS = [['Infraestrutura', ['servers', 'storage', 'network', 'backup']], ['Inventário', ['baseline', 'tenant']], ['Segurança', ['score', 'vulns']]];
@@ -799,14 +1087,26 @@
         row('Servidores, storage e redes', scope),
         row('Auto scaling e clusters', [mgScope, help('VMs de Auto Scaling, instance pool, scale set e nós de Kubernetes (EKS, OKE, AKS, GKE) mudam o tempo todo: por padrão saem da lista de servidores e entram numa tabela "Auto scaling e clusters" com um resumo por grupo.')]),
         row('Backup', [bkScope, help('Busca em todos os compartimentos/grupos/projetos. Os backups feitos são só os do mês do book.')])]));
-    periodBox.append(sec('Período (Zabbix / GLPI)'), h('div', { class: 'src-rows' }, [row('Datas', h('div', { class: 'src-dates' }, [
+    periodBox.append(sec('Período (Zabbix, GLPI e backup)'), h('div', { class: 'src-rows' }, [row('Datas', h('div', { class: 'src-dates' }, [
       h('div', { class: 'fd' }, [h('label', {}, 'De'), h('input', { type: 'date', value: per.from, onchange: (e) => (per.from = e.target.value) })]),
       h('div', { class: 'fd' }, [h('label', {}, 'Até'), h('input', { type: 'date', value: per.to, onchange: (e) => (per.to = e.target.value) })])]))]));
     refresh();
+    // pesquisa nas fontes (útil com muitas contas): esconde as que não batem; marcar/desmarcar vale para as encontradas
+    const fold = (x) => String(x || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const srcRows = h('div', { class: 'src-rows' }, byCat(configured).map(([label, l, sep]) => row(label, h('div', { class: 'src-grid' }, l.map((k) => { const ic = logoSvg(typeOf(k), 18); ic.classList.add('src-logo'); const el = chk(selP, k, [ic, labelOf(k)], refresh); el.dataset.q = fold([labelOf(k), P()[typeOf(k)].display, label].join(' ')); el.dataset.k = k; return el; })), sep)));
+    const found = () => [...srcRows.querySelectorAll('[data-k]')].filter((el) => !el.hidden);
+    const setAll = (on) => found().forEach((el) => { const i = el.querySelector('input'); if (i && i.checked !== on) i.click(); });
+    const srcSearch = configured.length > 5 ? h('div', { class: 'src-search' }, [
+      h('input', { class: 'inp inp-sm', type: 'search', placeholder: '🔎 Pesquisar fonte (ex.: aws, firewall, backup)', 'aria-label': 'Pesquisar fonte', oninput: (e) => {
+        const words = fold(e.target.value).split(/\s+/).filter(Boolean);
+        srcRows.querySelectorAll('[data-k]').forEach((el) => { el.hidden = !words.every((w) => el.dataset.q.includes(w)); });
+        srcRows.querySelectorAll('.src-row').forEach((r) => { r.hidden = !r.querySelector('[data-k]:not([hidden])'); });
+      } }),
+      h('button', { class: 'btn btn-ghost btn-xs', onclick: () => setAll(true) }, '☑ Marcar encontradas'),
+      h('button', { class: 'btn btn-ghost btn-xs', onclick: () => setAll(false) }, '☐ Desmarcar')]) : null;
     const m = BT.ui.modal.open({
       title: '🔄 Sincronizar dados', size: 'md sync-modal',
-      body: [sec('Fontes configuradas'),
-        h('div', { class: 'src-rows' }, byCat(configured).map(([label, l, sep]) => row(label, h('div', { class: 'src-grid' }, l.map((k) => chk(selP, k, P()[typeOf(k)].icon + ' ' + labelOf(k), refresh))), sep))),
+      body: [sec('Fontes configuradas'), srcSearch, srcRows,
         kindsBox, vulnBox, periodBox, zbxBox,
         help('Na próxima tela você confere o destino de cada item no book e escolhe as linhas antes de aplicar.')],
       footer: [h('button', { class: 'btn btn-ghost btn-sm', onclick: () => connections(key.cliente, BT.store.state.meta.cliente) }, '🔑 Conexões'), status, h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Cancelar'), btn]

@@ -113,27 +113,34 @@ async function exchange(cfg) {
   return out;
 }
 
+/** Microsoft Secure Score: pontuação + ações recomendadas (também usado pelo conector "Microsoft Secure Score"). */
+async function secureScore(cfg) {
+  const out = [];
+  const last = (await need('SecurityEvents.Read.All', () => one(cfg, '/security/secureScores?$top=1'))).value || [];
+  if (last[0]) {
+    const s = last[0]; const prof = {};
+    (await get(cfg, '/security/secureScoreControlProfiles').catch(() => [])).forEach((p) => { prof[p.id] = p; });
+    const pct = s.maxScore ? Math.round((s.currentScore / s.maxScore) * 1000) / 10 : 0;
+    out.push(U.sheet('score', 'Microsoft Secure Score (API)', [{ 'Fonte': 'Microsoft Secure Score', 'Pontuação': pct, 'Máximo': 100, 'Classificação': `${String(s.currentScore).replace('.', ',')} de ${String(s.maxScore).replace('.', ',')} pontos` }]));
+    const recs = (s.controlScores || []).map((c) => { const p = prof[c.controlName] || {}; return { p, c, max: p.maxScore, left: p.maxScore != null ? p.maxScore - c.score : null, full: Number(c.scoreInPercentage) >= 100 }; })
+      .filter((x) => !x.p.deprecated && !x.full && (x.left == null || x.left > 0)).sort((a, b) => (b.left ?? -1) - (a.left ?? -1));
+    out.push(U.sheet('score_recs', 'Ações recomendadas (Secure Score)', recs.map((x) => ({ 'Recomendação': x.p.title || x.c.controlName, 'Categoria': x.p.controlCategory || x.c.controlCategory || '', 'Pontos atuais': String(x.c.score).replace('.', ','), 'Pontos possíveis': x.max == null ? '' : String(x.max).replace('.', ',') }))));
+  }
+  return out;
+}
+/** Contas com funções de administrador global / leitor global / administrador de funções privilegiadas. */
+async function admins(cfg) {
+  const rows = [];
+  const roles = (await need('Directory.Read.All', () => get(cfg, '/directoryRoles?$select=id,displayName'))).filter((r) => /^(global administrator|company administrator|global reader|privileged role administrator)$/i.test(r.displayName));
+  for (const r of roles) for (const m of await get(cfg, `/directoryRoles/${r.id}/members?$select=id,displayName,userPrincipalName`)) rows.push({ 'Função': r.displayName, 'Nome': m.displayName || '', 'Usuário': m.userPrincipalName || '' });
+  return U.sheet('m365_admins', 'Administradores globais', rows.sort((a, b) => a['Função'].localeCompare(b['Função'])));
+}
+
 async function security(cfg) {
   const out = [];
   const warn = (what, e) => out.push({ kind: 'warning', message: `${what}: ${e.message}` });
-  try {
-    const last = (await need('SecurityEvents.Read.All', () => one(cfg, '/security/secureScores?$top=1'))).value || [];
-    if (last[0]) {
-      const s = last[0]; const prof = {};
-      (await get(cfg, '/security/secureScoreControlProfiles').catch(() => [])).forEach((p) => { prof[p.id] = p; });
-      const pct = s.maxScore ? Math.round((s.currentScore / s.maxScore) * 1000) / 10 : 0;
-      out.push(U.sheet('score', 'Microsoft Secure Score (API)', [{ 'Fonte': 'Microsoft Secure Score', 'Pontuação': pct, 'Máximo': 100, 'Classificação': `${String(s.currentScore).replace('.', ',')} de ${String(s.maxScore).replace('.', ',')} pontos` }]));
-      const recs = (s.controlScores || []).map((c) => { const p = prof[c.controlName] || {}; return { p, c, max: p.maxScore, left: p.maxScore != null ? p.maxScore - c.score : null, full: Number(c.scoreInPercentage) >= 100 }; })
-        .filter((x) => !x.p.deprecated && !x.full && (x.left == null || x.left > 0)).sort((a, b) => (b.left ?? -1) - (a.left ?? -1));
-      out.push(U.sheet('score_recs', 'Ações recomendadas (Secure Score)', recs.map((x) => ({ 'Recomendação': x.p.title || x.c.controlName, 'Categoria': x.p.controlCategory || x.c.controlCategory || '', 'Pontos atuais': String(x.c.score).replace('.', ','), 'Pontos possíveis': x.max == null ? '' : String(x.max).replace('.', ',') }))));
-    }
-  } catch (e) { warn('Secure Score', e); }
-  try {
-    const rows = [];
-    const roles = (await need('Directory.Read.All', () => get(cfg, '/directoryRoles?$select=id,displayName'))).filter((r) => /^(global administrator|company administrator|global reader|privileged role administrator)$/i.test(r.displayName));
-    for (const r of roles) for (const m of await get(cfg, `/directoryRoles/${r.id}/members?$select=id,displayName,userPrincipalName`)) rows.push({ 'Função': r.displayName, 'Nome': m.displayName || '', 'Usuário': m.userPrincipalName || '' });
-    out.push(U.sheet('m365_admins', 'Administradores globais', rows.sort((a, b) => a['Função'].localeCompare(b['Função']))));
-  } catch (e) { warn('Administradores', e); }
+  try { out.push(...await secureScore(cfg)); } catch (e) { warn('Secure Score', e); }
+  try { out.push(await admins(cfg)); } catch (e) { warn('Administradores', e); }
   try { out.push(U.sheet('m365_mfa', 'Contas sem MFA', await noMfa(cfg))); } catch (e) { warn('MFA', e); }
   try { out.push(U.sheet('m365_domains', 'Autenticação de e-mail por domínio', await domains(cfg))); } catch (e) { warn('Domínios', e); }
   return out;
@@ -191,4 +198,6 @@ const PULL = { tenant, licenses, storage, exchange, security, health };
 async function pull(cfg, kind, opts = {}) { return PULL[kind](cfg, opts); }
 
 // OWN: tipos próprios (o servidor não usa os das clouds)
-module.exports = { label: 'Microsoft 365', test, pull, OWN: Object.keys(PULL), _parseCsv: parseCsv, _domains: domains };
+module.exports = { label: 'Microsoft 365', test, pull, OWN: Object.keys(PULL), _parseCsv: parseCsv, _domains: domains,
+  // usados pelos conectores Microsoft Secure Score e Entra ID (mesmo App Registration / mesmo login)
+  graph: { token, one, get, need, secureScore, admins, noMfa } };

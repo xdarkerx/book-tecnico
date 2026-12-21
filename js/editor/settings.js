@@ -65,6 +65,24 @@
     }, [h('span', { class: 'theme-prev', 'aria-hidden': 'true' }, [h('i'), h('i'), h('i')]), h('b', {}, [ic + ' ', l])])));
   }
 
+  /** Preferências › Interface: densidade, texto, largura, animações, confirmação ao excluir e o que abrir ao entrar (js/ui/ui-prefs.js). */
+  function drawUi() {
+    const box = $('set-ui'); if (!box || !BT.ui.prefs) return; box.innerHTML = '';
+    const P = BT.ui.prefs, O = BT.ui.opt;
+    const pick = (k, opts, label) => O.group(label, O.radios(opts, P.get(k), (v) => { P.set({ [k]: v }); BT.ui.toast('Preferência salva ✓', { type: 'ok', ms: 1200 }); }, 'set-ui-' + k));
+    box.append(
+      h('div', { class: 'subt', style: { marginTop: 0 } }, '🖥️ Interface'),
+      h('div', { class: 'set-help' }, 'Só para você, valem na hora. ' + (BT.auth.user ? 'Ficam salvas no seu usuário (valem em qualquer computador).' : 'Sem login, ficam neste navegador.')),
+      pick('density', [['normal', '🛋️ Confortável'], ['compact', '📏 Compacta (mais coisa na tela)']], '↕️ Densidade'),
+      pick('text', [['normal', 'Aa Normal'], ['large', 'Aa Grande (página e janelas)']], '🔠 Tamanho do texto'),
+      pick('width', [['normal', '▭ Normal'], ['wide', '⬌ Larga (telas grandes)']], '📐 Largura da área de edição'),
+      pick('startView', [['clients', '👥 Lista de clientes'], ['last', '📖 Último book editado']], '🚪 Ao entrar no Book Técnico, abrir'),
+      O.group('⚙️ Comportamento', [
+        O.check(P.get('confirmDelete'), 'Confirmar antes de excluir um bloco preenchido', (on) => P.set({ confirmDelete: on })),
+        O.check(P.get('motion') === 'reduce', 'Reduzir animações e transições', (on) => P.set({ motion: on ? 'reduce' : 'normal' }))]),
+      h('div', { class: 'set-foot' }, h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { P.reset(); drawUi(); BT.ui.toast('Interface voltou ao padrão ✓', { type: 'ok' }); } }, '↺ Voltar ao padrão')));
+  }
+
   async function open(which) {
     const root = $('settings');
     root.hidden = false; document.body.classList.add('start-open');
@@ -86,7 +104,7 @@
     $('set-compare').onchange = (e) => (S.defaults.comparativo = e.target.checked);
     $('set-add-extra').onclick = () => { S.defaults.extraGroups.push({ title: 'Novo menu', icon: '📁', separator: true, sections: [{ title: 'Nova seção' }] }); drawExtras(); };
     $('set-save').onclick = () => save();
-    drawTheme(); drawTree(); drawExtras();
+    drawTheme(); drawUi(); drawTree(); drawExtras();
     let last = 'prefs'; try { last = localStorage.getItem('bt-settings-panel') || last; } catch (e) { /* nada */ }
     show(which || last);
   }
@@ -240,6 +258,10 @@
       O.section('🐞 Vulnerabilidades (CVEs)', slider(L.vulns, im, 'vulnSeverities', 'Severidade mínima', ['Crítica', 'Alta'])),
       O.group('🗄️ Backup', radio(im, 'backupMode', 'td-bk', [['policies', 'Só as políticas / agendamentos'], ['jobs', 'Só os backups feitos no mês'], ['both', 'Backups feitos e políticas']])),
       O.group('⚙️ Auto scaling e clusters (EKS, OKE, AKS, GKE)', radio(im, 'managed', 'td-mg', [['split', 'Separar (resumo por grupo / cluster)'], ['list', 'Listar junto com as VMs']])),
+      O.group('🧱 Firewalls, backup e chamados', [chk(im, 'emptyNotice', 'Aviso "Nenhum chamado / alerta / execução no período" quando a fonte não traz dados'),
+        chk(im, 'firewallRules', 'Planilha de regras do firewall (FortiGate, pfSense) vem marcada na revisão')],
+        [h('div', { class: 'fd', style: { maxWidth: '360px', marginTop: '10px' } }, [h('label', {}, '🎫 GLPI: prazo padrão (horas) para chamados sem SLA — 0 = só o SLA do GLPI'),
+          h('input', { class: 'inp inp-sm', type: 'number', min: 0, max: 8760, step: 1, value: String(im.glpiSlaHours || 0), oninput: (e) => (im.glpiSlaHours = Math.max(0, Math.round(Number(e.target.value) || 0))) })])]),
       h('div', { class: 'subt' }, '🗜️ Importação de ZIP da equipe'),
       help('Vale só para arquivos ZIP. A sincronização com a cloud não usa estas opções.'),
       O.group('📂 Arquivo que não tem seção correspondente no book', radio(im, 'zipNewSections', 'td-zipnew', [[true, '➕ Criar seção nova'], [false, '🚫 Não criar (vem desmarcado na revisão)']])),

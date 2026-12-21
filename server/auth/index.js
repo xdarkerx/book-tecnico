@@ -377,6 +377,14 @@ async function savePrefs(req, body = {}) {
   if (!a) return { ok: true, local: true };
   const prefs = Object.assign({}, a.user.prefs);
   if (['light', 'dark', 'system'].includes(body.theme)) prefs.theme = body.theme;
+  // interface (Configurações › Preferências › Interface): só valores conhecidos
+  if (body.ui && typeof body.ui === 'object') {
+    const UI = { density: ['normal', 'compact'], text: ['normal', 'large'], width: ['normal', 'wide'], motion: ['normal', 'reduce'], startView: ['clients', 'last'] };
+    const ui = {};
+    Object.entries(UI).forEach(([k, ok]) => { if (ok.includes(body.ui[k])) ui[k] = body.ui[k]; });
+    if (typeof body.ui.confirmDelete === 'boolean') ui.confirmDelete = body.ui.confirmDelete;
+    prefs.ui = ui;
+  }
   // padrões de importação (Configurações › Usuário › Importação padrão)
   if (body.importDefaults === null) delete prefs.importDefaults; // volta a seguir o padrão da equipe
   else if (body.importDefaults && typeof body.importDefaults === 'object') {
@@ -391,6 +399,11 @@ async function savePrefs(req, body = {}) {
     if (Array.isArray(d.ociExportParts)) out.ociExportParts = [...new Set(d.ociExportParts.filter((s) => typeof s === 'string' && /^[a-z_]{1,40}$/.test(s)))].slice(0, 60);
     if (d.ociExportOthers != null) out.ociExportOthers = !!d.ociExportOthers;
     if (d.zipNewSections != null) out.zipNewSections = !!d.zipNewSections;
+    // revisão da importação (indicadores, gráficos, nota, textos): antes era descartada aqui e a próxima importação não vinha igual
+    if (d.review && typeof d.review === 'object') { out.review = {}; ['kpi', 'charts', 'note', 'texts'].forEach((k) => { if (typeof d.review[k] === 'boolean') out.review[k] = d.review[k]; }); }
+    if (d.emptyNotice != null) out.emptyNotice = !!d.emptyNotice;
+    if (d.firewallRules != null) out.firewallRules = !!d.firewallRules;
+    if (d.glpiSlaHours != null) out.glpiSlaHours = Math.min(8760, Math.max(0, Math.round(Number(d.glpiSlaHours) || 0)));
     prefs.importDefaults = out;
   }
   await db().kvSet('users', a.user.id, Object.assign({}, a.user, { prefs }));
