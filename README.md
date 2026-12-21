@@ -607,11 +607,13 @@ automático do estilo (as áreas ficam). A edição está descrita abaixo. O ant
 um bloco que já estava nele continua igual e mostra a opção "Livre (antigo)" até você trocar de estilo.
 
 **Desenho menos poluído (zona da cloud).** Abaixo do desenho:
+- *Visão da zona da cloud*: **📋 Resumida** (padrão: as opções abaixo) ou **🗺️ Completa**, como era antes (todas as
+  linhas, cada túnel com o seu rótulo e as redes na ordem da sincronização).
 - *Caminhos da subnet no desenho*: desmarque um tipo (ex.: *Hub* ou *Peering* de redes de teste ou só internas) e
   somem as etiquetas desse tipo nas subnets, as linhas e a saída correspondente; a legenda acompanha.
-- *Linhas das redes até as saídas*: **Todas**, **Só hubs, firewall e VPN** (internet, NAT e serviços ficam só nas
-  etiquetas das subnets) ou **Nenhuma**.
-- As redes de um mesmo hub ficam juntas (menos linhas cruzadas) e vários túneis entre o mesmo hub e o on-premises viram
+- *Linhas das redes até as saídas* (na Resumida): **Só hubs, firewall e VPN** (padrão; internet, NAT e serviços
+  ficam só nas etiquetas das subnets), **Todas** ou **Nenhuma**.
+- Na Resumida, as redes de um mesmo hub ficam juntas (menos linhas cruzadas) e vários túneis entre o mesmo hub e o on-premises viram
   uma linha só, com o 1º rótulo e "+N" (os rótulos não se amontoam nem caem em cima dos cartões).
 
 **Logotipos dos fabricantes.** Por padrão a cloud aparece com o logotipo dela (Oracle, AWS, Azure, Google Cloud,
