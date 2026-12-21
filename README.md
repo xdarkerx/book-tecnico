@@ -594,16 +594,17 @@ Na Azure, subnet sem UDR nem NAT Gateway aparece com a saída padrão para a int
 rotas (GCP) usam os gateways e as ligações já conhecidos. Para voltar ao desenho antigo, desligue **☁️ Zona da cloud**
 nas opções do bloco (as posições arrastadas de cada desenho ficam guardadas à parte).
 
-Três estilos: **Detalhado** (padrão: nas clouds, a zona acima; no vCenter/Oracle VM, árvore de cima para baixo — os switches/hubs
+Dois estilos: **Detalhado** (padrão: nas clouds, a zona acima; no vCenter/Oracle VM, árvore de cima para baixo — os switches/hubs
 como vDS, vSwitch, DRG e Transit Gateway desenhados como equipamentos, e as redes embaixo, com linhas em ângulo reto),
-**Compacto** (cartões com etiquetas) e **✋ Livre (arrastar)**, para editar como no draw.io. No editor dá para trocar o
+e **Compacto** (cartões com etiquetas); os dois se editam arrastando, como no draw.io. No editor dá para trocar o
 estilo, esconder redes e ligar/desligar subnets e gateways; a escolha feita no editor continua na próxima sincronização.
 
 **Editar também no Detalhado e no Compacto.** A barra de edição (＋ Equipamento, Área, Ligar a…, Remover, desfazer,
-zoom e Reorganizar) aparece nos três estilos. No Detalhado e no Compacto, o desenho automático continua até você mexer:
+zoom e Reorganizar) aparece nos dois estilos. No Detalhado e no Compacto, o desenho automático continua até você mexer:
 ao arrastar algo ou criar uma área, as posições passam a ficar guardadas **para aquele estilo** (cada estilo tem as
 suas), o estilo fica fixo no bloco e as linhas do Detalhado continuam em ângulo reto. *↺ Reorganizar* volta ao desenho
-automático do estilo (as áreas ficam). Tudo o que está descrito no modo livre abaixo vale também nesses dois estilos.
+automático do estilo (as áreas ficam). A edição está descrita abaixo. O antigo estilo *Livre* saiu (fazia o mesmo):
+um bloco que já estava nele continua igual e mostra a opção "Livre (antigo)" até você trocar de estilo.
 
 **🧩 Topologia livre (backup, VMs…).** Bloco à parte, sem redes da cloud: um desenho de arrastar para mostrar o fluxo
 de backup, as VMs de um host, uma aplicação… Tem, além dos equipamentos da topologia de rede, **VM**, **host /
@@ -616,7 +617,7 @@ estrutura*, a topologia de rede vem sem as redes (elas voltam na próxima sincro
 ligações, áreas, redes escondidas e posições arrastadas, que se aplicam de novo às mesmas redes. A topologia livre não
 depende da sincronização e vem igual nos dois casos.
 
-**✋ Modo livre.** Escolha *Livre (arrastar)* e o desenho vira uma área de edição parecida com a do draw.io, com o
+**✋ Editar o desenho (Detalhado e Compacto).** O desenho é uma área de edição parecida com a do draw.io, com o
 desenho automático como ponto de partida:
 - **Arraste** a cloud, os hubs, as redes e os equipamentos. Eles se alinham numa grade de 10 px e as ligações
   acompanham, saindo pela lateral quando os elementos ficam lado a lado.
