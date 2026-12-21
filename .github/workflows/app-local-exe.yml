@@ -1,0 +1,48 @@
+# ═══ App local (Windows): monta o BookTecnico.exe e publica a release ═══
+# Roda a cada push no app-local (e manualmente em Actions › App local (.exe) › Run workflow).
+# Gera dist/BookTecnico-app-local.zip num Windows do GitHub (npm run build:exe) e publica na release
+# app-local-<versão> como a mais recente: o link .../releases/latest/download/BookTecnico-app-local.zip
+# do README passa a baixar esta versão. Mesma versão de novo: o ZIP da release é substituído.
+name: App local (.exe)
+
+on:
+  push:
+    branches: [app-local]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: app-local-exe
+  cancel-in-progress: true
+
+jobs:
+  exe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Testes do app local
+        run: node tools/test-local.js
+      - name: Montar o BookTecnico.exe e o ZIP
+        run: node tools/build-exe.js
+      - name: Publicar a release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $v = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $tag = "app-local-$v"
+          $zip = "dist/BookTecnico-app-local.zip"
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag $zip --clobber
+            gh release edit $tag --latest
+          } else {
+            gh release create $tag $zip --target $env:GITHUB_SHA --latest --title "Book Técnico (app local) $v" `
+              --notes "App local do Book Técnico $v. Baixe o BookTecnico-app-local.zip, extraia a pasta e abra o BookTecnico.exe."
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
