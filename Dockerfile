@@ -4,13 +4,17 @@
 FROM docker.io/library/node:22-alpine
 
 WORKDIR /app
+# banco padrão: MongoDB no serviço "mongo" do compose (docker-compose.yml / docker-compose.hub.yml).
+# docker run sem MongoDB: -e BOOK_STORAGE=sqlite
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=5173 \
     BOOK_DATA_DIR=/data \
     TZ=America/Sao_Paulo \
     BOOK_CHROMIUM=/usr/bin/chromium-browser \
-    BOOK_EXPORT_BASE=/exports
+    BOOK_EXPORT_BASE=/exports \
+    BOOK_STORAGE=mongo \
+    MONGO_URL=mongodb://mongo:27017
 
 # navegador sem janela + fontes (acentos e os emojis dos ícones das seções) para o book automático (~900 MB).
 # Sem book automático: BOOK_AUTOMATION=false no .env (a imagem fica com ~200 MB e o 🤖 avisa que falta o navegador).
