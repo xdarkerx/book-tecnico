@@ -193,13 +193,18 @@ async function pull(cfg, kind, opts = {}) {
         const subnets = await listAll(c, `${iaas(r)}/subnets?${q}`);
         for (const v of vcns) rows.push({ 'VCN Name': v.displayName, 'CIDRs': (v.cidrBlocks || [v.cidrBlock]).filter(Boolean).join(', '), 'compartment_path': comp.path, 'Region': r,
           'Subnets': subnets.filter((s) => s.vcnId === v.id).map((s) => `${s.displayName} (${s.cidrBlock})`).join('; '), 'Criado em': day(v.timeCreated) });
-        const [igw, nat, sgw, lpg] = await Promise.all(['internetGateways', 'natGateways', 'serviceGateways', 'localPeeringGateways'].map((t) => opt(`${iaas(r)}/${t}?${q}`)));
+        const [igw, nat, sgw, lpg, rts] = await Promise.all(['internetGateways', 'natGateways', 'serviceGateways', 'localPeeringGateways', 'routeTables'].map((t) => opt(`${iaas(r)}/${t}?${q}`)));
         lpgs.push(...lpg);
+        // caminho de cada subnet pela tabela de rotas dela (ou a padrão da VCN): NAT, internet, DRG (VPN/FastConnect), LPG…
+        const gwName = {}; [...igw, ...nat, ...sgw, ...lpg].forEach((g) => { gwName[g.id] = g.displayName; });
+        const rtById = Object.fromEntries(rts.map((t) => [t.id, t]));
+        const T = require('./topology');
+        const routeOf = (s) => { const v = vcns.find((x) => x.id === s.vcnId); const t = rtById[s.routeTableId] || rtById[v && v.defaultRouteTableId]; return t ? T.routeInfo((t.routeRules || []).map((x) => ({ dest: x.destination || x.cidrBlock, target: x.networkEntityId, name: gwName[x.networkEntityId] || '' }))) : {}; };
         for (const v of vcns) {
           const gws = [...igw.filter((g) => g.vcnId === v.id).map((g) => ({ type: 'Internet GW', name: g.displayName })), ...nat.filter((g) => g.vcnId === v.id).map((g) => ({ type: 'NAT GW', name: g.displayName })),
             ...sgw.filter((g) => g.vcnId === v.id).map((g) => ({ type: 'Service GW', name: g.displayName })), ...lpg.filter((g) => g.vcnId === v.id).map((g) => ({ type: 'LPG', name: g.displayName }))];
           topo.networks.push({ id: v.id, name: v.displayName, cidr: (v.cidrBlocks || [v.cidrBlock]).filter(Boolean).join(', '), group: comp.path, region: r,
-            subnets: subnets.filter((s) => s.vcnId === v.id).map((s) => ({ name: s.displayName, cidr: s.cidrBlock, public: s.prohibitPublicIpOnVnic === false })), gateways: gws });
+            subnets: subnets.filter((s) => s.vcnId === v.id).map((s) => ({ name: s.displayName, cidr: s.cidrBlock, public: s.prohibitPublicIpOnVnic === false, ...routeOf(s) })), gateways: gws });
           if (igw.some((g) => g.vcnId === v.id && g.isEnabled !== false)) topo.link(v.id, 'internet', 'internet');
         }
       });

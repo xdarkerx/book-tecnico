@@ -502,7 +502,18 @@ desenhado a partir da API, no lugar da imagem vazia de topologia:
 | Azure | VNets e subnets, gateway de VPN/ExpressRoute, Azure Firewall, Bastion, NAT, peerings e conexões VPN/ExpressRoute |
 | GCP | Redes VPC e subnets por região, Cloud NAT, Cloud VPN, Interconnect, peerings e saída para a internet |
 
-Três estilos: **Detalhado** (padrão: árvore de cima para baixo — a cloud ou o vCenter no topo, os switches/hubs
+**Zona da cloud e caminho de cada subnet (OCI, AWS e Azure):** a sincronização lê as **tabelas de rota** e descobre o
+caminho de cada subnet pela rota padrão (0.0.0.0/0): **Internet** (Internet Gateway), **NAT**, **VPN**, **DRG/Transit
+Gateway**, **Firewall/NVA** (UDR da Azure ou IP privado da OCI) ou **isolada**, além das rotas privadas (ex.: on-premises
+pela VPN ou pelo DRG). No Detalhado tudo fica **dentro da zona da cloud** (moldura com o nome da cloud e as regiões):
+em cima as saídas usadas (Internet Gateway, NAT Gateway, Service Gateway, VPN Gateway, DRG/Transit Gateway), embaixo as
+redes com a lista de subnets e uma etiqueta do caminho de cada uma (ex.: `NAT · VPN`). Cada rede liga só às saídas que
+usa, e só as saídas saem da zona: para a **Internet** e para o **On-premises** (com o nome da VPN/IPSec/FastConnect).
+Na Azure, subnet sem UDR nem NAT Gateway aparece com a saída padrão para a internet. Books sincronizados antes ou sem
+rotas (GCP) usam os gateways e as ligações já conhecidos. Para voltar ao desenho antigo, desligue **☁️ Zona da cloud**
+nas opções do bloco (as posições arrastadas de cada desenho ficam guardadas à parte).
+
+Três estilos: **Detalhado** (padrão: nas clouds, a zona acima; no vCenter/Oracle VM, árvore de cima para baixo — os switches/hubs
 como vDS, vSwitch, DRG e Transit Gateway desenhados como equipamentos, e as redes embaixo, com linhas em ângulo reto),
 **Compacto** (cartões com etiquetas) e **✋ Livre (arrastar)**, para editar como no draw.io. No editor dá para trocar o
 estilo, esconder redes e ligar/desligar subnets e gateways; a escolha feita no editor continua na próxima sincronização.

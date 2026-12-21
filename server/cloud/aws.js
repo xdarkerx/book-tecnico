@@ -157,15 +157,28 @@ async function pull(cfg, kind, opts = {}) {
     for (const r of regs) {
       r_ = r;
       const subnets = {}; const subs = {};
+      // tabelas de rota: a da subnet (associação explícita) ou a principal da VPC → caminho de cada subnet (NAT, internet, VPN…)
+      const rts = await items('DescribeRouteTables', 'routeTableSet', { MaxResults: '100' });
+      const nat = (await items('DescribeNatGateways', 'natGatewaySet')).filter((g) => !/deleted|failed/.test(U.text(g, 'state')));
+      const igw = await items('DescribeInternetGateways', 'internetGatewaySet');
+      const gwName = {}; nat.forEach((g) => { gwName[U.text(g, 'natGatewayId')] = tag(g, 'Name') || U.text(g, 'natGatewayId'); });
+      igw.forEach((g) => { gwName[U.text(g, 'internetGatewayId')] = tag(g, 'Name') || U.text(g, 'internetGatewayId'); });
+      const routesOf = (rt) => U.all(rt, 'routeSet/item').filter((x) => U.text(x, 'state') !== 'blackhole').map((x) => {
+        const target = U.text(x, 'natGatewayId') || U.text(x, 'transitGatewayId') || U.text(x, 'vpcPeeringConnectionId') || U.text(x, 'gatewayId') || U.text(x, 'networkInterfaceId') || U.text(x, 'instanceId');
+        return { dest: U.text(x, 'destinationCidrBlock') || U.text(x, 'destinationIpv6CidrBlock') || U.text(x, 'destinationPrefixListId'), target, name: gwName[target] || tag(x, 'Name') || target };
+      });
+      const rtBySubnet = {}; const mainRt = {};
+      rts.forEach((rt) => U.all(rt, 'associationSet/item').forEach((a) => { if (U.text(a, 'subnetId')) rtBySubnet[U.text(a, 'subnetId')] = rt; if (U.text(a, 'main') === 'true') mainRt[U.text(rt, 'vpcId')] = rt; }));
+      const T = require('./topology');
       for (const page of await query(creds, 'ec2', r, 'DescribeSubnets', { MaxResults: '1000' }))
         for (const s of U.find(page, 'subnetSet').flatMap((x) => U.all(x, 'item'))) {
           const vpc = U.text(s, 'vpcId');
           (subnets[vpc] = subnets[vpc] || []).push(`${tag(s, 'Name') || U.text(s, 'subnetId')} (${U.text(s, 'cidrBlock')})`);
-          (subs[vpc] = subs[vpc] || []).push({ name: tag(s, 'Name') || U.text(s, 'subnetId'), cidr: U.text(s, 'cidrBlock'), public: U.text(s, 'mapPublicIpOnLaunch') === 'true' });
+          const rt = rtBySubnet[U.text(s, 'subnetId')] || mainRt[vpc];
+          const ri = rt ? T.routeInfo(routesOf(rt)) : {};
+          (subs[vpc] = subs[vpc] || []).push({ name: tag(s, 'Name') || U.text(s, 'subnetId'), cidr: U.text(s, 'cidrBlock'), public: U.text(s, 'mapPublicIpOnLaunch') === 'true' || ri.egress === 'internet', ...ri });
         }
       // topologia: Internet/NAT/VPN gateways, peerings e Transit Gateways
-      const igw = await items('DescribeInternetGateways', 'internetGatewaySet');
-      const nat = (await items('DescribeNatGateways', 'natGatewaySet')).filter((g) => !/deleted|failed/.test(U.text(g, 'state')));
       const vgw = await items('DescribeVpnGateways', 'vpnGatewaySet', {});
       const vpn = (await items('DescribeVpnConnections', 'vpnConnectionSet', {})).filter((v) => !/deleted/.test(U.text(v, 'state')));
       const pcx = (await items('DescribeVpcPeeringConnections', 'vpcPeeringConnectionSet')).filter((p) => U.text(p, 'status/code') === 'active');

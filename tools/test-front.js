@@ -473,7 +473,18 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   const T = BT.blocks.get('topology');
   const d = { title: 'Topologia', provider: 'aws', model: { networks: [{ id: 'a', name: 'vpc-prd', cidr: '10.0.0.0/16', subnets: [{ name: 'pub', cidr: '10.0.1.0/24', public: true }], gateways: [{ type: 'Internet GW', name: '' }] }, { id: 'b', name: 'vpc-hml', cidr: '10.1.0.0/16', subnets: [], gateways: [] }],
     hubs: [{ id: 'tgw', type: 'Transit Gateway', name: 'tgw-core' }], links: [{ a: 'a', b: 'internet', type: 'internet' }, { a: 'b', b: 'tgw', type: 'attach' }, { a: 'tgw', b: 'onprem', type: 'vpn', label: 'VPN · matriz' }] } };
-  const tr = T.svg(d); // hierárquico (padrão): raiz, switch do hub e redes com ícones
+  // zona da cloud (padrão das clouds): saídas dentro da zona, Internet e on-premises fora; sem rotas, caminho pelos gateways
+  const zn = T.svg(d);
+  assert.ok(/INTERNET GATEWAY/.test(zn) && /TRANSIT GATEWAY/.test(zn) && />On-premises</.test(zn) && />Internet</.test(zn) && /stroke-dasharray="7 5"/.test(zn) && /AWS/.test(zn) && !/NaN|undefined/.test(zn)); ok('topologia em zona: saídas (IGW, TGW) dentro da zona da cloud; Internet e on-premises fora');
+  const dr = JSON.parse(JSON.stringify(d));
+  dr.model.networks[0].subnets = [{ name: 'pub', cidr: '10.0.1.0/24', egress: 'internet', via: 'igw-prd' }, { name: 'app', cidr: '10.0.2.0/24', egress: 'nat', via: 'nat-a', private: ['vpn'] }, { name: 'db', cidr: '10.0.3.0/24', egress: 'none', private: ['hub'] }];
+  const zr = T.svg(dr);
+  assert.ok(/NAT GATEWAY/.test(zr) && />NAT · VPN</.test(zr) && />TGW</.test(zr) && /nat-a · 1 rede/.test(zr) && /Saída NAT/.test(zr) && /stroke-dasharray="4 3"/.test(zr)); ok('topologia em zona: cada subnet mostra o caminho da rota (NAT · VPN, TGW) e a rede liga ao NAT Gateway');
+  assert.ok(!/INTERNET GATEWAY/.test(T.svg(Object.assign({}, dr, { zone: false })))); ok('topologia: "Zona da cloud" desligada volta à árvore antiga');
+  const dv = Object.assign(JSON.parse(JSON.stringify(dr)), { styleByUser: true, style: 'tree', views: { tree: { layout: { a: { x: 3, y: 3 } } }, zone: { layout: { b: { x: 900, y: 900 } } } } });
+  assert.deepStrictEqual([BT.blocks.topo.positions(dv, 'tree').b.x, BT.blocks.topo.positions(Object.assign({}, dv, { zone: false }), 'tree').a.x], [900, 3]); ok('topologia em zona: posições arrastadas guardadas à parte das da árvore antiga');
+  d.zone = false;
+  const tr = T.svg(d); // hierárquico (árvore antiga): raiz, switch do hub e redes com ícones
   assert.ok(/<path d="M/.test(tr) && /TRANSIT GATEWAY/.test(tr) && /vpc-prd/.test(tr) && /vpc-hml/.test(tr) && /on-premises: VPN/.test(tr) && />AWS</.test(tr)); ok('topologia hierárquica (padrão): raiz, switch do hub com o on-premises e as redes ligadas por linhas');
   const c = T.svg(Object.assign({}, d, { style: 'compact', styleByUser: true })); // compacto, escolhido no editor
   assert.ok(/vpc-prd/.test(c) && /TRANSIT GATEWAY/.test(c) && /1 rede anexada · on-premises:/.test(c) && />VPN</.test(c) && !/ON-PREMISES/.test(c) && />TGW</.test(c) && />Internet</.test(c) && />NAT</.test(c) === false && !/10\.0\.1\.0\/24/.test(c) && /1 subnet \(1 púb\.\)/.test(c));

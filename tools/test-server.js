@@ -1346,6 +1346,14 @@ async function main() {
   const zt = (await cloudIdx.pull('azure', { tenantId: 't3', clientId: 'c', clientSecret: 's' }, ['network'])).results.find((s) => s.kind === 'topology').topology;
   assert.deepStrictEqual([zt.networks[0].gateways.map((g) => g.type).join(','), zt.networks[0].subnets.map((s) => s.name).join(','), zt.links.map((l) => l.type).sort().join(',')], ['VPN / ExpressRoute GW,NAT GW', 'snet-app', 'peering,vpn']); ok('Azure: topologia com GatewaySubnet como gateway, NAT, peering e VPN do gateway');
 
+  {
+    const RT = require('../server/cloud/topology');
+    assert.deepStrictEqual(RT.routeInfo([{ dest: '10.0.0.0/16', target: 'local' }, { dest: '0.0.0.0/0', target: 'nat-1', name: 'nat-prd' }, { dest: '192.168.0.0/16', target: 'vgw-9' }]), { egress: 'nat', via: 'nat-prd', private: ['vpn'] });
+    assert.deepStrictEqual(['igw-1', 'ocid1.natgateway.oc1..x', 'ocid1.drg.oc1..x', 'tgw-1', 'pcx-1', 'ocid1.servicegateway.oc1..x', 'VirtualAppliance', 'VirtualNetworkGateway', 'Internet', 'local', 'VnetLocal'].map(RT.routeKind),
+      ['internet', 'nat', 'hub', 'hub', 'peering', 'service', 'firewall', 'vpn', 'internet', '', '']);
+    assert.deepStrictEqual(RT.routeInfo([{ dest: '10.9.0.0/16', target: 'ocid1.drg.oc1..x' }]), { egress: 'none', via: '', private: ['hub'] });
+    assert.deepStrictEqual(zt.networks[0].subnets.map((x) => x.egress), ['nat']); ok('topologia: caminho de cada subnet pela rota padrão (internet, NAT, VPN, DRG/TGW, firewall) e pelas rotas privadas; Azure com NAT Gateway');
+  }
   // ── VMware vCenter (menu On-Premises) ──
   const vcHits = [];
   const vcFetch = (style) => { global.fetch = async (url, o = {}) => {
