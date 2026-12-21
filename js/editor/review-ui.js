@@ -28,10 +28,17 @@
   let enabled = false, enabledFor = null;
   const clientOf = (k) => (k && BT.api && BT.api.keyOf ? BT.api.keyOf(k).cliente : '');
   const active = () => enabled && !!key() && enabledFor === clientOf(key());
-  async function loadEnabled() {
+  let optSeq = 0; // só a leitura mais recente vale (ligar/desligar rápido não volta ao estado antigo)
+  async function loadEnabled(known) {
     const c = clientOf(key()); if (!c) { enabled = false; enabledFor = null; return; }
-    let on = false; try { on = (await BT.api.getClientOptions(c)).review === true; } catch (e) { on = false; }
-    if (clientOf(key()) !== c) return;
+    const my = ++optSeq;
+    let on;
+    if (typeof known === 'boolean') on = known;
+    else {
+      try { on = (await BT.api.getClientOptions(c)).review === true; }
+      catch (e) { if (enabledFor !== c) { enabled = false; enabledFor = c; } return; } // falha de rede: mantém como estava
+    }
+    if (my !== optSeq || clientOf(key()) !== c) return;
     const changed = on !== enabled || enabledFor !== c;
     enabled = on; enabledFor = c;
     if (!on && open_) closePanel();
@@ -376,7 +383,8 @@
     load(true); loadEnabled();
     if (!poll) poll = setInterval(tick, 15000);
   });
-  BT.on('client:options', (o) => { if (o && o.cliente && o.cliente === clientOf(key())) loadEnabled(); });
+  // ligou/desligou na janela do cliente: usa o valor que acabou de ser gravado (sem ler de novo)
+  BT.on('client:options', (o) => { if (o && o.cliente && o.cliente === clientOf(key())) loadEnabled(typeof o.review === 'boolean' ? o.review : undefined); });
   // rascunho vazio some ao trocar de seção; com texto escrito, fica (dá para mandar ou trocar o alvo no seletor)
   BT.on('route', () => { if (draft && !String(draft.text || '').trim()) draft = null; if (open_) drawPanel(); setTimeout(decorate, 0); });
   // book fechado (excluído na tela de books): some o painel e o número do book anterior

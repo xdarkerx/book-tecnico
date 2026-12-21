@@ -124,6 +124,15 @@ cd ~/book-tecnico-main && docker compose down -v --rmi all && cd ~ && rm -rf ~/b
 - O `.env` criado usa a senha de exemplo do MongoDB: para uso real, edite o `.env` antes de subir. Reinstalar não
   sobrescreve um `.env` que já existe.
 
+### Imagem no Docker Hub (publicada pelo GitHub)
+
+O workflow `.github/workflows/docker.yml` monta a imagem completa (com o Chromium do book automático) e publica no
+Docker Hub a cada push no `main`, como `<usuário>/book-tecnico:<versão>` e `:latest`. Também dá para rodar na mão em
+**Actions › Docker Hub › Run workflow**. Antes, cadastre em **Settings › Secrets and variables › Actions** os secrets
+`DOCKERHUB_USERNAME` (usuário) e `DOCKERHUB_TOKEN` (token *Read & Write* de **Account Settings › Personal access
+tokens**); sem eles o workflow só avisa e termina. Para usar a imagem publicada, troque o `build:` do
+`docker-compose.yml` por `image: <usuário>/book-tecnico:latest`.
+
 ## Como a página e os dados são organizados
 
 A página é dividida em partes, na pasta `html/`:
@@ -1003,7 +1012,7 @@ use **👁 Pré-visualizar** para ver exatamente o que vai sair; o botão *Expor
   book** (ex.: *Políticas configuradas*, *Contas*, *Agendamentos*), a distribuição por grupo/compartimento e o resumo;
   indicadores desligados no editor do painel também saem da apresentação. Dois painéis na mesma seção ganham um slide
   cada. **Incidentes, Melhorias e Próximos passos** (e *Recomendações*, *Plano de ação*, *Pendências*) têm os
-  **itens listados**: até 10 linhas por slide (no máximo 3 slides; o resto fica no book), só as colunas preenchidas,
+  **itens listados**: até 10 linhas por slide, menos quando o texto é longo, para não encolher a letra (no máximo 3 slides; o resto fica no book), só as colunas preenchidas,
   com selo colorido em status, prioridade e severidade, e o número de itens no topo.
   **O que entra:** com *Apresentação* escolhida, o diálogo mostra **Conteúdo da apresentação**: ligue ou desligue
   *Resumo de cada seção*, *Resumo executivo*, *Agenda*, *Gráficos*, *Topologias* e *Imagens*. Em **Escolher um a

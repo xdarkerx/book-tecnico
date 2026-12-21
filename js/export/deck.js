@@ -359,6 +359,23 @@
     return out;
   }
 
+  /** Divide as linhas em slides pela altura: texto longo quebra em mais linhas, então cabem menos itens.
+   *  Cada item vale 1 + 0,6 por linha a mais (~80 letras por linha na coluna mais larga); o 1º slide com os
+   *  indicadores no topo tem menos espaço. Páginas com quantidades parecidas (11 → 6 + 5). */
+  function listPages(rows, head) {
+    const cost = (r) => 1 + 0.6 * (Math.max(1, ...r.map((v) => Math.ceil(String(v || '').length / 80))) - 1);
+    const cap = (p) => (p === 0 && head ? 9 : 13); // espaço do slide em "linhas simples" (com ou sem os indicadores no topo)
+    const pages = []; let cur = [], used = 0;
+    rows.forEach((r) => { const c = cost(r); if (cur.length && (used + c > cap(pages.length) || cur.length >= LIST_ROWS)) { pages.push(cur); cur = []; used = 0; } cur.push(r); used += c; });
+    if (cur.length) pages.push(cur);
+    // linhas curtas e páginas que só diferem pela sobra: equilibra (11 → 6 + 5 em vez de 10 + 1)
+    if (pages.length > 1 && rows.every((r) => cost(r) === 1) && !head) {
+      const per = Math.ceil(rows.length / pages.length); const out = [];
+      for (let i = 0; i < rows.length; i += per) out.push(rows.slice(i, i + per));
+      return out;
+    }
+    return pages;
+  }
   /** Slides com os itens de uma planilha de operações: até 10 linhas por slide, no máximo 3 slides (o resto fica no book). */
   function listSlides(group, section, m, M, n, head) {
     const gname = group.provider && BT.data.providers[group.provider] ? BT.data.providers[group.provider].label : group.title;
@@ -366,12 +383,13 @@
     const ic = section.icon || group.icon;
     const out = [];
     m.lists.forEach((l, li) => {
-      const shown = l.rows.slice(0, LIST_ROWS * LIST_PAGES);
-      const pages = Math.max(1, Math.ceil(shown.length / LIST_ROWS)); const per = Math.ceil(shown.length / pages);
+      const all = listPages(l.rows, head && li === 0);
+      const pagesRows = all.slice(0, LIST_PAGES); const shownN = pagesRows.reduce((n, x) => n + x.length, 0);
+      const shown = l.rows.slice(0, shownN); const pages = pagesRows.length;
       for (let p = 0; p < pages; p++) {
-        const rows = shown.slice(p * per, (p + 1) * per);
+        const rows = pagesRows[p];
         const last = p === pages - 1;
-        const cell = (v, i) => (l.badge[i] && v && v.length <= 24 && badgeTone(v) ? `<td><span class="badge badge-${badgeTone(v)}">${esc(v)}</span></td>` : `<td>${esc(v || '—')}</td>`);
+        const cell = (v, i) => (l.badge[i] && v && v.length <= 24 && badgeTone(v) ? `<td><span class="badge badge-${badgeTone(v)}">${esc(v)}</span></td>` : `<td${v && v.length <= 14 && !/\s/.test(v) ? ' class="nw"' : ''}>${esc(v || '—')}</td>`);
         const table = `<table class="data-table sm deck-list-table"><thead><tr>${l.cols.map((c) => `<th>${esc(clip(c, 40))}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map(cell).join('')}</tr>`).join('')}</tbody></table>`;
         const more = last && l.total > shown.length ? `<div class="img-caption">+ ${l.total - shown.length} item(ns) no book</div>` : '';
         const top = head && li === 0 && p === 0 ? kpiRow(m.kpis, 5) : '';
@@ -531,7 +549,7 @@
 .deck-fig-title{font-weight:700;font-size:15px;margin:0 0 8px;color:var(--ink,#1f2547)}
 .deck-list{display:flex;min-height:0}.deck-list>.info-card{flex:1;overflow:hidden}
 .deck-list-table{width:100%;font-size:15px;table-layout:auto}.deck-list-table td{vertical-align:top;line-height:1.3;overflow-wrap:anywhere}
-.deck-list-table th{white-space:nowrap}.deck-list-table .badge{white-space:nowrap}
+.deck-list-table th,.deck-list-table td.nw{white-space:nowrap;overflow-wrap:normal}.deck-list-table .badge{white-space:nowrap}
 </style></head><body class="book-skin">
 <main class="deck" id="deck"${client ? ` data-logo-cliente="${esc(client)}"` : ''}>
 ${S.html}
@@ -575,5 +593,5 @@ ${A.js.map((j) => `<script>${safeScript(j)}</script>`).join('\n')}
     } finally { frame.remove(); }
   };
 
-  BT.exporters.deck = { build, slides, summarize, badgeTone, visualsOf, visualList, DEFAULTS, chartFit, chartPages, groupCharts, CHART_CELL };
+  BT.exporters.deck = { build, slides, summarize, badgeTone, listPages, visualsOf, visualList, DEFAULTS, chartFit, chartPages, groupCharts, CHART_CELL };
 })(window.BT);
