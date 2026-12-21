@@ -22,3 +22,6 @@
 .tone-row.cl-tabs button.on{border-bottom-color:var(--p);background:rgba(94,63,225,.10);color:var(--tx-strong)}
 .cl-transfer{display:flex;gap:10px;flex-wrap:wrap}
 .cl-transfer-sub{margin-top:18px;padding-top:14px;border-top:1px solid var(--line,rgba(127,127,160,.25))}
+
+/* janela do cliente: todas as abas com o mesmo tamanho da de Conexões (trocar de aba não muda a janela) */
+.modal.cl-win{height:min(860px,90vh)}

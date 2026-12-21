@@ -643,7 +643,7 @@
     testBtn = h('button', { class: 'btn btn-ghost btn-sm', onclick: test }, '⚡ Testar conexão');
     showView();
     const m = BT.ui.modal.open({
-      title: BT.editor.client.title({ slug: clienteSlug, nome: data.nome }), size: 'lg',
+      title: BT.editor.client.title({ slug: clienteSlug, nome: data.nome }), size: 'lg cl-win',
       body: [BT.editor.client.bar({ slug: clienteSlug, nome: data.nome }, 'conn'), listView, formView,
         h('div', { class: 'cx-help', style: { marginTop: '12px' } }, '🔒 As credenciais ficam apenas no servidor (pasta data/connections). O navegador recebe os segredos mascarados.')],
       footer: [testBtn, h('span', { class: 'spacer' }),

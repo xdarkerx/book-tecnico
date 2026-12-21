@@ -183,13 +183,9 @@
   }
 
   // ── Nível 1: cliente → anos → books ─────────────────────
-  /** "🧰 Mais" do cliente: só a janela do cliente (conexões, book automático, transferir books, CSS e histórico ficam nas abas dela). */
+  /** Botão da janela do cliente (conexões, book automático, transferir books, CSS, revisão e histórico ficam nas abas dela). */
   function moreMenu(client) {
-    return h('div', { class: 'dropdown' }, [
-      h('button', { class: 'btn btn-ghost btn-sm', 'data-dd-toggle': '', 'aria-haspopup': 'menu', title: 'Configurações do cliente' }, '🧰 Mais ▾'),
-      h('div', { class: 'dropdown-menu dd-wide', role: 'menu' }, [
-        h('button', { title: 'Janela do cliente: conexões, book automático, transferir books, CSS do cliente e histórico de versões', onclick: () => BT.editor.client.open(client) }, '⚙️ Configurações do cliente')])
-    ]);
+    return h('button', { class: 'btn btn-ghost btn-sm', title: 'Janela do cliente: conexões, book automático, transferir books, CSS do cliente, revisão e histórico', onclick: () => BT.editor.client.open(client) }, '⚙️ Configurações do cliente');
   }
 
   async function clientView(params) {

@@ -52,7 +52,7 @@
   /** ⇅ Transferir books: exportar os books escolhidos num arquivo ou importar um arquivo de books para este cliente. */
   function openTransfer(client) {
     const T = BT.editor.transfer;
-    const m = BT.ui.modal.open({ title: title(client), size: 'md', body: [bar(client, 'transfer'),
+    const m = BT.ui.modal.open({ title: title(client), size: 'lg cl-win', body: [bar(client, 'transfer'),
       h('p', { class: 'muted', style: { lineHeight: '1.55', margin: '0 0 12px' } }, 'Leve books de um lugar para outro (ex.: do app no jump server para o site): exporte os books escolhidos num arquivo e importe esse arquivo do outro lado.'),
       h('div', { class: 'cl-transfer' }, [
         h('button', { class: 'btn btn-sec', title: 'Gera um arquivo com os books escolhidos', onclick: () => { m.close(); T.exportDialog(client); } }, '⬇ Exportar books (escolher quais)…'),
@@ -78,7 +78,7 @@
 
   function openCss(client) {
     const box = h('div');
-    const m = BT.ui.modal.open({ title: title(client), size: 'md', body: [bar(client, 'css'), box],
+    const m = BT.ui.modal.open({ title: title(client), size: 'lg cl-win', body: [bar(client, 'css'), box],
       footer: [h('span', { class: 'spacer' }), h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Fechar')] });
     BT.editor.bookCss.renderClient(box, client);
   }
@@ -108,7 +108,7 @@
 
   function openReview(client) {
     const box = h('div', { class: 'cl-hist' }, h('div', { class: 'muted' }, 'Carregando…'));
-    const m = BT.ui.modal.open({ title: title(client), size: 'md', body: [bar(client, 'review'), box],
+    const m = BT.ui.modal.open({ title: title(client), size: 'lg cl-win', body: [bar(client, 'review'), box],
       footer: [h('span', { class: 'spacer' }), h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Fechar')] });
     const draw = (o) => {
       box.innerHTML = '';
@@ -131,7 +131,7 @@
 
   function openHistory(client) {
     const box = h('div', { class: 'cl-hist' }, h('div', { class: 'muted' }, 'Carregando…'));
-    const m = BT.ui.modal.open({ title: title(client), size: 'md', body: [bar(client, 'hist'), box],
+    const m = BT.ui.modal.open({ title: title(client), size: 'lg cl-win', body: [bar(client, 'hist'), box],
       footer: [h('span', { class: 'spacer' }), h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Fechar')] });
     const draw = (o) => {
       box.innerHTML = '';
