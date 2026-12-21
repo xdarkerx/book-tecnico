@@ -1,6 +1,6 @@
 # ═══ Book Técnico (imagem do Docker Hub) + MongoDB opcional ═══
 # Não precisa do código: baixe só este arquivo e o .env.example (renomeado para .env, com a senha trocada).
-#   docker compose -f docker-compose.hub.yml up -d      →  http://localhost:5173
+#   docker compose -f docker-compose.hub.yml up -d      →  http://localhost:8080  ·  https://localhost:8443
 #   atualizar: docker compose -f docker-compose.hub.yml pull && docker compose -f docker-compose.hub.yml up -d
 # Mesmo nome de projeto e volumes do docker-compose.yml: trocar de um para o outro mantém os dados.
 name: book-tecnico
@@ -9,8 +9,14 @@ services:
     image: ${BOOK_IMAGE:-xdarkerx/book-tecnico:latest}
     container_name: book-tecnico
     ports:
-      - "${BOOK_PORT:-5173}:5173"
+      - "${BOOK_PORT:-8080}:8080"         # HTTP
+      - "${BOOK_PORT_HTTPS:-8443}:8443"   # HTTPS
     environment:
+      # HTTPS: monte a pasta do certificado (tls.crt com a cadeia completa + tls.key) em /certs, no volume abaixo.
+      # Sem certificado, o app gera um autoassinado (o navegador avisa) com os nomes de BOOK_TLS_HOSTNAMES.
+      BOOK_TLS_HOSTNAMES: ${BOOK_TLS_HOSTNAMES:-}
+      BOOK_HTTPS_REDIRECT: ${BOOK_HTTPS_REDIRECT:-0}          # 1 = quem abrir pelo HTTP vai para o HTTPS
+      BOOK_HTTPS_PUBLIC_PORT: ${BOOK_PORT_HTTPS:-8443}         # porta do HTTPS que o navegador usa (para o redirecionamento)
       # Banco: sqlite (padrão, no volume book-data) | mongo (MongoDB do serviço abaixo)
       BOOK_STORAGE: ${BOOK_STORAGE:-sqlite}
       MONGO_URL: mongodb://${MONGO_USER:-booktecnico}:${MONGO_PASSWORD:-troque-esta-senha}@mongo:27017/?authSource=admin
@@ -19,6 +25,8 @@ services:
     volumes:
       - book-data:/data
       - ${BOOK_EXPORT_DIR:-./books-gerados}:/exports
+      # Certificado do HTTPS (pasta com tls.crt e tls.key). Sem ele, o app usa um autoassinado.
+      # - ${BOOK_CERT_DIR:-./certs}:/certs:ro
     depends_on:
       mongo:
         condition: service_healthy

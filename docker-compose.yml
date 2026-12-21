@@ -1,6 +1,6 @@
 # ═══ Book Técnico + MongoDB ═══
 #   cp .env.example .env      (ajuste usuário/senha do MongoDB e o que mais quiser)
-#   docker compose up -d --build   →  http://localhost:5173
+#   docker compose up -d --build   →  http://localhost:8080  ·  https://localhost:8443
 # O MongoDB sobe junto, já com usuário e senha (variáveis do .env), e o app conecta nele sozinho.
 # Sem .env, os valores padrão abaixo são usados — TROQUE a senha antes de usar em produção.
 # Nome fixo do projeto: a pasta pode se chamar book-tecnico ou book-tecnico-main (zip do GitHub) e
@@ -15,8 +15,14 @@ services:
     image: book-tecnico:latest
     container_name: book-tecnico
     ports:
-      - "${BOOK_PORT:-5173}:5173"
+      - "${BOOK_PORT:-8080}:8080"         # HTTP
+      - "${BOOK_PORT_HTTPS:-8443}:8443"   # HTTPS
     environment:
+      # HTTPS: monte a pasta do certificado (tls.crt com a cadeia completa + tls.key) em /certs, no volume abaixo.
+      # Sem certificado, o app gera um autoassinado (o navegador avisa) com os nomes de BOOK_TLS_HOSTNAMES.
+      BOOK_TLS_HOSTNAMES: ${BOOK_TLS_HOSTNAMES:-}
+      BOOK_HTTPS_REDIRECT: ${BOOK_HTTPS_REDIRECT:-0}          # 1 = quem abrir pelo HTTP vai para o HTTPS
+      BOOK_HTTPS_PUBLIC_PORT: ${BOOK_PORT_HTTPS:-8443}         # porta do HTTPS que o navegador usa (para o redirecionamento)
       # Banco: sqlite (padrão, arquivo no volume book-data) | mongo (MongoDB do serviço abaixo).
       BOOK_STORAGE: ${BOOK_STORAGE:-sqlite}
       # Conexão montada a partir das variáveis do MongoDB (mesmo usuário criado no container "mongo")
@@ -28,6 +34,8 @@ services:
       # Books automáticos: pasta da máquina (ou compartilhamento já montado nela) onde os arquivos são salvos.
       # No app, a pasta base padrão é /exports (cada cliente numa subpasta com o nome dele).
       - ${BOOK_EXPORT_DIR:-./books-gerados}:/exports
+      # Certificado do HTTPS (pasta com tls.crt e tls.key). Sem ele, o app usa um autoassinado.
+      # - ${BOOK_CERT_DIR:-./certs}:/certs:ro
       # Backup em caminho de rede: monte o compartilhamento e use /backup-rede em ⚙️ › Backup
       # - /mnt/compartilhamento/book-tecnico:/backup-rede
       # Credenciais de cloud lidas pelo servidor (somente leitura)

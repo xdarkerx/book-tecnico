@@ -16,7 +16,7 @@ npm run build          # gera book-tecnico.html (versão de arquivo único, para
 
 ```bash
 cp .env.example .env              # 1ª vez: defina usuário/senha do MongoDB (e porta, fuso…)
-docker compose up -d --build      # ou: npm run docker:up   →  http://localhost:5173
+docker compose up -d --build      # ou: npm run docker:up   →  http://localhost:8080 · https://localhost:8443
 docker compose logs -f book-tecnico   # npm run docker:logs (só o app)
 docker compose down               # npm run docker:down (os dados continuam no volume)
 ```
@@ -37,7 +37,7 @@ mostra só o armazenamento em uso e se está conectado.
 ## Instalar, atualizar e remover com um comando (Docker)
 
 O **instalar** baixa o projeto, cria o `.env` a partir do exemplo, sobe o app com o MongoDB e abre o navegador
-(no Linux, acesse http://localhost:5173).
+(no Linux, acesse http://localhost:8080).
 O **atualizar** baixa a versão mais nova do GitHub e mantém o `.env` e os dados (books, usuários, MongoDB).
 O **remover** apaga containers, volumes (**inclusive os dados do MongoDB**), imagens e arquivos baixados.
 
@@ -48,7 +48,7 @@ Requisito: **Docker Desktop** aberto (já traz o `docker compose`). O projeto fi
 Instalar:
 
 ```powershell
-$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.zip -OutFile $HOME\Downloads\book-tecnico.zip -UseBasicParsing; Expand-Archive $HOME\Downloads\book-tecnico.zip $HOME\Downloads -Force; Set-Location $HOME\Downloads\book-tecnico-main; if (-not (Test-Path .env)) { Copy-Item .env.example .env }; docker compose up -d --build; if ($LASTEXITCODE) { throw 'docker compose falhou' }; Start-Process http://localhost:5173
+$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; Invoke-WebRequest https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.zip -OutFile $HOME\Downloads\book-tecnico.zip -UseBasicParsing; Expand-Archive $HOME\Downloads\book-tecnico.zip $HOME\Downloads -Force; Set-Location $HOME\Downloads\book-tecnico-main; if (-not (Test-Path .env)) { Copy-Item .env.example .env }; docker compose up -d --build; if ($LASTEXITCODE) { throw 'docker compose falhou' }; Start-Process http://localhost:8080
 ```
 
 Atualizar:
@@ -71,7 +71,7 @@ Se o seu usuário não estiver no grupo `docker`, rode os comandos `docker` com 
 Instalar:
 
 ```bash
-cd ~ && curl -fsSL https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.tar.gz | tar -xz && cd book-tecnico-main && cp -n .env.example .env && docker compose up -d --build && echo "Book Técnico em http://localhost:5173"
+cd ~ && curl -fsSL https://github.com/xdarkerx/book-tecnico/archive/refs/heads/main.tar.gz | tar -xz && cd book-tecnico-main && cp -n .env.example .env && docker compose up -d --build && echo "Book Técnico em http://localhost:8080"
 ```
 
 Atualizar:
@@ -109,12 +109,31 @@ tokens**); sem eles o workflow só avisa e termina.
 a senha) numa pasta e rode:
 
 ```bash
-docker compose -f docker-compose.hub.yml up -d     # http://localhost:5173
+docker compose -f docker-compose.hub.yml up -d     # http://localhost:8080 · https://localhost:8443
 docker compose -f docker-compose.hub.yml pull && docker compose -f docker-compose.hub.yml up -d   # atualizar
 ```
 
 O padrão é SQLite (no volume `book-data`); para MongoDB, `BOOK_STORAGE=mongo` no `.env`. Só a imagem, sem compose:
-`docker run -d -p 5173:5173 -v book-teste:/data xdarkerx/book-tecnico:latest`.
+`docker run -d -p 8080:8080 -p 8443:8443 -v book-teste:/data xdarkerx/book-tecnico:latest`.
+
+#### Portas e HTTPS (sem proxy reverso)
+Dentro do container o app escuta **8080 (HTTP)** e **8443 (HTTPS)**, e o compose publica as mesmas portas na máquina
+(mude com `BOOK_PORT` e `BOOK_PORT_HTTPS` no `.env`). Como são portas altas, não precisa de root nem de mudar nada no
+host (Podman rootless incluso). Até a 7.24.3 a porta interna era 5173: troque `-p 8080:5173` por `-p 8080:8080`; um
+`.env` antigo com `BOOK_PORT=5173` continua funcionando (a 5173 da máquina passa a apontar para a 8080 do container).
+
+- **Certificado próprio:** crie uma pasta com `tls.crt` (certificado + cadeia intermediária, PEM) e `tls.key` (chave,
+  PEM, sem senha) e monte em `/certs` (no compose, descomente a linha `/certs`; no `docker run`,
+  `-v /caminho/certs:/certs:ro`). Os nomes são os de um Secret TLS do Kubernetes, então ele também pode ser montado
+  direto. Outros caminhos: `BOOK_TLS_CERT` e `BOOK_TLS_KEY`.
+- **Renovação:** basta trocar os arquivos; o app relê o certificado em até 1 minuto, sem reiniciar.
+- **Sem certificado:** o app gera um **autoassinado** (fica no volume, em `/data/tls`) para `localhost`, `127.0.0.1` e
+  os nomes de `BOOK_TLS_HOSTNAMES` (ex.: `book.empresa.com,10.0.0.5`). O navegador mostra um aviso; serve para testar.
+- **Só HTTPS:** `BOOK_HTTPS_REDIRECT=1` manda quem abrir pelo HTTP para o HTTPS (na porta `BOOK_PORT_HTTPS`). O
+  health check do container continua pelo HTTP.
+- Atrás de um proxy reverso/balanceador que já faz o TLS, aponte-o para a 8080 e use `BOOK_TRUST_PROXY=1`.
+- Depois de subir, preencha o **endereço público** (ex.: `https://book.empresa.com:8443`) nas configurações de login,
+  para os links de convite e de redefinição de senha.
 
 ## Como a página e os dados são organizados
 
@@ -156,7 +175,7 @@ são importados para o banco ativo, se ele estiver vazio. Os arquivos não são 
 aberto, tela e URL) é gravada no armazenamento ativo. Se o cookie do book se perder, a sessão volta do servidor.
 
 A troca pode copiar books, templates, conexões e sessões para o outro banco (nos dois sentidos).
-Variáveis opcionais: `PORT=5173`, `HOST=0.0.0.0` (libera acesso pela rede), `BOOK_DATA_DIR=/caminho/dos/dados`,
+Variáveis opcionais: `PORT=5173` (no Docker, 8080), `BOOK_HTTPS_PORT` (liga o HTTPS; no Docker, 8443) com `BOOK_TLS_CERT`/`BOOK_TLS_KEY`/`BOOK_TLS_HOSTNAMES`/`BOOK_HTTPS_REDIRECT` (veja *Portas e HTTPS*), `HOST=0.0.0.0` (libera acesso pela rede), `BOOK_DATA_DIR=/caminho/dos/dados`,
 `BOOK_STORAGE=sqlite|mongo` (fixa o banco), `BOOK_TRUST_PROXY=1` (só atrás de um proxy reverso: usa o IP do cabeçalho `X-Forwarded-For` nos logs e no bloqueio de força bruta), `BOOK_DB_FILE` (caminho do SQLite), `MONGO_URL`, `MONGO_DB` e `BOOK_ALLOWED_HOSTS=book.empresa.com` (sem login e só nesta máquina, a API só responde a `localhost` e `127.0.0.1`; use para liberar outro nome, ex.: proxy na mesma máquina).
 
 Abrir o `book-tecnico.html` direto (duplo-clique) também funciona, mas os books ficam só naquele navegador e as
