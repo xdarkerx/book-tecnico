@@ -7,12 +7,12 @@
  */
 const connectors = { oci: require('./oci'), aws: require('./aws'), azure: require('./azure'), gcp: require('./gcp'), vmware: require('./vmware'), ovm: require('./ovm'), zabbix: require('./zabbix'), gws: require('./gws'), glpi: require('./glpi'), wazuh: require('./wazuh'), defender: require('./defender'), snmp: require('./snmp'), m365: require('./m365'), fortigate: require('./fortigate'), pfsense: require('./pfsense'), veeam: require('./veeam'), commvault: require('./commvault'),
   sophos: require('./sophos'), meraki: require('./meraki'), proxmox: require('./proxmox'), k8s: require('./k8s'), hyperv: require('./hyperv'), veeamone: require('./veeamone'), asr: require('./asr'),
-  securescore: require('./securescore'), entra: require('./entra'), crowdstrike: require('./crowdstrike'), tenable: require('./tenable') };
+  securescore: require('./securescore'), entra: require('./entra'), crowdstrike: require('./crowdstrike'), tenable: require('./tenable'), restapi: require('./restapi') };
 // monitoramento / chamados / vulnerabilidades: um único "tipo" de dado, com período
 // snmp = storages físicos (Dell, Seagate, Synology, QNAP, TrueNAS) via SNMP
 // fortigate / pfsense = firewalls (Network); veeam / commvault = ferramentas de backup
 // sophos / meraki = firewalls; veeamone / asr = backup; crowdstrike / tenable = vulnerabilidades
-const TOOLS = ['zabbix', 'glpi', 'wazuh', 'defender', 'snmp', 'fortigate', 'pfsense', 'veeam', 'commvault', 'sophos', 'meraki', 'veeamone', 'asr', 'crowdstrike', 'tenable'];
+const TOOLS = ['zabbix', 'glpi', 'wazuh', 'defender', 'snmp', 'fortigate', 'pfsense', 'veeam', 'commvault', 'sophos', 'meraki', 'veeamone', 'asr', 'crowdstrike', 'tenable', 'restapi'];
 const ALL = ['servers', 'storage', 'network', 'baseline', 'backup', 'tenant', 'score', 'vulns'];
 const NEW_ONLY = ['servers', 'storage', 'network']; // dá para trazer só o que foi criado no mês
 // tenant = dados da conta/tenancy/assinatura; score = Cloud Security Score (Cloud Guard, Security Hub, Defender)

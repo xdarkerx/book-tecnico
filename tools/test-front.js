@@ -694,6 +694,14 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     await sync(bl('aws', ['EC2 Instance']), bl('azure', ['SQL server', 'SQL server']));
     assert.deepStrictEqual(J(tb.data.rows.map((r) => r.join('|'))), ['VMware|VMs|1', 'VMware|Hosts ESXi|1', 'AWS|EC2 Instances|1', 'Azure|SQL Servers|2']); assert.strictEqual(kpi()[0].value, '5');
     ok('baseline: sincronizar de novo troca só as linhas daquela cloud (sem repetir)');
+    { // API genérica: a seção é procurada só no menu escolhido (o "Servidores" do On-Premises, não o da OCI)
+      const T5 = { meta: T.meta, groups: [{ id: 'go', title: 'OCI', provider: 'oci', sections: [{ id: 'so', title: 'Servidores', blocks: [] }] }, { id: 'gp', title: 'VMware / On-Prem', sections: [{ id: 'sp', title: 'Servidores', blocks: [] }] }] };
+      const gi = { id: 'ga', kind: 'data', include: true, api: true, provider: 'restapi', global: true, path: 'API', entry: { name: 'x' }, destTitle: 'Servidores', newTitleHint: 'Servidores', forceMapper: 'raw', tableTitle: 'Servidores (api.x)', adoptEmpty: true, shareSection: true, groupHint: 'on-prem', scopeGroup: 'on-prem', how: 'new', dest: '', tokens: [],
+        parsed: { name: 'x', sheets: [{ name: 'Servidores (api.x)', fields: ['Name'], rows: [{ Name: 'srv-a' }], aoa: [] }] } };
+      BT.importer.zip.prepare([gi], T5); await BT.importer.zip.applyItems(T5, [gi], {});
+      assert.ok(!T5.groups[0].sections[0].blocks.length && T5.groups[1].sections[0].blocks.some((b) => b.type === 'table' && b.data.rows.length === 1), JSON.stringify(T5.groups));
+      ok('API genérica: os dados vão para a seção do menu escolhido, mesmo com uma seção de mesmo nome em outro menu');
+    }
     const tx = sec.blocks.find((b) => b.type === 'text');
     assert.ok(/soma 5 recursos em 3 ambientes/.test(tx.data.html) && /ambiente Acme em novembro de 2026/.test(T.groups[0].sections[0].blocks[0].data.html), tx.data.html);
     tx.data.html = '<p>Texto do técnico</p>'; await sync(bl('aws', ['VPC'])); assert.strictEqual(tx.data.html, '<p>Texto do técnico</p>');

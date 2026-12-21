@@ -49,14 +49,14 @@
     return { fixed, managed, summary };
   }
 
-  const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'proxmox', 'hyperv', 'k8s', 'm365', 'gws', 'snmp', 'fortigate', 'pfsense', 'sophos', 'meraki', 'veeam', 'veeamone', 'commvault', 'asr', 'zabbix', 'glpi', 'wazuh', 'defender', 'crowdstrike', 'tenable', 'securescore', 'entra'];
+  const ORDER = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'proxmox', 'hyperv', 'k8s', 'm365', 'gws', 'snmp', 'fortigate', 'pfsense', 'sophos', 'meraki', 'veeam', 'veeamone', 'commvault', 'asr', 'zabbix', 'glpi', 'wazuh', 'defender', 'crowdstrike', 'tenable', 'securescore', 'entra', 'restapi'];
   // categorias das fontes (abas das Conexões e fontes da sincronização)
   // Microsoft 365 e Google Workspace ficam por último e separados: poucos clientes usam
   const CATS = [['Cloud', ['oci', 'aws', 'azure', 'gcp']], ['On-premises', ['vmware', 'ovm', 'proxmox', 'hyperv', 'k8s', 'snmp']],
     ['Network e firewall', ['fortigate', 'pfsense', 'sophos', 'meraki']], ['Backup', ['veeam', 'veeamone', 'commvault', 'asr']],
-    ['Monitoramento e chamados', ['zabbix', 'glpi']], ['Infosec', ['wazuh', 'defender', 'crowdstrike', 'tenable', 'securescore', 'entra']], ['Microsoft 365 e Google Workspace', ['m365', 'gws'], 'sep']];
+    ['Monitoramento e chamados', ['zabbix', 'glpi']], ['Infosec', ['wazuh', 'defender', 'crowdstrike', 'tenable', 'securescore', 'entra']], ['Microsoft 365 e Google Workspace', ['m365', 'gws'], 'sep'], ['Integrações genéricas', ['restapi']]];
   // nome curto de cada categoria nos filtros do catálogo de Conexões
-  const CAT_CHIP = { 'Cloud': '☁️ Cloud', 'On-premises': '🏢 On-premises', 'Network e firewall': '🧱 Network', 'Backup': '💾 Backup', 'Monitoramento e chamados': '📈 Monitoramento', 'Infosec': '🛡️ Infosec', 'Microsoft 365 e Google Workspace': '📎 M365 / Workspace' };
+  const CAT_CHIP = { 'Cloud': '☁️ Cloud', 'On-premises': '🏢 On-premises', 'Network e firewall': '🧱 Network', 'Backup': '💾 Backup', 'Monitoramento e chamados': '📈 Monitoramento', 'Infosec': '🛡️ Infosec', 'Microsoft 365 e Google Workspace': '📎 M365 / Workspace', 'Integrações genéricas': '🔌 Genérica' };
   // catálogo das Conexões (estilo marketplace): ficha com a cor e a sigla de cada solução + o que ela traz para o book
   // [cor, sigla, ícone genérico, fabricante, o que traz] — o logotipo oficial (js/data/brand-logos.js) é o padrão quando existe
   const BRAND = {
@@ -87,6 +87,7 @@
     crowdstrike: ['#e5322d', 'FALCON', 'shield', 'CrowdStrike', 'Vulnerabilidades abertas do Falcon Spotlight, por severidade.'],
     tenable: ['#3a7fd8', 'TENABLE', 'shield', 'Tenable', 'Vulnerabilidades do último scan do Tenable ou do Nessus.'],
     securescore: ['#0078d4', 'SCORE', 'shield', 'Microsoft', 'Microsoft Secure Score e as ações recomendadas.'],
+    restapi: ['#475569', 'API', 'code', 'Qualquer sistema', 'Qualquer API REST (GET/POST, JSON ou CSV): você diz qual campo vira qual coluna do book.'],
     entra: ['#0078d4', 'ENTRA', 'shield', 'Microsoft', 'Contas sem MFA, inativas, convidados, admins e usuários em risco.']
   };
   /** Ícone da solução (fixo, igual para todos): o logotipo oficial (js/data/brand-logos.js); sem ele, o ícone desenhado
@@ -103,6 +104,12 @@
   /** Agrupa itens (ou chaves "aws~hml") pelas categorias, na ordem de CATS; grupos vazios saem. */
   const byCat = (keys) => CATS.map(([label, ps, sep]) => [label, keys.filter((k) => ps.includes(typeOf(k))), sep]).filter(([, l]) => l.length);
 
+  // API genérica: colunas que o book entende em cada destino (iguais a server/cloud/restapi.js › TEMPLATES)
+  const API_TEMPLATES = { servers: ['Name', 'IP Address', 'Operating System', 'Status', 'CPUs', 'Memory (MB)', 'Location', 'Description'], storage: ['Name', 'Type', 'Capacity', 'Used', 'Status'],
+    network: ['Network Name', 'Tipo', 'Faixa de IP', 'Descrição'], vulns: ['CVE', 'Vulnerabilidade', 'Severidade', 'CVSS', 'Host', 'Ação sugerida', 'Pacote'] };
+  // ao escolher o destino com o mapeamento vazio, já vem o modelo com as colunas (falta só o campo da API de cada uma)
+  const onSelect = { restapi: (k, cfg) => { if (k === 'dest' && API_TEMPLATES[cfg.dest] && !String(cfg.mapping || '').trim()) { cfg.mapping = API_TEMPLATES[cfg.dest].map((c) => c + ' = ').join('\n'); drawFormAgain(); } } };
+  let drawFormAgain = () => {};
   // Google Workspace: escopos da delegação em todo o domínio (iguais a server/cloud/gws.js › SCOPES)
   const GWS_SCOPES = ['admin.directory.user.readonly', 'admin.directory.domain.readonly', 'admin.directory.customer.readonly', 'admin.reports.usage.readonly', 'apps.licensing', 'apps.alerts'].map((x) => 'https://www.googleapis.com/auth/' + x).join(',');
   const ADV = ['userClientId', 'userApproved']; // ficam depois do botão Entrar
@@ -237,6 +244,18 @@
       help: 'Preenche a <b>Segurança</b> do menu <b>Microsoft 365</b> com as identidades do <b>Entra ID</b>: contas sem MFA, contas sem login há N dias, convidados, administradores e usuários em risco. Permissões de <b>aplicativo</b>: <code>User.Read.All</code>, <code>Directory.Read.All</code>, <code>AuditLog.Read.All</code> e <code>UserAuthenticationMethod.Read.All</code> (+ <code>IdentityRiskyUser.Read.All</code> com Entra ID P2).',
       fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['inactiveDays', 'Conta inativa: sem login há (dias)', '90']]
     },
+    restapi: {
+      help: 'Busca dados de <b>qualquer API REST</b> (ou de um arquivo JSON/CSV publicado por HTTP) e leva para o book. Na URL e no corpo dá para usar <code>{from}</code> e <code>{to}</code> (datas do período, AAAA-MM-DD), <code>{ano}</code> e <code>{mes}</code>. Use <b>⚡ Testar conexão</b> para ver os campos que a API devolve e depois diga, no <b>mapeamento</b>, qual campo vira qual coluna do book — uma linha por coluna: <code>Coluna do book = caminho.no.json</code>. Caminhos: <code>os.name</code>, <code>ips[0]</code>, <code>tags[*].nome</code> (todos da lista), um modelo <code>{nome} {sobrenome}</code> ou um texto fixo entre aspas. Mapeamento vazio = todos os campos.',
+      fields: [['method', 'Método', '', 'select', [['GET', 'GET'], ['POST', 'POST']]], ['url', 'URL', 'https://api.empresa.com/v1/hosts?desde={from}'],
+        ['auth', 'Autenticação', '', 'select', [['none', 'Nenhuma'], ['basic', 'Usuário e senha (Basic)'], ['bearer', 'Token (Bearer)'], ['header', 'Chave num cabeçalho (ex.: X-Api-Key)']]],
+        ['user', 'Usuário (Basic)', ''], ['password', 'Senha (Basic)', '', 'secret'], ['headerName', 'Nome do cabeçalho da chave', 'X-Api-Key'], ['token', 'Token / chave', '', 'secret'],
+        ['headers', 'Outros cabeçalhos (um por linha: Nome: valor)', 'Accept: application/json', 'area'], ['body', 'Corpo (só no POST)', '{ "de": "{from}", "ate": "{to}" }', 'area'],
+        ['listPath', 'Onde está a lista na resposta (vazio = detecta)', 'data.items'], ['nextPath', 'Link da próxima página (opcional)', 'links.next'],
+        ['dest', 'Para onde vai no book', '', 'select', [['raw', 'Tabela livre (menu e seção que você escolher)'], ['servers', 'Servidores (On-Premises)'], ['storage', 'Storage (On-Premises)'], ['network', 'Redes (On-Premises)'], ['vulns', 'Vulnerabilidades (Operações)']]],
+        ['menu', 'Menu do book (vazio = o padrão do destino)', 'Integrações'], ['section', 'Seção (vazio = o padrão do destino)', 'Inventário'],
+        ['mapping', 'Mapeamento — Coluna do book = campo da API (um por linha)', 'Name = hostname\nIP Address = network.ip\nOperating System = os.name', 'area'],
+        ['insecure', 'Aceitar certificado autoassinado', '', 'check']]
+    },
     defender: {
       help: 'Preenche <b>Vulnerabilidades</b> com os CVEs dos dispositivos do <b>Microsoft Defender for Endpoint</b> (gerenciamento de vulnerabilidades). Crie um <b>App Registration</b> com a permissão de <b>aplicativo</b> <code>Vulnerability.Read.All</code> da API <i>WindowsDefenderATP</i> e dê o consentimento de administrador. Para os CVEs das VMs pelo <b>Defender for Cloud</b>, use a conexão Azure com a opção Vulnerabilidades.',
       fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['deviceGroup', 'Grupo de dispositivos (filtra pelo nome, opcional)', '']]
@@ -351,6 +370,7 @@
       if (view === 'list') setTimeout(() => search.focus(), 0);
     };
     const drawForm = () => {
+      drawFormAgain = drawForm;
       if (!data.providers[curKey]) curKey = cur;
       const cfg = data.providers[curKey] = data.providers[curKey] || { enabled: false };
       // SNMP: linhas antigas (endereço ; nome ; localidade ; fabricante ; comunidade) passam para a ordem nova
@@ -391,7 +411,9 @@
       const modes = F.modes || [['', '🔑 App Registration'], ['user', '👤 Minha conta Microsoft']];
       const on = h('input', { type: 'checkbox', checked: isOn(cfg), onchange: (e) => { cfg.enabled = e.target.checked; drawTabs(); } });
       const touch = () => { if (cfg.enabled === false || !on.checked) { cfg.enabled = true; on.checked = true; drawTabs(); } };
-      const fieldsBox = (list) => h('div', { class: 'fg fg2' }, list.map(([k, label, ph, type]) => {
+      const fieldsBox = (list) => h('div', { class: 'fg fg2' }, list.map(([k, label, ph, type, opts]) => {
+        if (type === 'select') return h('div', { class: 'fd' }, [h('label', {}, label), h('select', { class: 'inp', onchange: (e) => { cfg[k] = e.target.value; touch(); if (onSelect[cur]) onSelect[cur](k, cfg); } },
+          opts.map(([v, l]) => h('option', { value: v, selected: (cfg[k] || opts[0][0]) === v }, l)))]);
         if (type === 'check') return h('label', { class: 'switch span-all' }, [h('input', { type: 'checkbox', checked: !!cfg[k], onchange: (e) => { cfg[k] = e.target.checked; touch(); } }), label]);
         return h('div', { class: 'fd' + (type === 'area' ? ' span-all' : '') }, [
           h('label', {}, label),
@@ -595,7 +617,18 @@
     const save = async () => { await BT.api.saveConnections(clienteSlug, data); drawTabs(); };
     const test = async () => {
       result.innerHTML = '<div class="cx-result">Testando…</div>';
-      try { await save(); const r = await BT.api.cloudTest(clienteSlug, curKey); result.innerHTML = ''; result.appendChild(h('div', { class: 'cx-result ' + (r.ok ? 'ok' : 'err') }, (r.ok ? '✓ ' : '✕ ') + r.message)); }
+      try { await save(); const r = await BT.api.cloudTest(clienteSlug, curKey); result.innerHTML = ''; result.appendChild(h('div', { class: 'cx-result ' + (r.ok ? 'ok' : 'err') }, (r.ok ? '✓ ' : '✕ ') + r.message));
+        // API genérica: os campos que vieram viram linhas do mapeamento num clique
+        if (r.ok && typeOf(curKey) === 'restapi' && r.fields && r.fields.length) {
+          const cfg = data.providers[curKey];
+          result.appendChild(h('button', { type: 'button', class: 'btn btn-ghost btn-xs', style: { marginTop: '6px' }, onclick: () => {
+            const lines = String(cfg.mapping || '').split(/\r?\n/).filter((l) => l.trim());
+            const used = new Set();
+            lines.forEach((l) => { const v = (l.split(/=|->/)[1] || '').trim(); if (!v) return; used.add(v); (v.match(/\{([^}]+)\}/g) || []).forEach((x) => used.add(x.slice(1, -1).trim())); });
+            // linhas do modelo ainda sem campo ("Name = ") ficam; os campos novos entram com o próprio nome como coluna
+            cfg.mapping = [...lines, ...r.fields.filter((f) => !used.has(f)).map((f) => `${f} = ${f}`)].join('\n'); drawForm();
+          } }, '↓ Pôr esses campos no mapeamento'));
+        } }
       catch (e) { result.innerHTML = ''; result.appendChild(h('div', { class: 'cx-result err' }, '✕ ' + e.message)); }
     };
     drawTabs(); drawForm();
@@ -683,6 +716,14 @@
         ]
       }));
       items.push(dataItem(res.sheets.tickets, 'Incidentes', 'Incidentes', 'Chamados do período'));
+    }
+    // API genérica: uma tabela no menu/seção escolhidos (servidores, storage e redes usam os mapeadores do book)
+    if (res.kind === 'generic' && res.sheets && res.sheets.data) {
+      const g = res.summary; const sh = res.sheets.data;
+      const menu = g.menu || 'Integrações';
+      items.push(Object.assign(dataItem(sh, g.section, g.section, `${res.name} · ${g.section} (${sh.rows.length})`), {
+        forceMapper: g.dest === 'raw' ? 'raw' : g.dest, tableTitle: sh.name, adoptEmpty: true, shareSection: true,
+        groupHint: /^on-?prem/i.test(menu) ? 'on-prem' : menu, scopeGroup: /^on-?prem/i.test(menu) ? 'on-prem' : menu, groupNew: { title: menu, icon: /^on-?prem/i.test(menu) ? '🏢' : '🔌' } }));
     }
     if (res.kind === 'firewall') items.push(...firewallItems(p, res, opts, base, dataItem, chart));
     if (res.kind === 'backupjobs') items.push(...backupItems(p, res, opts, base, dataItem, chart));

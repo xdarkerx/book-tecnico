@@ -130,7 +130,7 @@ function serveStatic(req, res, pathname) {
 
 // ── credenciais: nunca devolvemos segredos ao navegador ────
 const SECRET = { oci: ['keyPem', 'passphrase'], aws: ['secretAccessKey', 'sessionToken'], azure: ['clientSecret'], gcp: ['serviceAccountJson'], vmware: ['password'], ovm: ['password'], zabbix: ['apiToken', 'password'], glpi: ['appToken', 'userToken', 'password'], wazuh: ['password', 'indexerPassword'], defender: ['clientSecret'], m365: ['clientSecret'], gws: ['serviceAccountJson'], snmp: ['community'], fortigate: ['apiToken'], pfsense: ['apiKey', 'password'], veeam: ['password'], commvault: ['password'],
-  sophos: ['password'], meraki: ['apiKey'], proxmox: ['tokenSecret'], k8s: ['token'], hyperv: ['password'], veeamone: ['password'], asr: ['clientSecret'], securescore: ['clientSecret'], entra: ['clientSecret'], crowdstrike: ['clientSecret'], tenable: ['accessKey', 'secretKey'] };
+  sophos: ['password'], meraki: ['apiKey'], proxmox: ['tokenSecret'], k8s: ['token'], hyperv: ['password'], veeamone: ['password'], asr: ['clientSecret'], securescore: ['clientSecret'], entra: ['clientSecret'], crowdstrike: ['clientSecret'], tenable: ['accessKey', 'secretKey'], restapi: ['password', 'token'] };
 const MASK = '••••••••';
 // várias contas por provedor: "aws" é a primeira, "aws~xyz" as demais (ex.: PRD e HML)
 const provType = (k) => String(k || '').split('~')[0];

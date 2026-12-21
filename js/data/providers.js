@@ -29,6 +29,8 @@
     asr: { key: 'asr', label: 'Azure Recovery', display: 'Azure Recovery Services (Backup e Site Recovery)', icon: '♻️', group: 'Cofre', color: '#0078d4', tool: true },
     crowdstrike: { key: 'crowdstrike', label: 'CrowdStrike', display: 'CrowdStrike Falcon (vulnerabilidades)', icon: '🦅', group: 'Grupo de hosts', color: '#e5322d', tool: true },
     tenable: { key: 'tenable', label: 'Tenable', display: 'Tenable / Nessus (vulnerabilidades)', icon: '🔎', group: 'Scan', color: '#3a7fd8', tool: true },
+    // qualquer API REST (GET/POST, JSON ou CSV) com o mapeamento de campos feito na tela
+    restapi: { key: 'restapi', label: 'API genérica', display: 'API genérica (REST / JSON / CSV)', icon: '🔌', group: 'API', color: '#475569', tool: true },
     // on-premises (como o Oracle VM: menu On-Premises do book)
     proxmox: { key: 'proxmox', label: 'Proxmox', display: 'Proxmox VE / On-Premises', icon: '🟧', group: 'Cluster', color: '#e57000', onprem: true },
     hyperv: { key: 'hyperv', label: 'Hyper-V', display: 'Microsoft Hyper-V / On-Premises', icon: '🪟', group: 'Host / Cluster', color: '#0078d4', onprem: true },
@@ -40,7 +42,7 @@
   BT.data.providers.ovm.onprem = true;
   /** vCenter não entra: tem tratamento próprio. Oracle VM, Proxmox, Hyper-V e Kubernetes vão para o menu On-Premises. */
   BT.data.isOnprem = (p) => !!(BT.data.providers[p] && BT.data.providers[p].onprem);
-  BT.data.toolList = ['snmp', 'zabbix', 'glpi', 'wazuh', 'defender', 'crowdstrike', 'tenable', 'fortigate', 'pfsense', 'sophos', 'meraki', 'veeam', 'veeamone', 'commvault', 'asr'];
+  BT.data.toolList = ['snmp', 'zabbix', 'glpi', 'wazuh', 'defender', 'crowdstrike', 'tenable', 'fortigate', 'pfsense', 'sophos', 'meraki', 'veeam', 'veeamone', 'commvault', 'asr', 'restapi'];
   BT.data.providerList = ['oci', 'aws', 'azure', 'gcp', 'vmware', 'ovm', 'proxmox', 'hyperv', 'k8s', 'm365', 'gws', 'generic'];
   BT.data.ICONS = ['📄','📋','👥','🔧','🌐','🖥️','🔒','💾','📦','🗄️','⚠️','📡','🚀','📌','☁️','🔶','⚡','🏢','📊','📈','🧩','🛡️','🔑','🧪','🗂️','📁','🧭','🕒','✅','❗','💡','🛠️','🔗','🧱','📝','🏷️'];
 })(window.BT);

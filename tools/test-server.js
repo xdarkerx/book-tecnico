@@ -877,6 +877,41 @@ async function main() {
     assert.ok(en.errors.some((e) => /P2/.test(e.message))); ok('Secure Score e Entra ID: pontuação, contas inativas, convidados, sem MFA e aviso de usuários em risco (sem P2)');
   }
 
+  // API genérica (REST): autenticação, corpo com o período, lista, paginação, mapeamento, CSV e destino Vulnerabilidades
+  {
+    const J = (o, st = 200, ct = 'application/json') => new Response(typeof o === 'string' ? o : JSON.stringify(o), { status: st, headers: { 'content-type': ct } });
+    let posted = null, desde = null;
+    global.fetch = async (url, o = {}) => {
+      const u = new URL(String(url));
+      if (u.hostname === 'api.x') {
+        assert.strictEqual(o.headers['x-api-key'], 'K1'); assert.strictEqual(o.headers['x-tenant'], 'acme');
+        if (u.pathname === '/hosts' && !u.searchParams.get('page')) { desde = u.searchParams.get('desde'); return J({ meta: { next: '/hosts?page=2' }, result: { rows: [{ hostname: 'srv-a', net: { ips: ['10.0.0.1', '10.0.0.2'] }, os: { name: 'Ubuntu', ver: '22.04' }, tags: [{ n: 'prd' }, { n: 'web' }] }] } }); }
+        if (u.pathname === '/hosts') return J({ meta: {}, result: { rows: [{ hostname: 'srv-b', net: { ips: [] }, os: { name: 'Windows', ver: '2022' }, tags: [] }] } });
+        if (u.pathname === '/vulns') { posted = { method: o.method, body: o.body, ct: o.headers['content-type'] }; return J([{ id: 'CVE-2024-9', sev: 'High', score: 8.1, asset: 'srv-a' }, { id: 'CVE-2024-9', sev: 'High', asset: 'srv-b' }]); }
+        if (u.pathname === '/export.csv') return J('Nome;Local;Qtde\nImpressora 1;Matriz;3\nImpressora 2;Filial;1\n', 200, 'text/csv');
+      }
+      if (u.hostname === 'api.y') return J({ error: 'x' }, 401);
+      throw new Error('inesperado ' + url);
+    };
+    const C = require('../server/cloud');
+    const base = { url: 'https://api.x/hosts?desde={from}', auth: 'header', headerName: 'X-Api-Key', token: 'K1', headers: 'X-Tenant: acme', listPath: 'result.rows', nextPath: 'meta.next' };
+    const t = await C.test('restapi', Object.assign({}, base, { mapping: 'Name = hostname' }));
+    assert.ok(t.ok && t.fields.includes('net.ips') && t.fields.includes('tags[0].n') && /Name = "srv-a"/.test(t.message)); ok('API genérica: teste mostra os campos do 1º item e o valor de cada coluna mapeada');
+    const sv = await C.pull('restapi', Object.assign({}, base, { dest: 'servers', mapping: 'Name = hostname\nIP Address = net.ips\nOperating System = {os.name} {os.ver}\n# comentário\nDescription = tags[*].n\nLocation = "Matriz"\nStatus = ' }), [], { from: '2026-11-01', to: '2026-11-30' });
+    const r0 = sv.results[0]; assert.strictEqual(desde, '2026-11-01');
+    assert.deepStrictEqual([r0.kind, r0.summary.dest, r0.summary.menu, r0.summary.section, r0.sheets.data.kind, r0.sheets.data.fields], ['generic', 'servers', 'On-Premises', 'Servidores', 'servers', ['Name', 'IP Address', 'Operating System', 'Description', 'Location']]);
+    assert.deepStrictEqual(r0.sheets.data.rows.map((r) => [r.Name, r['IP Address'], r['Operating System'], r.Description, r.Location]), [['srv-a', '10.0.0.1, 10.0.0.2', 'Ubuntu 22.04', 'prd, web', 'Matriz'], ['srv-b', '', 'Windows 2022', '', 'Matriz']]);
+    ok('API genérica: cabeçalhos, {from} na URL, lista por caminho, próxima página e mapeamento (caminho, lista, modelo, texto fixo)');
+    const vu = (await C.pull('restapi', { url: 'https://api.x/vulns', method: 'POST', body: '{"de":"{from}","ate":"{to}"}', auth: 'header', headerName: 'X-Api-Key', token: 'K1', headers: 'X-Tenant: acme', dest: 'vulns', mapping: 'CVE = id\nSeveridade = sev\nCVSS = score\nHost = asset' }, [], { from: '2026-11-01', to: '2026-11-30' })).results[0];
+    assert.deepStrictEqual([posted.method, posted.body, posted.ct, vu.kind, vu.summary.total, vu.sheets.vulns.rows[0]['Sistemas afetados'], vu.sheets.vulns.rows[0].Severidade], ['POST', '{"de":"2026-11-01","ate":"2026-11-30"}', 'application/json', 'vulns', 1, '2 — srv-a, srv-b', 'Alta']);
+    ok('API genérica: POST com o período no corpo e destino Vulnerabilidades (um CVE por linha)');
+    const cs = (await C.pull('restapi', Object.assign({}, base, { url: 'https://api.x/export.csv', listPath: '', nextPath: '', dest: 'raw', menu: 'Impressão', section: 'Impressoras' }), [], {})).results[0];
+    assert.deepStrictEqual([cs.summary.menu, cs.summary.section, cs.sheets.data.rows.length, cs.sheets.data.rows[1].Local], ['Impressão', 'Impressoras', 2, 'Filial']); ok('API genérica: CSV com ";" sem mapeamento vira tabela livre no menu escolhido');
+    assert.match((await C.test('restapi', { url: 'https://api.y/x', auth: 'bearer', token: 'T' })).message, /recusou o acesso \(401\)/); ok('API genérica: acesso negado vira mensagem clara');
+    assert.match((await C.test('restapi', { url: 'https://api.y/x', auth: 'bearer' })).message, /Informe o token/); ok('API genérica: autenticação incompleta é avisada antes de chamar a API');
+  }
+
+
   // AWS
   mock((url, o) => {
     assert.ok(/AWS4-HMAC-SHA256 Credential=AK\//.test(o.headers.Authorization));

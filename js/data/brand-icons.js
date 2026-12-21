@@ -33,6 +33,7 @@
     falcon: () => `<path d="M12 31c8-2 15-8 20-17 2 6 1 11-2 15 6-1 12 1 18 6-7 0-12 2-16 6-3-5-10-9-20-10z" fill="${W}"/>`,
     scan: () => `<circle cx="29" cy="24" r="10.5" fill="none" stroke="${W}" stroke-width="3"/><line x1="36.5" y1="31.5" x2="46" y2="41" stroke="${W}" stroke-width="4" stroke-linecap="round"/><path d="M24 24h10M29 19v10" stroke="${W}" stroke-width="2.4" stroke-linecap="round"/>`,
     shieldS: () => `<path d="M32 9l15 5.5v10.5c0 9.5-6.4 15.6-15 18.5-8.6-2.9-15-9-15-18.5V14.5z" fill="${W}"/><path d="M38 19.5c-2-1.6-9-2.4-9 1.6 0 4.2 10 2.2 10 7 0 4-7.5 3.5-10.5 1.4" fill="none" stroke="#1d4ed8" stroke-width="3" stroke-linecap="round"/>`,
+    api: () => `<text x="32" y="36" text-anchor="middle" font-family="Consolas,Menlo,monospace" font-size="22" font-weight="700" fill="${W}">{ }</text><path d="M20 14h24" stroke="${W}" stroke-width="2.6" stroke-linecap="round" opacity=".7"/>`,
     mail: () => `<rect x="13" y="13" width="38" height="27" rx="4" fill="#fff" stroke="#dadce0" stroke-width="1.4"/><path d="M13.8 15l18.2 13.5L50.2 15" fill="none" stroke="#ea4335" stroke-width="3.2" stroke-linejoin="round"/><path d="M13.6 17v21" stroke="#4285f4" stroke-width="3.4"/><path d="M50.4 17v21" stroke="#34a853" stroke-width="3.4"/><path d="M16 39.4h32" stroke="#fbbc04" stroke-width="3"/>`
   };
   // chave: [cor de cima, cor de baixo, desenho, nome curto, cor do nome]
@@ -64,7 +65,8 @@
     securescore: ['#2f86db', '#0b4a8f', G.gauge(), 'Score'],
     entra: ['#2a91e8', '#0f5fb0', G.idBadge(), 'Entra ID'],
     crowdstrike: ['#e5322d', '#a8140f', G.falcon(), 'Falcon'],
-    tenable: ['#3a7fd8', '#123f7e', G.scan(), 'Tenable']
+    tenable: ['#3a7fd8', '#123f7e', G.scan(), 'Tenable'],
+    restapi: ['#64748b', '#334155', G.api(), 'API REST']
   };
   const defs = (k, c1, c2) => `<defs><linearGradient id="bi-${k}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`
     + (k === 'gcp' ? '<linearGradient id="bi-gcp-ring" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4285f4"/><stop offset=".38" stop-color="#4285f4"/><stop offset=".38" stop-color="#ea4335"/><stop offset=".62" stop-color="#ea4335"/><stop offset=".62" stop-color="#fbbc04"/><stop offset=".8" stop-color="#fbbc04"/><stop offset=".8" stop-color="#34a853"/></linearGradient>' : '')

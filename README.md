@@ -463,6 +463,38 @@ Conexões próprias, para quem não quer dar ao book o acesso completo do Micros
   (padrão 90; exige Entra ID P1), **convidados**, administradores e **usuários em risco**. Os achados vão para uma tabela
   própria de **Melhorias** ("Melhorias de segurança — Entra ID"), sem apagar a do Microsoft 365.
 
+#### 🔌 API genérica (qualquer REST / JSON / CSV)
+Para sistemas que não têm conector próprio (CMDB, inventário interno, ferramenta de monitoramento etc.). Na conexão
+**API genérica** você informa:
+- **URL** e **método** (GET ou POST, com **corpo** opcional). Na URL e no corpo valem `{from}` e `{to}` (datas do
+  período, AAAA-MM-DD), `{ano}` e `{mes}`.
+- **Autenticação:** nenhuma, usuário/senha (Basic), Bearer token ou a chave num cabeçalho (ex.: `X-Api-Key`), além de
+  **outros cabeçalhos** (um por linha, `Nome: valor`). Senha e token ficam só no servidor, mascarados como nas outras conexões.
+- **Onde está a lista** na resposta (ex.: `result.rows`; vazio = detecta `data`, `items`, `value`, `results`…) e, se a
+  API pagina, o **link da próxima página** (ex.: `meta.next`, até 50 páginas). Uma resposta CSV também é aceita.
+- **Para onde vai no book:** Servidores, Storage ou Redes (On-Premises, com os indicadores e gráficos de sempre),
+  Vulnerabilidades (Operações) ou uma **planilha livre**, no **menu** e na **seção** que você escolher (o menu é criado se
+  não existir).
+- **Mapeamento** — qual campo da API vira qual coluna do book, uma linha por coluna:
+
+```
+# linhas começando com # são comentários
+Name             = hostname
+# lista vira "10.0.0.1, 10.0.0.2"
+IP Address       = net.ips
+# modelo juntando vários campos
+Operating System = {os.name} {os.ver}
+# um campo de cada item da lista
+Tags             = tags[*].nome
+Primeiro IP      = net.ips[0]
+# texto fixo
+Origem           = "CMDB"
+```
+
+Ao escolher o destino, o mapeamento já vem com as colunas que o book espera (é só completar o lado direito).
+**⚡ Testar conexão** mostra os campos do 1º item e como ele fica com o mapeamento; o botão **↓ Pôr esses campos no
+mapeamento** acrescenta os campos ainda não usados. Mapeamento vazio = todos os campos, com o nome da API.
+
 #### Microsoft 365
 Preenche o menu **Microsoft 365**: Geral, Licenças, Uso SharePoint & OneDrive, Exchange, Segurança (Microsoft Secure
 Score em %, administradores globais, contas sem MFA, SPF/DMARC/DKIM), Saúde dos serviços e as **Melhorias**. Há três jeitos:
