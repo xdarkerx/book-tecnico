@@ -62,15 +62,19 @@
         h('b', {}, '📦 Book original e ZIP baseline'),
         h('p', { class: 'muted', style: { lineHeight: '1.55', margin: '4px 0 10px' } }, openHere(client)
           ? 'Traga para o book aberto a sessão do book original (.json) ou um ZIP com os exports das clouds, planilhas e imagens.'
-          : 'Para trazer para um book existente, abra o book deste cliente e volte aqui. Para criar um book novo a partir do ZIP ou da sessão, use "⬆ Importar arquivo de books".'),
+          : isOpenBook(client)
+            ? 'O book aberto está só para leitura (outra pessoa está editando): não dá para trazer o ZIP ou a sessão agora. Para criar um book novo a partir deles, use "⬆ Importar arquivo de books".'
+            : 'Para trazer para um book existente, abra o book deste cliente e volte aqui. Para criar um book novo a partir do ZIP ou da sessão, use "⬆ Importar arquivo de books".'),
         h('div', { class: 'cl-transfer' }, [
-          openHere(client) ? h('button', { class: 'btn btn-sec', onclick: () => { m.close(); BT.importer.zip.pick(); } }, '📦 ZIP ou sessão do book original (.json)…') : null,
+          openHere(client) ? h('button', { class: 'btn btn-sec', onclick: () => { m.close(); if (BT.store.readOnly) return BT.ui.toast('O book está só para leitura (outra pessoa está editando).', { type: 'err' }); BT.importer.zip.pick(); } }, '📦 ZIP ou sessão do book original (.json)…') : null,
           h('button', { class: 'btn btn-sec', title: 'Modelo com as pastas e planilhas que o ZIP pode ter', onclick: () => BT.importer.zip.downloadTemplate() }, '⬇ Baixar modelo de ZIP')].filter(Boolean))])],
       footer: [h('span', { class: 'spacer' }), h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Fechar')] });
   }
 
   /** O book aberto agora é deste cliente? */
-  const openHere = (client) => !!(BT.store && BT.store.sessionId && BT.api.keyOf(BT.store.sessionId).cliente === client.slug && BT.importer && BT.importer.zip);
+  const isOpenBook = (client) => !!(BT.store && BT.store.sessionId && BT.api.keyOf(BT.store.sessionId).cliente === client.slug);
+  /** Dá para trazer o ZIP/sessão para o book aberto? (não quando ele está só para leitura: outra pessoa editando) */
+  const openHere = (client) => isOpenBook(client) && !BT.store.readOnly && !!(BT.importer && BT.importer.zip);
 
   function openCss(client) {
     const box = h('div');

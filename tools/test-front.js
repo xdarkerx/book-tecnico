@@ -942,6 +942,9 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     assert.ok(ops('Próximos Passos', ['Prioridade', 'Ação / Compromisso'], [['Alta', 'Renovar contrato']]).lists.length && ops('Melhorias', ['Descrição'], [['MFA']]).lists.length);
     assert.strictEqual(ops('Servidores', ['Nome'], [['a'], ['b']]).lists.length, 0, 'planilha comum não vira lista');
     assert.deepStrictEqual(['Crítica', 'Média', 'Concluído', 'Não concluído', 'Em andamento', 'x'].map(D.badgeTone), ['red', 'yellow', 'green', 'yellow', 'yellow', '']);
+    const short = Array.from({ length: 11 }, (_, i) => ['a' + i, 'b']); const long = Array.from({ length: 10 }, () => ['Alta', 'x'.repeat(140)]);
+    assert.deepStrictEqual(J([D.listPages(short, false).map((p) => p.length), D.listPages(long, false).map((p) => p.length), D.listPages(long, true)[0].length]), [[6, 5], [8, 2], 5]);
+    ok('apresentação: listas com texto longo têm menos linhas por slide (não encolhem até ficar ilegível)');
     ok('apresentação: incidentes, melhorias e próximos passos viram lista (só colunas com conteúdo, selo por status)');
   }
   // ── Topologia: biblioteca de ícones, camadas escondidas e ícone trocado de rede ──

@@ -984,7 +984,7 @@ use **👁 Pré-visualizar** para ver exatamente o que vai sair; o botão *Expor
   book** (ex.: *Políticas configuradas*, *Contas*, *Agendamentos*), a distribuição por grupo/compartimento e o resumo;
   indicadores desligados no editor do painel também saem da apresentação. Dois painéis na mesma seção ganham um slide
   cada. **Incidentes, Melhorias e Próximos passos** (e *Recomendações*, *Plano de ação*, *Pendências*) têm os
-  **itens listados**: até 10 linhas por slide (no máximo 3 slides; o resto fica no book), só as colunas preenchidas,
+  **itens listados**: até 10 linhas por slide, menos quando o texto é longo, para não encolher a letra (no máximo 3 slides; o resto fica no book), só as colunas preenchidas,
   com selo colorido em status, prioridade e severidade, e o número de itens no topo.
   **O que entra:** com *Apresentação* escolhida, o diálogo mostra **Conteúdo da apresentação**: ligue ou desligue
   *Resumo de cada seção*, *Resumo executivo*, *Agenda*, *Gráficos*, *Topologias* e *Imagens*. Em **Escolher um a
