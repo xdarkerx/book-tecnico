@@ -18,7 +18,7 @@ put('templates/antigo.json', { id: 'antigo', name: 'Antigo', state: { meta: {}, 
 put('connections/legado.json', { nome: 'Legado SA', providers: {} });
 put('settings.json', { storage: 'file' });
 
-const { server } = require('../server/index');
+const { server, onRequest } = require('../server/index');
 const storage = require('../server/storage');
 const realFetch = global.fetch;
 let passed = 0;
@@ -1873,6 +1873,42 @@ async function main() {
     await assert.rejects(IF.fetchImage(base + '/big', o), /2 MB/);
     await assert.rejects(IF.fetchImage(base + '/nada', o), /404/); ok('ícone por link: recusa o que não é imagem, acima de 2 MB e erro do site');
     srv.close();
+  }
+  // ── HTTPS próprio (sem proxy): certificado montado ou autoassinado, redirecionamento ──
+  {
+    const tls = require('../server/tls');
+    const https = require('https'), net = require('net');
+    const freePort = () => new Promise((r) => { const t = net.createServer().listen(0, '127.0.0.1', () => { const p = t.address().port; t.close(() => r(p)); }); });
+    const get = (port, p) => new Promise((ok, no) => https.get({ host: '127.0.0.1', port, path: p, rejectUnauthorized: false }, (res) => { const cert = res.socket.getPeerCertificate(); let b = ''; res.on('data', (c) => { b += c; }); res.on('end', () => ok({ status: res.statusCode, body: b, cert, headers: res.headers })); }).on('error', no));
+    const tdir = fs.mkdtempSync(path.join(os.tmpdir(), 'book-tls-'));
+    const env = { BOOK_DATA_DIR: tdir, BOOK_TLS_CERT: path.join(tdir, 'nao-existe.crt'), BOOK_TLS_KEY: path.join(tdir, 'nao-existe.key'), BOOK_TLS_HOSTNAMES: 'book.empresa.com, 10.0.0.5, x;rm -rf' };
+    const port = await freePort(); const logsT = [];
+    const srv = tls.start(onRequest, { host: '127.0.0.1', port, env, log: (l, m) => logsT.push(l + ' ' + m) });
+    await new Promise((r) => srv.listening ? r() : srv.once('listening', r));
+    const h1 = await get(port, '/api/health');
+    assert.strictEqual(h1.status, 200); assert.strictEqual(JSON.parse(h1.body).mode, 'server');
+    assert.ok(srv.tlsFiles.self && logsT.some((x) => /não encontrado/.test(x)), logsT.join('|'));
+    assert.ok(/DNS:book\.empresa\.com/.test(h1.cert.subjectaltname) && /IP Address:10\.0\.0\.5/.test(h1.cert.subjectaltname) && !/rm/.test(h1.cert.subjectaltname), h1.cert.subjectaltname);
+    assert.ok((fs.statSync(path.join(tdir, 'tls', 'self-signed.key')).mode & 0o077) === 0); ok('HTTPS: sem certificado montado, gera um autoassinado com os nomes pedidos (chave só do dono) e responde a API');
+    const again = tls.resolve(env); assert.strictEqual(fs.readFileSync(again.cert, 'utf8'), fs.readFileSync(srv.tlsFiles.cert, 'utf8')); ok('HTTPS: o autoassinado é reaproveitado na próxima subida');
+    srv.close();
+    // certificado "montado" (BOOK_TLS_CERT/KEY) tem prioridade
+    const own = tls.selfSigned(path.join(tdir, 'meu'), 'meu.exemplo.com');
+    const env2 = { BOOK_DATA_DIR: tdir, BOOK_TLS_CERT: own.cert, BOOK_TLS_KEY: own.key };
+    const port2 = await freePort(); const srv2 = tls.start(onRequest, { host: '127.0.0.1', port: port2, env: env2 });
+    await new Promise((r) => srv2.listening ? r() : srv2.once('listening', r));
+    const h2 = await get(port2, '/api/health');
+    assert.ok(!srv2.tlsFiles.self && /meu\.exemplo\.com/.test(h2.cert.subjectaltname)); ok('HTTPS: usa o certificado montado em BOOK_TLS_CERT / BOOK_TLS_KEY');
+    srv2.close();
+    assert.strictEqual(tls.start(onRequest, { port: 0 }), null); ok('HTTPS: desligado sem BOOK_HTTPS_PORT (app local e npm continuam só HTTP)');
+    const R = (host, url, extra = {}) => tls.redirectUrl({ headers: Object.assign({ host }, extra), url, socket: {} }, 8443);
+    assert.strictEqual(R('book.empresa.com:8080', '/?cliente=x'), 'https://book.empresa.com:8443/?cliente=x');
+    assert.strictEqual(tls.redirectUrl({ headers: { host: 'book.empresa.com' }, url: '/', socket: {} }, 443), 'https://book.empresa.com/');
+    assert.strictEqual(R('[::1]:8080', '/a'), 'https://[::1]:8443/a');
+    assert.strictEqual(R('book.empresa.com:8080', '/api/health'), null);
+    assert.strictEqual(R('book.empresa.com', '/', { 'x-forwarded-proto': 'https' }), null);
+    assert.strictEqual(R('evil.com/x?', '/'), null); assert.strictEqual(R('', '/'), null);
+    assert.strictEqual(tls.redirectUrl({ headers: { host: 'a' }, url: '/', socket: { encrypted: true } }, 8443), null); ok('HTTPS: redirecionamento do HTTP (porta pública, IPv6, sem health check, sem laço atrás de proxy e Host inválido)');
   }
   global.fetch = realFetch;
   console.log(`\n${passed} testes ok`);

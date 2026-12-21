@@ -470,10 +470,19 @@ async function api(req, res, url) {
   throw httpError(404, 'Rota não encontrada: ' + route);
 }
 
-const server = http.createServer((req, res) => {
+// HTTPS opcional (BOOK_HTTPS_PORT; a imagem Docker usa 8443) e redirecionamento do HTTP para ele (BOOK_HTTPS_REDIRECT=1)
+const tls = require('./tls');
+const HTTPS_PORT = Number(process.env.BOOK_HTTPS_PORT) || 0;
+const HTTPS_REDIRECT = HTTPS_PORT && /^(1|true|sim)$/i.test(String(process.env.BOOK_HTTPS_REDIRECT || ''));
+const HTTPS_PUBLIC = Number(process.env.BOOK_HTTPS_PUBLIC_PORT) || HTTPS_PORT;
+let httpsServer = null;
+function onRequest(req, res) {
+  if (HTTPS_REDIRECT && httpsServer) { const to = tls.redirectUrl(req, HTTPS_PUBLIC); if (to) { res.writeHead(308, { location: to }); return res.end(); } }
   const ip = clientIp(req);
   logs.run({ ip }, () => handle(req, res, ip).catch((e) => { console.error(e); if (!res.headersSent) send(res, 500, { error: 'Erro interno' }); }));
-});
+}
+const server = http.createServer(onRequest);
+const extraServers = []; // HTTPS, com o mesmo tratamento
 async function handle(req, res, ip) {
   const url = new URL(req.url, 'http://localhost'); // só path/query interessam
   const t0 = Date.now();
@@ -509,6 +518,7 @@ function shutdown(signal) {
   console.log(`\n  ⏻ ${signal}: encerrando…`);
   logs.app('info', `Servidor encerrando (${signal})`);
   const force = setTimeout(() => process.exit(1), 8000); force.unref();
+  extraServers.forEach((s) => { s.close(); if (s.closeIdleConnections) s.closeIdleConnections(); });
   server.close(async () => { await storage.close(); process.exit(0); });
   if (server.closeIdleConnections) server.closeIdleConnections();
 }
@@ -529,6 +539,9 @@ function start({ port = PORT, host = LOCAL ? '127.0.0.1' : HOST } = {}) {
     logs.prune().catch(() => {}); logs.pruneEdits().catch(() => {});
   };
   setTimeout(housekeeping, 30000).unref(); setInterval(housekeeping, 6 * 3600000).unref();
+  const tlog = (lvl, msg) => { logs.app(lvl, msg); console.log(`  ${lvl === 'warn' ? '⚠' : '🔒'} ${msg}`); };
+  httpsServer = LOCAL ? null : tls.start(onRequest, { host, port: HTTPS_PORT, log: tlog }); // HTTPS só no site (BOOK_HTTPS_PORT)
+  if (httpsServer) { httpsServer.requestTimeout = server.requestTimeout; httpsServer.headersTimeout = server.headersTimeout; extraServers.push(httpsServer); }
   ['SIGINT', 'SIGTERM'].forEach((s) => process.on(s, () => shutdown(s)));
   process.on('unhandledRejection', (e) => console.error('  ✖ Erro não tratado:', e));
   return new Promise((resolve, reject) => {
@@ -537,6 +550,7 @@ function start({ port = PORT, host = LOCAL ? '127.0.0.1' : HOST } = {}) {
       const info = storage.info(); const p = server.address().port;
       logs.app('info', `Servidor iniciado (v${VERSION}) em ${host}:${p} — ${info.label}`);
       console.log(`\n  📘 Book Técnico v${VERSION}${LOCAL ? ' (app local)' : ''} rodando em  http://${host === '0.0.0.0' ? 'localhost' : host}:${p}`);
+      if (httpsServer) console.log(`  🔒 HTTPS                     porta ${HTTPS_PORT}${httpsServer.tlsFiles.self ? ' (certificado autoassinado — monte o seu em ' + (process.env.BOOK_TLS_CERT || 'BOOK_TLS_CERT') + ')' : ' — ' + httpsServer.tlsFiles.cert}${HTTPS_REDIRECT ? ' · HTTP redireciona para HTTPS' : ''}`);
       console.log(`  💾 Armazenamento             ${info.label} — ${info.location}`);
       console.log(`  ☁️  Conectores               ${cloud.list().join(', ')}\n`);
       resolve(p);
@@ -545,4 +559,4 @@ function start({ port = PORT, host = LOCAL ? '127.0.0.1' : HOST } = {}) {
 }
 
 if (require.main === module) start().catch((e) => { console.error('  ✖ ' + e.message); process.exit(1); });
-module.exports = { server, start };
+module.exports = { server, start, onRequest };
