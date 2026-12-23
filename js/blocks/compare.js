@@ -323,7 +323,7 @@
           metricsBox.appendChild(h('div', { class: 'cmp-mhead' }, [h('span', {}, 'Métricas'), h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { d.selected = null; save(); } }, '☑ Tudo'), h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { d.selected = []; save(); } }, '☐ Nenhum'), h('button', { class: 'btn btn-ghost btn-xs', title: 'Só as que mudaram', onclick: () => { d.selected = all.filter((r) => r.diff !== 0).map((r) => r.id); save(); } }, 'Só as que mudaram')]));
           all.forEach((r) => metricsBox.appendChild(h('label', { class: 'chk cmp-m' }, [
             h('input', { type: 'checkbox', checked: !d.selected || d.selected.includes(r.id), onchange: (e) => { const sel = new Set(d.selected || all.map((x) => x.id)); e.target.checked ? sel.add(r.id) : sel.delete(r.id); d.selected = [...sel]; save(); } }),
-            h('span', { class: 'cmp-ml' }, [h('b', {}, shortLabel(r)), r.where ? h('small', { style: { display: 'block', color: 'var(--tx3)' } }, r.where + (r.what ? ' · ' + r.what : '')) : null, changesText(r) ? h('small', { style: { display: 'block', color: 'var(--tx3)' } }, changesText(r)) : null]), h('span', { class: 'cmp-mv' }, `${prevTxt(r)} → ${r.cur}`), h('span', { html: varBadge(r) })
+            h('span', { class: 'cmp-ml' }, [h('b', {}, shortLabel(r)), r.where ? h('small', { style: { display: 'block', color: 'var(--mt)' } }, r.where + (r.what ? ' · ' + r.what : '')) : null, changesText(r) ? h('small', { style: { display: 'block', color: 'var(--mt)' } }, changesText(r)) : null]), h('span', { class: 'cmp-mv' }, `${prevTxt(r)} → ${r.cur}`), h('span', { html: varBadge(r) })
           ])));
         }
         manualBox.innerHTML = '';

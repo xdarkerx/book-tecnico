@@ -1161,5 +1161,5 @@
     });
   }
 
-  BT.importer.cloud = { connections, sync, collect, cloudItems, parseKeyFile, toolItems, vulnItems, splitManaged };
+  BT.importer.cloud = { KINDS, connections, sync, collect, cloudItems, parseKeyFile, toolItems, vulnItems, splitManaged };
 })(window.BT);

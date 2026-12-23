@@ -279,13 +279,14 @@ async function api(req, res, url) {
     // geração automática do book (configuração: admin; perfil da última sincronização: quem sincronizou)
     case 'GET /api/automation/base': return send(res, 200, automation.base());
     case 'PUT /api/automation/base': return send(res, 200, automation.saveBase(await readBody(req)));
-    case 'GET /api/automation': return send(res, 200, Object.assign(await automation.get(q.cliente), { running: automation.isRunning(q.cliente), mailConfigured: mail.configured(), baseFolder: automation.base().baseFolder || process.env.BOOK_EXPORT_BASE || '' }));
-    case 'PUT /api/automation': return send(res, 200, await automation.save(q.cliente, await readBody(req)));
+    case 'GET /api/automation': return send(res, 200, Object.assign(await automation.view(q.cliente, new Date(), q.draft === '1' ? q : null), { mailConfigured: mail.configured(), baseFolder: automation.base().baseFolder || process.env.BOOK_EXPORT_BASE || '' }));
+    case 'PUT /api/automation': { await automation.save(q.cliente, await readBody(req)); return send(res, 200, Object.assign(await automation.view(q.cliente), { mailConfigured: mail.configured(), baseFolder: automation.base().baseFolder || process.env.BOOK_EXPORT_BASE || '' })); }
     case 'PUT /api/automation/profile': return send(res, 200, await automation.saveProfile(q.cliente, await readBody(req)));
     case 'POST /api/automation/run': {
       const b = await readBody(req);
       const month = b.ano && b.mes ? { ano: String(b.ano), mes: String(b.mes).padStart(2, '0') } : undefined;
       if (!/^\d{4}$/.test(month ? month.ano : '2000') || !/^(0[1-9]|1[0-2])$/.test(month ? month.mes : '01')) throw httpError(400, 'Mês inválido.');
+      if (automation.isRunning(q.cliente) || automation.isQueued(q.cliente)) throw httpError(409, 'Já há uma geração deste cliente em andamento. Aguarde ela terminar.'); // 2 cliques = 2 e-mails
       automation.enqueue(q.cliente, { month, by: me && me.user ? { name: me.user.name || me.user.username } : null, send: b.send !== false }); // roda em segundo plano; a tela acompanha
       return send(res, 202, { queued: true });
     }

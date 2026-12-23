@@ -151,6 +151,8 @@ async function start(o) {
     awsPoll(p, s, cl, d, o.cfg);
   } else {
     if (!o.local) throw bad('O login da OCI pelo navegador só funciona com o Book Técnico aberto no mesmo computador (app local): a Oracle devolve a sessão para http://localhost:8181. No site, use a chave de API.');
+    // a porta é uma só: um login da OCI abandonado em outra conexão (aba fechada) seguraria a porta por 10 min
+    for (const x of pending.values()) if (x.type === 'oci' && x.who === o.who && x.status === 'pending') end(x, 'Outro login da OCI foi iniciado neste computador.');
     const k = ociKeys(); const nonce = crypto.randomUUID();
     p.listener = http.createServer((req, res) => {
       const u = new URL(req.url, 'http://localhost');

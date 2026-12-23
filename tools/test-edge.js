@@ -263,6 +263,17 @@ async function main() {
   assert.ok(!(await A.tick(new Date(2026, 10, 20, 9, 0), { dry: true })).includes('auto')); ok('agendamento: já gerado no mês → não repete');
   await storage.api.kvSet('automation', 'auto', Object.assign(await A.get('auto'), { last: { month: '2026-10', ok: false, tries: 3, at: Date.now() - 7200000 } }));
   assert.ok(!(await A.tick(new Date(2026, 10, 20, 9, 0), { dry: true })).includes('auto')); ok('agendamento: depois de 3 falhas para de tentar (fica o erro na tela)');
+  // próxima geração mostrada na tela: mesma regra do agendador
+  const nx = async (now, extra) => A.nextRun(Object.assign(await A.get('auto'), { last: null }, extra), await storage.api.listBooks({ cliente: 'auto' }), now);
+  const n1 = await nx(new Date(2026, 10, 2, 9, 0)); assert.deepStrictEqual([n1.at, n1.month, n1.soon], [new Date(2026, 10, 3, 7).getTime(), '2026-10', false]); ok('próxima geração: antes do dia mostra este mês');
+  const n2 = await nx(new Date(2026, 10, 20, 9, 0)); assert.deepStrictEqual([n2.month, n2.soon], ['2026-10', true]); ok('próxima geração: dia já passou e o book não saiu → avisa que sai em minutos');
+  const n3 = await nx(new Date(2026, 11, 20, 9, 0), { last: { month: '2026-11', ok: true, at: 1 } }); assert.deepStrictEqual([n3.at, n3.month], [new Date(2027, 0, 3, 7).getTime(), '2026-12']); ok('próxima geração: já gerado → mês que vem (vira o ano)');
+  assert.strictEqual((await nx(new Date(2026, 10, 2, 9, 0), { last: { month: '2026-10', ok: true, at: 1 } })).month, '2026-11'); ok('próxima geração: gerado à mão antes do dia → não promete o mesmo mês de novo');
+  assert.strictEqual(await nx(new Date(), { enabled: false }), null); assert.strictEqual((await nx(new Date(2026, 10, 2), { area: 'nao-existe' })).noBook, true); ok('próxima geração: desligada → nenhuma; área sem book → avisa');
+  const dv = (await call('GET', '/api/automation?cliente=auto&draft=1&enabled=0&day=28&hour=5&folder=/tmp/rascunho', undefined, { cookie: adm })).data, sv = await A.get('auto');
+  assert.deepStrictEqual([dv.next, dv.target, sv.enabled, sv.day, sv.folder], [null, '/tmp/rascunho', true, 3, '']); assert.ok(dv.areas.some((a) => a.slug === 'infra')); ok('book automático: a tela calcula com o rascunho sem gravar nada');
+  await A.save('auto', { area: '' }); await A.saveProfile('auto', { area: 'infra' }); await A.save('auto', { area: '' }); await A.saveProfile('auto', { area: 'infra' });
+  assert.strictEqual((await A.get('auto')).area, ''); ok('book automático: área vazia continua vazia depois de sincronizar de novo');
   await call('PUT', '/api/book' + bk('novato', 2026, 11, 'infra'), st('Novato SA', 'infra'), { cookie: adm });
   await call('PUT', '/api/automation?cliente=novato', { enabled: true, day: 3, hour: 7 }, { cookie: adm });
   assert.ok(!(await A.tick(new Date(2026, 10, 26, 9, 0), { dry: true })).includes('novato')); ok('agendamento: cliente que começou depois do mês alvo (só tem novembro) não gera outubro nem acusa falha');
@@ -285,6 +296,12 @@ async function main() {
   assert.ok(Array.isArray(lg) && lg.length <= 5000); ok('limite de registros por consulta é respeitado');
   const fl = (await call('GET', '/api/logs?kind=audit&from=' + (Date.now() + 86400000), undefined, { cookie: adm })).data;
   assert.strictEqual(fl.length, 0); ok('período no futuro → lista vazia (sem erro)');
+  { // filtros feitos antes do limite: erro antigo aparece mesmo com muitas linhas boas depois dele
+    const L = require('../server/logs');
+    await call('GET', '/api/logs?kind=inventado', undefined, { cookie: adm }); await call('GET', '/api/auth/me', undefined, { cookie: adm }); await call('GET', '/api/auth/me', undefined, { cookie: adm }); await L.flush();
+    const e1 = (await call('GET', '/api/logs?kind=http&err=1&limit=5', undefined, { cookie: adm })).data;
+    assert.ok(e1.length && e1.every((r) => Number(r.status) >= 400)); ok('logs: “só erros” filtra no servidor, antes do limite');
+  }
   const files = fs.readdirSync(path.join(DATA, 'logs'));
   assert.ok(['http', 'db', 'app', 'audit'].every((k) => files.some((f) => f.startsWith(k + '-')))); ok('os 4 tipos de log são gravados em data/logs');
   assert.ok(!fs.readFileSync(path.join(DATA, 'logs', files.find((f) => f.startsWith('http-'))), 'utf8').includes('senha-forte-1')); ok('senhas nunca aparecem no log HTTP');

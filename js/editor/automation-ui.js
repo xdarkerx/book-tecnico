@@ -11,82 +11,145 @@
   const fld = (label, el, hint) => h('div', { class: 'fd' }, [h('label', {}, label), el, hint ? h('small', { class: 'auth-hint' }, hint) : null]);
   const when = (t) => (t ? new Date(t).toLocaleString('pt-BR') : '');
 
+  const pad = (n) => String(n).padStart(2, '0');
+  const monthName = (k) => { const [y, m] = String(k || '').split('-'); return `${(MESES[Number(m) - 1] || '').toLowerCase()} de ${y}`; };
+  const DEF_SUBJECT = 'Book Técnico — {cliente} — {mes}';
+  const DEF_MSG = 'Olá,\n\nSegue o Book Técnico de {cliente} referente a {mes}.\n\nAtenciosamente,\nEquipe inventCloud';
+  const card = (ic, title, desc, body, cls = '') => h('section', { class: 'tp-card au-card ' + cls }, [
+    h('div', { class: 'tp-card-hd' }, [h('span', { class: 'tp-card-ic', 'aria-hidden': 'true' }, ic), h('div', {}, [h('b', {}, title), desc ? h('small', {}, desc) : null])]),
+    h('div', { class: 'tp-card-bd' }, body)]);
+  /** Data no relógio do servidor (a agenda roda nele), mesmo com o navegador em outro fuso. */
+  const srvDate = (ms, off) => { const d = new Date(ms + off * 60000); return { d: d.getUTCDate(), m: d.getUTCMonth() + 1, y: d.getUTCFullYear(), h: d.getUTCHours(), min: d.getUTCMinutes() }; };
+  const fmtDate = (x) => `${pad(x.d)}/${pad(x.m)}/${x.y} às ${pad(x.h)}:${pad(x.min)}`;
+
   /** Modal do cliente. */
   async function open(client) {
     let c;
     try { c = await BT.api.automation(client.slug); } catch (e) { return BT.ui.toast(e.message, { type: 'err' }); }
-    const admin = BT.auth.isAdmin;
-    const on = h('input', { type: 'checkbox', checked: c.enabled, disabled: !admin });
-    const day = h('input', { class: 'inp', type: 'number', min: 1, max: 28, value: c.day, style: { width: '90px' }, disabled: !admin });
-    const hour = h('input', { class: 'inp', type: 'number', min: 0, max: 23, value: c.hour, style: { width: '90px' }, disabled: !admin });
+    const admin = BT.auth.isAdmin, off = { disabled: !admin };
+    const touch = () => { dirty = true; mark(); plan(); };
+    let dirty = false;
+    const on = BT.ui.opt.toggle(c.enabled, h('span', {}, [h('b', {}, 'Gerar todo mês automaticamente'), h('small', {}, 'Desligado, só o ▶ Gerar agora funciona')]), touch, off);
+    on.classList.add('au-switch');
+    const sel = (value, opts, label) => h('select', Object.assign({ class: 'inp', 'aria-label': label, onchange: touch }, off), opts.map(([v, l]) => h('option', { value: v, selected: String(v) === String(value) }, l)));
+    const day = sel(c.day, Array.from({ length: 28 }, (_, i) => [i + 1, `Dia ${i + 1}`]), 'Dia do mês');
+    const hour = sel(c.hour, Array.from({ length: 24 }, (_, i) => [i, `${pad(i)}:00`]), 'Hora');
     const fmts = new Set(c.formats);
+    const fmtNote = h('small', { class: 'auth-hint' });
+    const drawFmt = () => { fmtNote.textContent = !fmts.size ? '⚠️ Escolha ao menos um formato.' : fmts.size > 1 ? 'Mais de um formato: vai tudo num ZIP.' : 'Um arquivo só. Com mais de um formato, vai tudo num ZIP.'; };
     const fmtBox = h('div', { class: 'cprow' }, [['pdf', '📄 PDF'], ['word', '📝 Word'], ['html', '🌐 HTML']].map(([k, l]) =>
-      BT.ui.opt.check(fmts.has(k), l, (on) => (on ? fmts.add(k) : fmts.delete(k)), { disabled: !admin })));
-    const area = h('input', { class: 'inp', value: c.area || '', placeholder: 'infracloud', disabled: !admin });
-    const folder = h('input', { class: 'inp', value: c.folder || '', placeholder: c.baseFolder ? `${c.baseFolder}${c.baseFolder.includes('\\') ? '\\' : '/'}${client.nome}` : '\\\\servidor\\books\\' + client.nome, disabled: !admin });
-    const emails = h('input', { class: 'inp', value: c.emails || '', placeholder: 'ti@cliente.com.br, gestor@cliente.com.br', disabled: !admin });
-    const subject = h('input', { class: 'inp', value: c.subject || '', placeholder: 'Book Técnico — {cliente} — {mes}', disabled: !admin });
-    const message = h('textarea', { class: 'inp', rows: 4, placeholder: 'Olá,\n\nSegue o Book Técnico de {cliente} referente a {mes}.\n\nAtenciosamente,\nEquipe inventCloud', disabled: !admin }, c.message || '');
-    const status = h('div');
-    const tgt = (() => { const d = new Date(); d.setMonth(d.getMonth() - 1); return `${MESES[d.getMonth()]} de ${d.getFullYear()}`; })();
+      BT.ui.opt.check(fmts.has(k), l, (x) => { if (x) fmts.add(k); else fmts.delete(k); drawFmt(); touch(); }, off)));
+    drawFmt();
+    // área: as que existem no cliente (digitada à mão, um erro de letra fazia a geração falhar)
+    const areas = c.areas || [], cur = areas.find((a) => a.slug === c.area || a.name === c.area);
+    const area = sel(cur ? cur.slug : c.area || '', [['', 'A do book mais recente'], ...areas.map((a) => [a.slug, a.name]), ...(c.area && !cur ? [[c.area, `${c.area} (não existe neste cliente)`]] : [])], 'Área do book');
+    const text = (attrs) => h('input', Object.assign({ class: 'inp', oninput: touch }, off, attrs));
+    const folder = text({ value: c.folder || '', placeholder: c.baseFolder ? 'Automática: pasta base + nome do cliente' : '\\\\servidor\\books\\' + client.nome });
+    const emails = text({ value: c.emails || '', placeholder: 'ti@cliente.com.br, gestor@cliente.com.br' });
+    const subject = text({ value: c.subject || '', placeholder: DEF_SUBJECT });
+    const message = h('textarea', Object.assign({ class: 'inp au-msg', rows: 7, placeholder: DEF_MSG, oninput: touch }, off), c.message || '');
+    const nextEl = h('div', { class: 'au-next', 'aria-live': 'polite' }), folderEl = h('small', { class: 'auth-hint' }), clock = h('small', { class: 'auth-hint' });
+    const mailWarn = h('div'), prev = h('div', { class: 'au-prev' }), status = h('div'), profEl = h('div');
+    const dirtyEl = h('span', { class: 'au-dirty', hidden: true }, '● Alterações não salvas');
+    const mark = () => { dirtyEl.hidden = !dirty; };
 
-    const drawStatus = (x) => {
-      status.innerHTML = '';
-      const l = x.last;
-      const lines = [];
-      if (x.running) lines.push(h('div', { class: 'db-result' }, '⏳ Gerando agora… (abre o book, sincroniza, exporta, salva e envia — pode levar alguns minutos)'));
-      if (l) {
-        const [y, m] = String(l.month || '').split('-');
-        lines.push(h('div', { class: 'db-result ' + (l.ok ? 'ok' : 'err') }, [
-          h('b', {}, l.ok ? `✓ Última geração: ${MESES[Number(m) - 1] || ''} de ${y}` : `✕ Última geração falhou (${MESES[Number(m) - 1] || ''} de ${y})`),
-          h('div', {}, `${when(l.at)} · ${l.by || ''}${l.ms ? ` · ${Math.round(l.ms / 1000)} s` : ''}`),
-          l.ok ? h('div', {}, `Arquivo: ${(l.files || []).join(', ')} (${((l.size || 0) / 1048576).toFixed(1)} MB) em ${l.folder}`) : null,
-          l.emailed ? h('div', {}, `Enviado para: ${l.emailed}`) : null,
-          l.error ? h('div', {}, l.error) : null,
-          (l.warnings || []).length ? h('div', { class: 'auth-hint' }, 'Avisos: ' + l.warnings.join(' | ')) : null
-        ]));
-      }
-      if (!x.profile) lines.push(h('div', { class: 'auth-hint' }, '💡 Ainda não há uma sincronização manual deste cliente: a automação usa as escolhas da última vez que alguém sincronizou (clouds, tipos, Zabbix, backup e riscos). Sincronize um book uma vez para definir.'));
-      else lines.push(h('div', { class: 'auth-hint' }, `Usa as escolhas da sincronização de ${when(x.profile.savedAt)}: ${(x.profile.sources || []).join(', ') || 'todas as conexões'} · ${(x.profile.kinds || []).length || 'todos os'} tipo(s) · backup: ${({ both: 'feitos e políticas', jobs: 'só feitos', policies: 'só políticas' })[x.profile.backupMode] || 'feitos e políticas'}${x.profile.risks ? ' · riscos: ' + x.profile.risks.join(', ') : ''}.`));
-      if (!x.mailConfigured && (emails.value || '').trim()) lines.push(h('div', { class: 'db-result err' }, '✉️ O envio de e-mail ainda não está configurado (Configurações › Administrador › ✉️ E-mail e automação).'));
-      status.append(...lines);
+    const nextMonth = () => (c.next && c.next.month) || (() => { const s = srvDate(c.server.now, c.server.offset); const d = new Date(Date.UTC(s.y, s.m - 2, 1)); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`; })();
+    const nowMonth = () => { const s = srvDate(c.server.now, c.server.offset), d = new Date(Date.UTC(s.y, s.m - 2, 1)); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`; }; // mês do "Gerar agora": o anterior, já fechado
+
+    /** Próxima geração, pasta final, relógio do servidor e prévia do e-mail. */
+    function drawPlan() {
+      const n = c.next, o = c.server.offset;
+      nextEl.className = 'au-next ' + (!n ? 'off' : n.noBook ? 'warn' : n.soon ? 'now' : 'on');
+      nextEl.replaceChildren(...(!n ? [h('b', {}, 'Agendamento desligado'), h('span', {}, 'Nada é gerado sozinho.')]
+        : n.noBook ? [h('b', {}, '⚠️ Falta o primeiro book'), h('span', {}, 'A geração copia o último book do cliente. Crie o primeiro à mão nesta área.')]
+          : n.soon ? [h('b', {}, `⏱ Book de ${monthName(n.month)}: ${n.retry ? 'nova tentativa' : 'sai'} ${n.retry && n.at > c.server.now + 600000 ? 'em até 1 hora' : 'em até 10 minutos'}`), h('span', {}, `${dirty ? 'Se você salvar assim: o' : 'O'} dia ${day.value} deste mês já passou e esse book ainda não foi gerado${emails.value.trim() ? '. O e-mail também será enviado' : ''}.`)]
+            : [h('b', {}, `Próxima: ${fmtDate(srvDate(n.at, o))}`), h('span', {}, `Book de ${monthName(n.month)}${dirty ? ' (depois de salvar)' : ''}`)]));
+      const s = srvDate(c.server.now, o), mine = -new Date().getTimezoneOffset(), diff = (mine - o) / 60;
+      clock.textContent = `No relógio do servidor (agora ${pad(s.h)}:${pad(s.min)}).` + (diff ? ` No seu horário: ${pad((Number(hour.value) + Math.floor(diff) + 48) % 24)}:${pad(Math.round((diff - Math.floor(diff)) * 60))}${Number(hour.value) + diff < 0 ? ' do dia anterior' : Number(hour.value) + diff >= 24 ? ' do dia seguinte' : ''}.` : '');
+      folderEl.replaceChildren(...(c.target ? ['Vai salvar em ', h('code', {}, c.target)] : ['⚠️ Sem pasta de destino a geração falha. Informe o caminho completo ou defina a pasta base em ⚙️ Configurações › E-mail e automação.']));
+      const to = emails.value.trim();
+      mailWarn.replaceChildren(...(to && !c.mailConfigured ? [h('div', { class: 'db-result err' }, '✉️ O envio de e-mail ainda não está configurado: ⚙️ Configurações › Administrador › E-mail e automação.')] : []));
+      const fill = (t) => t.replace(/\{cliente\}/g, () => client.nome).replace(/\{mes\}/g, () => { const x = monthName(nextMonth()); return x.charAt(0).toUpperCase() + x.slice(1); });
+      prev.replaceChildren(h('div', { class: 'au-prev-h' }, [h('small', {}, 'Prévia do e-mail'), h('b', {}, fill(subject.value.trim() || DEF_SUBJECT)), h('small', {}, to ? 'Para: ' + to : 'Sem destinatário: só salva na pasta')]),
+        h('div', { class: 'au-prev-b' }, fill(message.value.trim() || DEF_MSG)), h('div', { class: 'au-prev-a' }, `📎 Book Técnico - ${client.nome} - ${fill('{mes}')}.${fmts.size > 1 ? 'zip' : ({ pdf: 'pdf', word: 'docx', html: 'html' })[[...fmts][0]] || 'pdf'}`));
+    }
+    // o servidor calcula com o que está na tela (sem salvar): mesma regra do agendador
+    let planTurn = 0;
+    const ask = BT.core.utils.debounce(async () => {
+      const t = ++planTurn;
+      try { const x = await BT.api.automation(client.slug, { enabled: on.input.checked ? 1 : 0, day: day.value, hour: hour.value, area: area.value, folder: folder.value }); if (t === planTurn) { Object.assign(c, { next: x.next, target: x.target, server: x.server }); drawPlan(); } } catch (e) { /* mantém o último */ }
+    }, 300);
+    const plan = () => { drawPlan(); ask(); };
+
+    const drawStatus = () => {
+      const l = c.last, lines = [];
+      if (c.running) lines.push(h('div', { class: 'db-result au-run' }, '⏳ Gerando agora: abre o book, sincroniza, exporta, salva e envia. Pode levar alguns minutos; você pode fechar esta janela.'));
+      else if (c.queued) lines.push(h('div', { class: 'db-result au-run' }, '⏳ Na fila: outro cliente está sendo gerado. Este começa em seguida.'));
+      if (l) lines.push(h('div', { class: 'db-result ' + (l.ok ? 'ok' : 'err') }, [
+        h('b', {}, l.ok ? `✓ Última geração: ${monthName(l.month)}` : `✕ A última geração falhou (${monthName(l.month)})`),
+        h('div', {}, `${when(l.at)} · ${l.by || ''}${l.ms ? ` · ${Math.round(l.ms / 1000)} s` : ''}`),
+        l.ok ? h('div', {}, `${(l.files || []).join(', ')} (${((l.size || 0) / 1048576).toFixed(1)} MB) em ${l.folder}`) : null,
+        l.emailed ? h('div', {}, `Enviado para: ${l.emailed}`) : null,
+        l.error ? h('div', {}, l.error) : null,
+        (l.warnings || []).length ? h('div', { class: 'auth-hint' }, 'Avisos: ' + l.warnings.join(' | ')) : null]));
+      status.replaceChildren(...lines);
+      runBtn.disabled = !admin || !!c.running || !!c.queued;
     };
-    drawStatus(c);
+    const drawProfile = () => {
+      const x = c.profile, P = BT.data.providers || {}, K = (BT.importer.cloud && BT.importer.cloud.KINDS) || [];
+      const chips = (l) => h('div', { class: 'au-chips' }, l.map((t) => h('span', {}, t)));
+      const src = x && [...new Set((x.sources || []).map((s) => { const k = String(s).split('~')[0]; return (P[k] && (P[k].label || P[k].display)) || k; }))];
+      profEl.replaceChildren(...(!x ? [h('div', { class: 'muted au-note' }, 'Ninguém sincronizou este cliente ainda. Sincronize um book uma vez: a geração repete as mesmas escolhas.')]
+        : [chips([...(src.length ? src : ['Todas as conexões']), ...((x.kinds || []).length ? x.kinds.map((k) => ((K.find((y) => y[0] === k) || [k, k])[1]).replace(/ \(.*\)$/, '')) : ['Todos os tipos'])]),
+          h('small', { class: 'auth-hint' }, `Backup: ${({ both: 'feitos e políticas', jobs: 'só os feitos', policies: 'só as políticas' })[x.backupMode] || 'feitos e políticas'}${x.risks ? ` · Riscos: ${x.risks.map((r) => ((BT.data.levels.LEVELS.risks.find((l) => l[0] === r) || [r, r])[1])).join(', ')}` : ''}. Escolhas da sincronização de ${when(x.savedAt)}; para mudar, sincronize um book do jeito que quer.`)]));
+    };
     let poll = null;
-    const refresh = async () => { try { c = await BT.api.automation(client.slug); drawStatus(c); if (!c.running && poll) { clearInterval(poll); poll = null; runBtn.disabled = false; } } catch (e) { /* tenta na próxima */ } };
+    const stopPoll = () => { if (poll) clearInterval(poll); poll = null; };
+    const startPoll = () => { stopPoll(); poll = setInterval(async () => {
+      try { const x = await BT.api.automation(client.slug); Object.assign(c, { running: x.running, queued: x.queued, last: x.last }); if (!dirty) Object.assign(c, { next: x.next, target: x.target, server: x.server }); drawStatus(); drawPlan(); if (!x.running && !x.queued) stopPoll(); } catch (e) { /* tenta na próxima */ }
+    }, 4000); };
 
-    const payload = () => ({ enabled: on.checked, day: Number(day.value), hour: Number(hour.value), formats: [...fmts], area: area.value, folder: folder.value, emails: emails.value, subject: subject.value, message: message.value });
     const save = async (quiet) => {
-      try { c = Object.assign(c, await BT.api.saveAutomation(client.slug, payload())); if (!quiet) BT.ui.toast('Book automático salvo ✓', { type: 'ok' }); return true; }
-      catch (e) { BT.ui.toast(e.message, { type: 'err', ms: 7000 }); return false; }
+      try {
+        const r = await BT.api.saveAutomation(client.slug, { enabled: on.input.checked, day: Number(day.value), hour: Number(hour.value), formats: [...fmts], area: area.value, folder: folder.value, emails: emails.value, subject: subject.value, message: message.value });
+        planTurn++; Object.assign(c, r); dirty = false; mark(); drawPlan(); drawStatus();
+        if (!quiet) BT.ui.toast('Book automático salvo ✓', { type: 'ok' });
+        return true;
+      } catch (e) { BT.ui.toast(e.message, { type: 'err', ms: 7000 }); return false; }
     };
-    const runBtn = h('button', { class: 'btn btn-sec btn-sm', disabled: !admin || c.running, onclick: async () => {
-      if (!(await save(true))) return;
-      if (!(await BT.ui.modal.confirm(`Gerar agora o book de ${tgt} de ${client.nome}? Ele será criado a partir do último book (se ainda não existir), sincronizado, salvo na pasta${emails.value.trim() ? ' e enviado por e-mail para ' + emails.value.trim() : ''}.`, { okText: 'Gerar agora', title: 'Gerar book' }))) return;
-      try { await BT.api.runAutomation(client.slug); runBtn.disabled = true; c.running = true; drawStatus(c); poll = setInterval(refresh, 4000); }
+    const runBtn = h('button', { class: 'btn btn-sec btn-sm', onclick: async () => {
+      const to = emails.value.trim();
+      if (!(await BT.ui.modal.confirm(`Gerar agora o book de ${monthName(nowMonth())} de ${client.nome}? Ele é criado a partir do último book (se ainda não existir), sincronizado e salvo na pasta${to ? `, e enviado por e-mail para ${to}` : ''}.${dirty ? ' As alterações desta tela serão salvas antes.' : ''}`, { okText: 'Gerar agora', title: 'Gerar book' }))) return;
+      if (dirty && !(await save(true))) return;
+      try { await BT.api.runAutomation(client.slug); c.running = true; drawStatus(); status.scrollIntoView({ block: 'nearest' }); startPoll(); }
       catch (e) { BT.ui.toast(e.message, { type: 'err', ms: 7000 }); }
     } }, '▶ Gerar agora');
+    const insert = (tag) => h('button', { type: 'button', class: 'btn btn-ghost btn-xs', disabled: !admin, title: `Coloca ${tag} na mensagem`, onclick: () => {
+      if (!message.value) message.value = DEF_MSG;
+      const a = message.selectionStart, b = message.selectionEnd; message.setRangeText(tag, a, b, 'end'); message.focus(); touch();
+    } }, `＋ ${tag}`);
 
     const m = BT.ui.modal.open({
-      title: BT.editor.client.title(client), size: 'lg cl-win', onClose: () => poll && clearInterval(poll),
+      title: BT.editor.client.title(client), size: 'lg cl-win', onClose: stopPoll,
       body: [BT.editor.client.bar(client, 'auto'),
-        h('div', { class: 'set-help' }, `Todo mês, no dia e hora abaixo, o Book Técnico gera o book do mês anterior (ex.: agora seria ${tgt}): copia os menus e textos do último book, sincroniza com as mesmas escolhas da última sincronização manual, exporta, salva na pasta e envia por e-mail.`),
-        h('label', { class: 'switch', style: { margin: '12px 0' } }, [on, 'Gerar o book automaticamente todo mês']),
-        h('div', { class: 'fg fg2' }, [fld('Dia do mês (1 a 28)', day), fld('Hora (0 a 23)', hour, 'Horário do servidor.')]),
-        h('div', { class: 'lbl', style: { margin: '12px 0 6px' } }, 'Formatos (mais de um → um ZIP com todos)'), fmtBox,
-        h('div', { class: 'fg fg2', style: { marginTop: '10px' } }, [
-          fld('Área do book', area, 'Vazio = a do book mais recente do cliente.'),
-          fld('Pasta de destino (rede)', folder, c.baseFolder ? `Vazio = pasta base + nome do cliente. Caminho relativo fica dentro de ${c.baseFolder}.` : 'Caminho completo (ex.: \\\\servidor\\books\\Cliente) ou defina uma pasta base no admin.')]),
-        fld('Enviar por e-mail para', emails, 'Um ou mais e-mails separados por vírgula. Vazio = só salva na pasta.'),
-        h('div', { class: 'fg fg2' }, [fld('Assunto', subject, '{cliente} e {mes} são trocados pelo nome e pelo mês.'), h('div')]),
-        fld('Mensagem', message),
-        h('div', { style: { marginTop: '12px' } }, status),
-        !admin ? h('div', { class: 'auth-hint' }, 'Somente administradores alteram a geração automática.') : null
+        h('div', { class: 'au-hero' }, [on, nextEl]),
+        !admin ? h('div', { class: 'auth-hint' }, 'Somente administradores alteram a geração automática.') : null,
+        status,
+        h('div', { class: 'au-grid' }, [
+          card('📅', 'Quando', 'Sempre o book do mês anterior, já fechado', [h('div', { class: 'au-two' }, [fld('Dia do mês', day), fld('Hora', hour)]), clock]),
+          card('📦', 'O que gerar', 'Copia menus e textos do último book e sincroniza', [fld('Área do book', area), fmtBox, fmtNote]),
+          card('📁', 'Onde salvar', 'Pasta do servidor ou da rede', [folder, folderEl]),
+          card('🔄', 'Dados que entram', 'Iguais aos da última sincronização manual', profEl),
+          card('✉️', 'Enviar por e-mail', 'Opcional: vazio, só salva na pasta', [h('div', { class: 'au-mail' }, [
+            h('div', {}, [fld('Para (separe por vírgula)', emails), mailWarn, fld('Assunto', subject), fld('Mensagem', message), h('div', { class: 'au-tags' }, [insert('{cliente}'), insert('{mes}'), h('small', {}, 'trocados pelo nome e pelo mês')])]),
+            prev])], 'au-wide')
+        ])
       ],
-      footer: [runBtn, h('span', { class: 'spacer' }), h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Fechar'),
-        admin ? h('button', { class: 'btn btn-primary btn-sm', onclick: async () => { if (await save()) m.close(); } }, 'Salvar') : null]
+      footer: [runBtn, h('span', { class: 'spacer' }), dirtyEl, h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Fechar'),
+        admin ? h('button', { class: 'btn btn-primary btn-sm', onclick: () => save() }, 'Salvar') : null].filter(Boolean)
     });
-    if (c.running) { runBtn.disabled = true; poll = setInterval(refresh, 4000); }
+    drawPlan(); drawStatus(); drawProfile();
+    if (c.running || c.queued) startPoll();
   }
 
   /** Administrador › ✉️ E-mail e automação */

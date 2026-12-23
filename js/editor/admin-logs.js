@@ -11,7 +11,7 @@
   const RANGES = [[3600000, 'Última hora'], [86400000, 'Últimas 24 h'], [7 * 86400000, 'Últimos 7 dias'], [30 * 86400000, 'Últimos 30 dias'], [90 * 86400000, 'Últimos 90 dias']];
   const LIMITS = [100, 500, 1000, 5000, 20000, 50000];
   const SHOW_MAX = 2000; // linhas desenhadas na tabela (o CSV leva todas)
-  let kind = 'audit', range = 86400000, q = '', hideBeats = true, rows = [], limit = 1000;
+  let kind = 'audit', range = 86400000, q = '', hideBeats = true, onlyErr = false, rows = [], limit = 1000, turn = 0;
 
   const ts = (t) => new Date(t).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
   const COLS = {
@@ -27,10 +27,13 @@
     const count = h('span', { class: 'muted' });
     const load = async () => {
       table.innerHTML = ''; table.appendChild(h('div', { class: 'st-empty' }, 'Carregando…'));
-      try { rows = await BT.api.logs(kind, { from: Date.now() - range, q, limit }); }
-      catch (e) { table.innerHTML = ''; table.appendChild(h('div', { class: 'db-result err' }, e.message)); return; }
-      if (kind === 'http' && hideBeats) rows = rows.filter((e) => !(e.path === '/api/lock' || e.path.startsWith('/api/lock?') || e.path.startsWith('/api/session')));
-      count.textContent = `${rows.length} registro(s)${rows.length >= limit ? ' (chegou ao limite — aumente o limite ou refine o filtro)' : ''}${rows.length > SHOW_MAX ? ` · tabela mostra os ${SHOW_MAX} mais recentes, o CSV leva todos` : ''}`;
+      const mine = ++turn; // digitando rápido ou trocando de aba: só a última consulta escreve na tela
+      let got;
+      try { got = await BT.api.logs(kind, Object.assign({ from: Date.now() - range, q, limit }, kind === 'http' && hideBeats ? { beats: 0 } : {}, onlyErr && kind !== 'audit' ? { err: 1 } : {})); }
+      catch (e) { if (mine === turn) { rows = []; count.textContent = ''; table.innerHTML = ''; table.appendChild(h('div', { class: 'db-result err' }, e.message)); } return; }
+      if (mine !== turn) return;
+      rows = got;
+      count.textContent = `${rows.length.toLocaleString('pt-BR')} registro(s)${rows.length >= limit ? ' (chegou ao limite — aumente o limite ou refine o filtro)' : ''}${rows.length > SHOW_MAX ? ` · tabela mostra os ${SHOW_MAX} mais recentes, o CSV leva todos` : ''}`;
       table.innerHTML = '';
       if (!rows.length) { table.appendChild(h('div', { class: 'st-empty' }, 'Nenhum registro no período.')); return; }
       const cols = COLS[kind];
@@ -70,6 +73,7 @@
         h('select', { class: 'inp inp-sm', 'aria-label': 'Período', onchange: (e) => { range = Number(e.target.value); load(); } }, RANGES.map(([v, l]) => h('option', { value: v, selected: v === range }, l))),
         h('select', { class: 'inp inp-sm', 'aria-label': 'Limite de linhas', title: 'Quantos registros trazer (os mais recentes primeiro). Vale para a tabela e para o CSV.', onchange: (e) => { limit = Number(e.target.value); load(); } }, LIMITS.map((v) => h('option', { value: v, selected: v === limit }, `Até ${v.toLocaleString('pt-BR')} linhas`))),
         kind === 'http' ? BT.ui.opt.toggle(hideBeats, 'Ocultar sinais de vida', (on) => { hideBeats = on; load(); }) : null,
+        kind !== 'audit' ? BT.ui.opt.toggle(onlyErr, '⚠️ Só erros', (on) => { onlyErr = on; load(); }) : null,
         h('button', { class: 'btn btn-ghost btn-sm', onclick: load }, '↻ Atualizar'),
         h('button', { class: 'btn btn-ghost btn-sm', title: 'Exporta todos os registros da consulta (período, filtro e limite escolhidos)', onclick: csv }, '⬇ Exportar CSV'),
         count
@@ -82,10 +86,9 @@
   function csv() {
     if (!rows.length) return BT.ui.toast('Nada para exportar.');
     const keys = [...new Set(rows.flatMap((e) => Object.keys(e)))];
-    const cell = (v) => { const s = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+    const cell = BT.core.utils.csvCell;
     const out = [keys.join(';'), ...rows.map((e) => keys.map((k) => cell(k === 't' ? new Date(e.t).toISOString() : e[k])).join(';'))].join('\n');
-    const a = h('a', { href: URL.createObjectURL(new Blob(['﻿' + out], { type: 'text/csv;charset=utf-8' })), download: `book-tecnico-log-${kind}-${new Date().toISOString().slice(0, 10)}.csv` });
-    document.body.appendChild(a); a.click(); a.remove();
+    BT.core.utils.download('\ufeff' + out, `book-tecnico-log-${kind}-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8');
   }
 
   BT.editor.logs = { render };

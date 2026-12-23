@@ -45,7 +45,7 @@
     section.blocks.forEach((b, i) => list.appendChild(blockFrame(section, b, i)));
     bindDrop(list, section);
     view.appendChild(list);
-    view.appendChild(h('div', { class: 'add-between' }, h('button', { class: 'btn-dashed', style: { marginTop: '14px' }, onclick: (e) => addMenu(e, section, section.blocks.length) }, '＋ Adicionar bloco')));
+    view.appendChild(h('div', { class: 'add-between' }, h('button', { class: 'btn-dashed', style: { marginTop: '14px' }, onclick: () => addMenu(section, section.blocks.length) }, '＋ Adicionar bloco')));
 
     if (BT.editor.review) BT.editor.review.decorate();
     if (pendingFocus) { const id = pendingFocus; pendingFocus = null; setTimeout(() => focusBlockNow(id), 30); }
@@ -109,8 +109,8 @@
   function blockMenu(e, section, block, index) {
     const others = S().allSections().filter((x) => x.section.id !== section.id);
     BT.ui.contextMenu(e.clientX, e.clientY, [
-      { label: '＋ Inserir bloco acima', onClick: () => addMenu(e, section, index) },
-      { label: '＋ Inserir bloco abaixo', onClick: () => addMenu(e, section, index + 1) },
+      { label: '＋ Inserir bloco acima', onClick: () => addMenu(section, index, '＋ Inserir bloco acima') },
+      { label: '＋ Inserir bloco abaixo', onClick: () => addMenu(section, index + 1, '＋ Inserir bloco abaixo') },
       'hr',
       ...(block.type === 'table' ? [{ label: '⬆ Importar arquivo nesta planilha', onClick: () => BT.importer.wizard.open({ targetBlockId: block.id }) }, 'hr'] : []),
       {
@@ -127,13 +127,7 @@
     ].filter((x) => x !== undefined && (others.length || !(x.label || '').startsWith('↪'))));
   }
 
-  function addMenu(e, section, index) {
-    BT.ui.contextMenu(e.clientX, e.clientY, [
-      ...BT.blocks.list().map((d) => ({ label: `${d.icon}  ${d.label}`, onClick: () => addAndFocus(section.id, d.type, index) })),
-      'hr',
-      { label: '☁️  Importar dados de cloud…', onClick: () => BT.importer.wizard.open() }
-    ]);
-  }
+  function addMenu(section, index, title) { BT.editor.palette.pick((type) => addAndFocus(section.id, type, index), { title }); }
 
   function addAndFocus(sectionId, type, index, data) {
     const b = S().addBlock(sectionId, type, index, data);

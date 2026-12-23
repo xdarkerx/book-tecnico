@@ -55,6 +55,13 @@
 
   U.slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'book';
 
+  /** Célula de CSV para o Excel: entre aspas e sem virar fórmula (texto vindo de fora que começa com = @ + -). Números ficam como estão. */
+  U.csvCell = (v) => {
+    let s = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    if (/^[=@\t\r]/.test(s) || (/^[+-]./.test(s) && !/^[+-][\d\s.,%()-]+$/.test(s))) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  };
+
   /** Baixa um Blob/string como arquivo. */
   U.download = (content, filename, mime = 'application/octet-stream') => {
     const blob = content instanceof Blob ? content : new Blob([content], { type: mime });

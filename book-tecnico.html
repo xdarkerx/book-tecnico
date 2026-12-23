@@ -69,6 +69,11 @@
       <button class="ni ni-cover" data-route="cover"><span class="ic">📘</span><span class="ni-lbl">Capa &amp; Cliente</span></button>
     </div>
 
+    <div class="sb-find" id="sb-find" hidden>
+      <input class="inp inp-sm" id="sb-search" type="search" placeholder="🔎 Buscar seção" aria-label="Buscar seção no menu" title="Buscar seção (Ctrl+K) · Enter abre a primeira · Esc limpa" autocomplete="off">
+      <kbd>Ctrl K</kbd>
+    </div>
+
     <div class="sb-scroll" id="menu-tree"><!-- render: js/editor/sidebar.js --></div>
 
     <div class="sb-actions">
@@ -148,6 +153,7 @@
         <div class="pl-head">
           <div class="pl-title">Blocos</div>
           <div class="pl-sub">Arraste para a seção ou clique para adicionar ao final</div>
+          <input class="inp inp-sm" id="pl-search" type="search" placeholder="🔎 Buscar bloco" aria-label="Buscar bloco na paleta" autocomplete="off">
         </div>
         <div class="pl-list" id="palette-list"><!-- render: js/editor/palette.js --></div>
       </aside>

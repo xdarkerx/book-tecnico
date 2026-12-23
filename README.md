@@ -441,7 +441,8 @@ Para testar a janela fora do app local: `BOOK_GLPI_WINDOW=1` (e `BOOK_BROWSER=<c
 Na sincronização do Zabbix dá para escolher as **severidades** que entram (Desastre, Alta, Média, Atenção,
 Informação, Não classificado). Também dá para **incluir ou não os servidores sem nenhum alerta** no período (planilha de Monitoramento).
 No bloco **Relatório de capacidade**, em **Hosts exibidos**, escolha quais hosts aparecem no book. Hosts **sem média no período**
-(pararam de coletar e só têm a última coleta) ficam fora das listas de CPU e memória, a não ser que você marque a opção para listá-los.
+(pararam de coletar e só têm a última coleta) ficam fora das listas de CPU e memória e também desta escolha, a não ser que você ligue *Listar hosts sem média*. A escolha
+tem **pesquisa**: com um texto digitado, *Todos* e *Nenhum* valem só para os hosts encontrados.
 As escolhas continuam valendo nas próximas sincronizações.
 As **recomendações** só aparecem para servidores com alerta no período: se o cliente pediu para não alertar um
 servidor, ele não entra, mesmo com uso alto.
@@ -917,6 +918,11 @@ O botão **👤 Cliente** no topo do editor abre, em abas, tudo o que é do clie
 **Capa & Cliente**, na barra lateral, porque período, subtítulo e ambientes são de cada book.
 O menu **📥 Importar** junta tudo o que traz dados para o book: **Sincronizar** e **Arquivo…** (aceita ZIP baseline com vários CSV/XLSX, XLSX, CSV e JSON).
 
+### 🔎 Achar uma seção ou um bloco
+- **Seções:** com 8 ou mais, o menu lateral ganha uma busca (**Ctrl+K**). Ela procura no nome da seção e do menu, inclusive
+  nos menus recolhidos. *Enter* abre a primeira e *Esc* limpa.
+- **Blocos:** a paleta e a janela **＋ Adicionar bloco** vêm separadas por assunto e com busca (ex.: `excel`, `pizza`, `rede`).
+
 ### 🤖 Book automático (gerar, salvar na rede e enviar por e-mail)
 Em **👤 Cliente › 🤖 Book automático** (no editor) ou **🧰 Mais › ⚙️ Configurações do cliente › 🤖 Book automático** (na página do cliente). Todo mês, no **dia e hora** escolhidos, o Book Técnico gera o book do
 **mês anterior**, que já está fechado:
@@ -932,7 +938,9 @@ Em **👤 Cliente › 🤖 Book automático** (no editor) ou **🧰 Mais › ⚙
 **Configurações:**
 - **No cliente** (só administradores alteram): ligar/desligar, dia (1–28), hora, formatos, área, pasta de destino,
   e-mails (vários separados por vírgula), assunto e mensagem (`{cliente}` e `{mes}` são trocados). **▶ Gerar agora**
-  roda na hora e mostra o resultado (arquivo, pasta, envio e avisos).
+  roda na hora e mostra o resultado (arquivo, pasta, envio e avisos). A tela mostra a **próxima geração** (no relógio do
+  servidor e no seu horário), a **pasta final** e a **prévia do e-mail** enquanto você edita. Se o dia escolhido deste mês
+  já passou e o book do mês anterior ainda não foi gerado, ligar o agendamento gera esse book em até 10 minutos.
 - **Administrador › ✉️ E-mail e automação:**
   - **SMTP** (Microsoft 365, Gmail com senha de app, servidor próprio) ou **Microsoft 365 (Graph)**: App Registration
     com a permissão de **aplicativo** `Mail.Send`, enviando como a caixa do remetente. Anexos acima de 3 MB vão por

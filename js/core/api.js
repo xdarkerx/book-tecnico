@@ -127,7 +127,7 @@
     mailTest: (to) => http('POST', '/api/mail/test', { to }),
     automationBase: () => http('GET', '/api/automation/base'),
     saveAutomationBase: (b) => http('PUT', '/api/automation/base', b),
-    automation: (c) => http('GET', '/api/automation?cliente=' + encodeURIComponent(slug(c))),
+    automation: (c, draft) => http('GET', '/api/automation?' + new URLSearchParams(Object.assign({ cliente: slug(c) }, draft ? Object.assign({ draft: '1' }, draft) : {}))),
     saveAutomation: (c, b) => http('PUT', '/api/automation?cliente=' + encodeURIComponent(slug(c)), b),
     runAutomation: (c, month) => http('POST', '/api/automation/run?cliente=' + encodeURIComponent(slug(c)), month || {}),
     saveSyncProfile: (c, p) => http('PUT', '/api/automation/profile?cliente=' + encodeURIComponent(slug(c)), p),

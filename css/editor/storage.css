@@ -20,7 +20,7 @@
 .db-ic{font-size:24px;line-height:1}
 .db-txt b{display:block;font-size:13.5px}
 .db-txt small{display:block;font-size:11px;color:var(--mt);line-height:1.45;margin-top:2px}
-.db-badge{position:absolute;top:10px;right:10px;font-family:var(--mono);font-size:9px;letter-spacing:1px;text-transform:uppercase;padding:3px 8px;border-radius:10px;background:rgba(0,196,154,.14);color:var(--ok)}
+.db-badge{position:absolute;top:10px;right:10px;font-family:var(--mono);font-size:10px;letter-spacing:1px;text-transform:uppercase;padding:3px 8px;border-radius:10px;background:rgba(0,196,154,.14);color:var(--ok)}
 
 .db-mongo{margin-top:14px;padding:14px;border:1px solid var(--bd);border-radius:var(--r);background:var(--sf2)}
 .db-mongo-h{font-weight:700;font-size:12.5px;margin-bottom:10px}

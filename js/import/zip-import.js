@@ -535,10 +535,10 @@
   function statsBox(stats) {
     const sec = (ms) => (ms < 1000 ? ms + ' ms' : (Math.round(ms / 100) / 10).toString().replace('.', ',') + ' s');
     const total = stats.reduce((a, s) => a + s.ms, 0), slow = Math.max(...stats.map((s) => s.ms));
-    return h('details', { class: 'wz-stats' }, [
+    return h('details', { class: 'wz-zipstats' }, [
       h('summary', {}, `⏱ Resumo da busca: ${stats.length} conexão(ões) em ${sec(total)} · ${stats.reduce((a, s) => a + s.rows, 0)} linha(s) de planilha`),
       h('table', { class: 'wz-table' }, [h('tr', {}, ['Conexão', 'Tempo', 'Itens', 'Linhas', 'Falhas'].map((x) => h('th', {}, x))),
-        ...stats.map((s) => h('tr', { class: s.errors ? 'wz-stats-err' : '' }, [h('td', {}, `${s.icon} ${s.label}`), h('td', { class: s.ms === slow && stats.length > 1 ? 'wz-stats-slow' : '' }, sec(s.ms)), h('td', {}, String(s.items)), h('td', {}, String(s.rows)), h('td', {}, s.errors ? '⚠ ' + s.errors : '—')]))])]);
+        ...stats.map((s) => h('tr', { class: s.errors ? 'wz-zipstats-err' : '' }, [h('td', {}, `${s.icon} ${s.label}`), h('td', { class: s.ms === slow && stats.length > 1 ? 'wz-zipstats-slow' : '' }, sec(s.ms)), h('td', {}, String(s.items)), h('td', {}, String(s.rows)), h('td', {}, s.errors ? '⚠ ' + s.errors : '—')]))])]);
   }
 
   function review(items, ctx, T, title, hooks = {}) {

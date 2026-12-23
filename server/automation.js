@@ -66,7 +66,8 @@ async function saveProfile(cliente, p = {}) {
     known: Array.isArray(p.known) ? p.known.map(String).slice(0, 200) : undefined, // conexões que existiam nesta sincronização
     risks: Array.isArray(p.risks) ? levels.clean('risks', p.risks) : undefined, savedAt: Date.now()
   };
-  await db().kvSet('automation', cur.cliente, Object.assign(cur, { profile: prof, area: cur.area || String(p.area || '') }));
+  // área: só a 1ª sincronização sugere; depois vale o que está na tela (vazio = a do book mais recente)
+  await db().kvSet('automation', cur.cliente, Object.assign(cur, { profile: prof, area: cur.area || (cur.profile ? '' : String(p.area || '')) }));
   return prof;
 }
 
@@ -137,8 +138,8 @@ async function run(cliente, o = {}) {
     result.folder = dir; result.files = [out.name]; result.size = out.data.length;
     // e-mail
     if (cfg.emails && o.send !== false) {
-      const subject = (cfg.subject || 'Book Técnico — {cliente} — {mes}').replace(/\{cliente\}/g, nome).replace(/\{mes\}/g, `${MESES[Number(t.mes) - 1]} de ${t.ano}`);
-      const msg = (cfg.message || 'Olá,\n\nSegue o Book Técnico de {cliente} referente a {mes}.\n\nAtenciosamente,\nEquipe inventCloud').replace(/\{cliente\}/g, nome).replace(/\{mes\}/g, `${MESES[Number(t.mes) - 1]} de ${t.ano}`);
+      const subject = (cfg.subject || 'Book Técnico — {cliente} — {mes}').replace(/\{cliente\}/g, () => nome).replace(/\{mes\}/g, `${MESES[Number(t.mes) - 1]} de ${t.ano}`);
+      const msg = (cfg.message || 'Olá,\n\nSegue o Book Técnico de {cliente} referente a {mes}.\n\nAtenciosamente,\nEquipe inventCloud').replace(/\{cliente\}/g, () => nome).replace(/\{mes\}/g, `${MESES[Number(t.mes) - 1]} de ${t.ano}`);
       const html = msg.split(/\n/).map((l) => (l ? `<p style="margin:0 0 8px">${l.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]))}</p>` : '')).join('');
       await mail.send({ to: cfg.emails, subject, html, text: msg, attachments: [{ filename: out.name, content: out.data }] });
       result.emailed = cfg.emails;
@@ -173,6 +174,41 @@ async function next() {
   next();
 }
 
+/** Já está gerando ou esperando a vez (outro cliente na frente)? */
+const isRunning = (c) => !!(running && running.cliente && clientSlug(running.cliente) === clientSlug(c));
+const isQueued = (c) => queue.some((q) => clientSlug(q.cliente) === clientSlug(c));
+
+/** O que a tela do cliente mostra além da configuração: hora do servidor, áreas que existem, pasta final e a próxima geração. */
+async function view(cliente, now = new Date(), draft = null) {
+  const cfg = await get(cliente);
+  if (draft) { // o que está na tela e ainda não foi salvo: só para calcular a pasta e a próxima geração
+    if (draft.enabled != null) cfg.enabled = String(draft.enabled) === '1';
+    const d = Number(draft.day), h = Number(draft.hour);
+    if (d >= 1 && d <= 28) cfg.day = Math.floor(d);
+    if (draft.hour != null && h >= 0 && h <= 23) cfg.hour = Math.floor(h);
+    for (const k of ['area', 'folder']) if (draft[k] != null) cfg[k] = String(draft[k]).trim().slice(0, 500);
+  }
+  const books = await db().listBooks({ cliente: cfg.cliente });
+  const areas = [...new Map(books.map((b) => [b.areaSlug, b.area || b.areaSlug])).entries()].map(([slug, name]) => ({ slug, name }));
+  const out = { running: isRunning(cliente), queued: isQueued(cliente), areas, server: { now: now.getTime(), hour: now.getHours(), minute: now.getMinutes(), offset: -now.getTimezoneOffset() } };
+  try { out.target = folderOf(cfg, (books[0] && books[0].cliente) || cfg.cliente); } catch (e) { out.target = ''; }
+  out.next = nextRun(cfg, books, now);
+  return Object.assign({}, cfg, out);
+}
+/** Próxima geração agendada: { at: ms, month: 'aaaa-mm', soon } — soon: o horário deste mês já passou e o book ainda não saiu
+ *  (o agendador pega em até 10 min). null = desligada. noBook: não há book anterior para copiar. */
+function nextRun(cfg, books, now = new Date()) {
+  if (!cfg.enabled) return null;
+  const mine = books.filter((b) => !cfg.area || b.areaSlug === clientSlug(cfg.area));
+  const t = targetMonth(now), key = monthKey(t), last = cfg.last && cfg.last.month === key ? cfg.last : null;
+  const at = new Date(now.getFullYear(), now.getMonth(), cfg.day, cfg.hour).getTime();
+  const done = last && (last.ok || (last.tries || 1) >= 3), base = mine.some((b) => `${b.ano}-${b.mes}` <= key);
+  if (now.getTime() < at && !done) return { at, month: key, soon: false, noBook: !base };
+  if (!done && base) return { at: last ? Math.max(now.getTime(), last.at + 3600000) : now.getTime(), month: key, soon: true, retry: !!last };
+  const n = new Date(now.getFullYear(), now.getMonth() + 1, cfg.day, cfg.hour);
+  return { at: n.getTime(), month: monthKey(targetMonth(n)), soon: false, noBook: !mine.length };
+}
+
 /** Agendamento: a cada 10 min, gera o que estiver no horário (dia ≥ dia escolhido e hora ≥ hora escolhida)
  *  e ainda não foi gerado para o mês anterior. Falhou → tenta de novo (até 3 vezes, uma por hora). */
 async function tick(now = new Date(), o = {}) {
@@ -202,4 +238,4 @@ function start(getPort) {
 }
 function setPort(getPort) { portOf = getPort; }
 
-module.exports = { get, save, saveProfile, base, saveBase, run, enqueue, tick, start, setPort, targetMonth, folderOf, FORMATS, _ensureBook: ensureBook, isRunning: (c) => !!(running && running.cliente === clientSlug(c)) };
+module.exports = { get, save, saveProfile, base, saveBase, run, enqueue, tick, start, setPort, targetMonth, folderOf, FORMATS, _ensureBook: ensureBook, isRunning, isQueued, view, nextRun };

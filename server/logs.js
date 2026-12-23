@@ -32,6 +32,11 @@ const file = (kind, d) => path.join(DIR, `${kind}-${d}.jsonl`);
 /** Esconde segredos que possam aparecer em caminhos/mensagens. */
 const scrub = (s) => String(s).replace(/([?&](sid|token|password|senha|secret)=)[^&\s]*/gi, '$1***').replace(/\/\/[^@/\s]*@/g, '//***@');
 
+/** "Sinal de vida": pedidos que a tela repete sozinha (trava de edição e sessão). */
+const isBeat = (e) => /^\/api\/(lock(\?|$)|session)/.test(String(e.path || ''));
+/** Registro com erro: resposta 4xx/5xx, operação do banco que falhou ou nível de erro. */
+const isErr = (e) => Number(e.status) >= 400 || e.ok === false || e.level === 'error';
+
 function write(kind, entry) {
   const store = ctx.getStore() || {};
   const e = Object.assign({ t: Date.now() }, store.user ? { user: store.user } : {}, store.ip && kind !== 'http' ? { ip: store.ip } : {}, entry);
@@ -53,13 +58,14 @@ const L = {
   app: (level, msg, data) => write('app', Object.assign({ level, msg }, data ? { data } : {})),
   audit: (action, msg, data) => write('audit', Object.assign({ action, msg }, data ? { data } : {})),
 
-  /** Consulta: mais recentes primeiro. filter: { from, to (ms), q (texto), limit } */
-  async query(kind, { from, to, q, limit = 300 } = {}) {
+  /** Consulta: mais recentes primeiro. filter: { from, to (ms), q (texto), limit, beats ('0' = sem sinais de vida), err ('1' = só erros) } */
+  async query(kind, { from, to, q, limit = 300, beats, err } = {}) {
     if (!KINDS.includes(kind)) throw Object.assign(new Error('Tipo de log desconhecido.'), { status: 400 });
     await queue;
     to = Number(to) || Date.now(); from = Number(from) || to - 24 * 3600000;
     limit = Math.min(Math.max(Number(limit) || 300, 1), MAX_LIMIT);
     const needle = String(q || '').toLowerCase();
+    const skipBeats = kind === 'http' && String(beats) === '0', onlyErr = String(err) === '1';
     const out = [];
     for (let t = to; t >= from - 86400000 && out.length < limit; t -= 86400000) {
       let lines;
@@ -68,6 +74,8 @@ const L = {
         if (!lines[i]) continue;
         let e; try { e = JSON.parse(lines[i]); } catch (x) { continue; }
         if (e.t < from || e.t > to) continue;
+        if (skipBeats && isBeat(e)) continue;
+        if (onlyErr && !isErr(e)) continue;
         if (needle && !JSON.stringify(e).toLowerCase().includes(needle)) continue;
         out.push(e);
       }

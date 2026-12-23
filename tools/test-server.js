@@ -1461,7 +1461,8 @@ async function main() {
       // OCI
       const ocfg = { enabled: true, authMode: 'user', region: 'sa-saopaulo-1', msSession: 'o1' };
       await assert.rejects(ss.start({ who: 'b:x', cliente: 'acme', conn: 'oci', type: 'oci', cfg: ocfg, local: false }), /mesmo computador/);
-      const or = await ss.start({ who: 'local', cliente: 'acme', conn: 'oci', type: 'oci', cfg: ocfg, local: true });
+      await ss.start({ who: 'local', cliente: 'acme', conn: 'oci~velho', type: 'oci', cfg: Object.assign({}, ocfg, { msSession: 'velho' }), local: true }); // aba de login abandonada
+      const or = await ss.start({ who: 'local', cliente: 'acme', conn: 'oci', type: 'oci', cfg: ocfg, local: true }); ok('sessão OCI: um login abandonado em outra conexão não segura a porta do login novo');
       const ou = new URL(or.url); const jwk = JSON.parse(Buffer.from(ou.searchParams.get('public_key'), 'base64url').toString()); ociN = jwk.n;
       assert.deepStrictEqual([ou.host, ou.searchParams.get('client_id'), ou.searchParams.get('redirect_uri'), jwk.kty], ['login.sa-saopaulo-1.oraclecloud.com', 'iaas_console', 'http://localhost:' + ss.OCI_PORT, 'RSA']);
       const post = (body) => new Promise((yes, no) => { const rq = http.request({ host: '127.0.0.1', port: ss.OCI_PORT, path: '/token', method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' } }, (r) => { let t = ''; r.on('data', (c) => (t += c)); r.on('end', () => yes([r.statusCode, t])); }); rq.on('error', no); rq.end(body); });

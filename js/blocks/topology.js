@@ -1521,7 +1521,7 @@
       // só Detalhado e Compacto (os dois já se editam arrastando); "Livre" só aparece no bloco que já estava nele, até trocar
       // Livre (padrão): tudo, com curvas e arrastar · Detalhado: linhas retas e só os caminhos principais · Compacto: cartões por tipo
       const STYLES = [['free', '✋ Livre'], ['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']];
-      const radios = BT.ui.opt.radios(STYLES, styleOf(d), (k) => { d.style = k; d.styleByUser = true; if (k !== 'free') { const v = viewOf(d, k); v.layout = {}; v.bends = {}; } if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); });
+      const radios = BT.ui.opt.radios(STYLES, styleOf(d), (k) => { d.style = k; d.styleByUser = true; let redone = false; if (k !== 'free') { const v = viewOf(d, k); redone = !!(Object.keys(v.layout || {}).length || Object.keys(v.bends || {}).length); v.layout = {}; v.bends = {}; } if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); if (redone) BT.ui.toast('Desenho reorganizado: as posições que você tinha mudado neste estilo voltaram ao automático.', { action: undo, ms: 7000 }); });
       // com "Resumir linhas" marcada: em que ela se baseia e que é uma simplificação (menos precisa)
       const sumNote = h('div', { class: 'muted topo-sum-note' }, [h('b', {}, 'Como o resumo funciona: '),
         'túneis do mesmo tipo entre o mesmo hub (DRG/TGW) e o on-premises viram uma linha só, com o nome do 1º e "+N"; ',

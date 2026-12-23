@@ -1166,5 +1166,10 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     rd = R.applyReview(rd, { op: 'delete', id }, { id: 'u3', name: 'Adm', admin: true });
     assert.strictEqual(R.openCount(rd), 0); ok('revisão: com login, mesmo nome não basta para editar/excluir; administrador exclui');
   }
+  {
+    const U = {}; vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'core', 'utils.js'), 'utf8').match(/  U\.csvCell = [\s\S]*?\n  \};/)[0], { U });
+    assert.deepStrictEqual(['=1+1', '@x', '+cmd', '-abc', '-12,5', '+55 (11) 99999-0000', 'a"b', null, 0].map((x) => U.csvCell(x)),
+      ['"\'=1+1"', '"\'@x"', '"\'+cmd"', '"\'-abc"', '"-12,5"', '"+55 (11) 99999-0000"', '"a""b"', '""', '"0"']); ok('CSV: texto que viraria fórmula no Excel sai como texto; números e telefones ficam como estão');
+  }
   console.log(`\n${passed} testes do front ok`);
 })().catch((e) => { console.error(e); process.exit(1); });
