@@ -636,10 +636,10 @@
     const body = {
       destaque: r(6, 6, 108, 26, dk, 5) + r(40, 6, 74, 26, a, 5) + r(13, 13, 9, 9, '#fff', 3, 0.35) + r(27, 14, 34, 4, '#fff', 2) + r(27, 21, 22, 2.5, '#fff', 1, 0.6) + `<circle cx="101" cy="19" r="7" fill="none" stroke="#fff" stroke-width="3" stroke-dasharray="34 44"/>` + [10, 45, 80].map((x) => r(x, 28, 30, 13, '#fff', 3) + r(x + 4, 32, 12, 5, a)).join('') + bar(10, 49, 46, 0.8) + bar(10, 56, 46, 0.5) + bar(64, 49, 46, 0.7) + bar(64, 56, 46, 0.35),
       mosaico: r(6, 6, 42, 24, a, 4) + r(11, 12, 18, 9, '#fff', 2) + r(52, 6, 29, 24, l, 4, 0.35) + r(56, 12, 12, 6, a) + r(85, 6, 29, 24, l, 4, 0.35) + r(89, 12, 12, 6, a) + `<circle cx="24" cy="48" r="10" fill="none" stroke="${l}" stroke-width="6"/><circle cx="24" cy="48" r="10" fill="none" stroke="${a}" stroke-width="6" stroke-dasharray="38 63"/>` + bar(50, 40, 62, 0.85, 5) + bar(50, 48, 62, 0.55, 5) + bar(50, 56, 62, 0.3, 5),
-      executivo: r(6, 7, 108, 2, a, 0) + r(6, 14, 46, 4, dk) + [6, 36, 66, 96].map((x) => r(x, 25, 16, 8, a) + r(x, 36, 18, 2, '#c5cadd')).join('') + [45, 52, 59].map((y, i) => r(6, y, 34, 2, '#8a92b0') + r(60, y, 52, 1.5, '#e4e7f2') + r(60, y, 44 - i * 14, 1.5, a)).join(''),
-      noturno: r(0, 0, 120, 66, '#0f1426', 6) + r(8, 8, 10, 10, a, 3) + r(23, 9, 42, 4, '#fff') + r(23, 15, 26, 2, '#7d87ad') + `<circle cx="103" cy="14" r="6" fill="none" stroke="${l}" stroke-width="2.5" stroke-dasharray="28 38"/>` + [8, 44, 80].map((x) => r(x, 25, 32, 14, '#1b2340', 3) + r(x + 4, 29, 13, 5, l)).join('') + [45, 52, 59].map((y, i) => r(8, y, 104, 2.5, '#2b3352') + r(8, y, 90 - i * 26, 2.5, l)).join(''),
-      compacto: r(6, 20, 14, 14, a, 4) + r(25, 21, 32, 4, dk) + r(25, 28, 20, 2.5, '#c5cadd') + [66, 83, 100].map((x) => r(x, 21, 11, 6, a) + r(x, 30, 12, 2, '#c5cadd')).join('') + r(6, 42, 50, 5, dk, 2) + r(57, 42, 32, 5, a, 0) + r(90, 42, 24, 5, l, 2),
-      classico: r(6, 7, 12, 12, '#eceafb', 3) + r(23, 9, 48, 4, '#171C37') + r(23, 15, 30, 2, '#c5cadd') + [6, 43, 80].map((x) => `<rect x="${x + 0.5}" y="24.5" width="33" height="14" rx="3" fill="#fff" stroke="#dfe2ee"/>` + r(x + 4, 28, 7, 7, l, 2, 0.5) + r(x + 14, 28, 12, 5, a)).join('') + bar(10, 46, 100, 0.8, 4) + bar(10, 54, 100, 0.45, 4)
+      executivo: r(4, 3, 112, 2.5, dk, 0) + r(8, 10, 11, 11, dk, 2) + r(23, 11, 40, 4, '#171C37') + r(23, 17.5, 26, 2, '#c5cadd') + r(94, 11, 18, 2, '#c5cadd') + r(90, 15, 22, 3.5, dk) + r(8, 26, 28, 15, dk, 0) + r(12, 30, 14, 6, '#fff') + [40, 65, 90].map((x) => r(x, 28, 13, 5, a) + r(x, 35.5, 18, 2, '#c5cadd') + r(x - 2.5, 26, 0.7, 15, '#dfe2ee', 0)).join('') + [8, 63].map((x, k) => r(x, 45, 49, 5, '#f0f1f8', 0) + r(x, 45, 1.5, 5, a, 0) + r(x + 4, 46.7, 20, 1.8, '#5f6788') + [53.5, 59].map((y, i) => r(x + 1, y, 2, 2, a) + r(x + 6, y, 13, 2, '#8a92b0') + r(x + 23, y, 26, 2.2, '#e4e7f2', 0) + r(x + 23, y, 24 - i * 9 - k * 4, 2.2, a, 0)).join('')).join(''),
+      noturno: r(0, 0, 120, 66, '#0f1426', 6) + `<ellipse cx="98" cy="2" rx="50" ry="28" fill="${a}" opacity=".28"/>` + r(7, 7, 12, 12, a, 3.5) + r(10, 10, 6, 6, '#fff', 1.5, 0.85) + r(23, 8, 42, 4, '#fff') + r(23, 14.5, 26, 2, '#8f99c0') + `<circle cx="104" cy="13" r="6.5" fill="none" stroke="#2b3352" stroke-width="3"/><circle cx="104" cy="13" r="6.5" fill="none" stroke="${l}" stroke-width="3" stroke-dasharray="31 41" transform="rotate(-90 104 13)"/>` + [7, 34, 61, 88].map((x) => r(x, 23, 25, 14, '#1f2849', 3) + r(x + 3, 25.5, 5, 4, l, 1.2, 0.55) + r(x + 3, 31.5, 11, 3.5, l)).join('') + r(7, 41, 50, 20, '#182040', 3) + r(61, 41, 52, 20, '#182040', 3) + `<circle cx="18" cy="51" r="5.5" fill="none" stroke="${a}" stroke-width="3.5"/><circle cx="18" cy="51" r="5.5" fill="none" stroke="${l}" stroke-width="3.5" stroke-dasharray="19 35"/>` + [46, 50, 54].map((y, i) => r(29, y, 2, 2, i ? a : l) + r(33, y, 18 - i * 4, 2, '#8f99c0')).join('') + [46, 50.5, 55].map((y, i) => r(65, y, 44, 2.4, '#2b3352') + r(65, y, 40 - i * 12, 2.4, l)).join(''),
+      compacto: r(5, 6, 110, 54, '#fff', 5) + `<rect x="5.5" y="6.5" width="109" height="53" rx="5" fill="none" stroke="#dfe2ee"/>` + r(5, 6, 110, 17, dk, 5) + r(50, 6, 65, 17, a, 5) + r(5, 18, 110, 5, dk, 0) + r(50, 18, 65, 5, a, 0) + r(10, 9.5, 10, 10, '#fff', 3, 0.3) + r(24, 10, 34, 4, '#fff') + r(24, 16, 22, 2, '#fff', 1, 0.65) + `<circle cx="105" cy="14.5" r="4.8" fill="none" stroke="#fff" stroke-width="2.4" stroke-dasharray="22 31"/>` + [10, 37, 64, 91].map((x) => r(x, 27.5, 7, 7, l, 2, 0.45) + r(x + 9, 27.5, 10, 4, a) + r(x + 9, 33, 12, 1.8, '#c5cadd')).join('') + r(5, 38.5, 110, 0.7, '#e4e7f2', 0) + [10, 62].map((x, k) => r(x, 42, 20, 2, '#5f6788') + r(x, 46.5, 24 - k * 6, 5, dk, 2) + r(x + 24.7 - k * 6, 46.5, 14, 5, a, 0) + r(x + 39.4 - k * 6, 46.5, 8.6 + k * 6, 5, l, 2) + [0, 14, 28].map((q, i) => r(x + q, 54, 2, 2, [dk, a, l][i]) + r(x + q + 3.5, 54, 8, 2, '#c5cadd')).join('')).join(''),
+      classico: `<rect x="3.5" y="3.5" width="113" height="59" rx="5" fill="none" stroke="#e4e7f2"/>` + r(6, 7, 12, 12, '#eceafb', 3) + r(23, 9, 48, 4, '#171C37') + r(23, 15, 30, 2, '#c5cadd') + [6, 43, 80].map((x) => `<rect x="${x + 0.5}" y="24.5" width="33" height="14" rx="3" fill="#fff" stroke="#dfe2ee"/>` + r(x + 4, 28, 7, 7, l, 2, 0.5) + r(x + 14, 28, 12, 5, a)).join('') + [45, 50, 55].map((y, i) => r(8, y, 12, 2, '#8a92b0') + r(23, y, 38, 2.6, '#e4e7f2') + r(23, y, 34 - i * 10, 2.6, a)).join('') + `<circle cx="78" cy="51" r="6" fill="none" stroke="${l}" stroke-width="4"/><circle cx="78" cy="51" r="6" fill="none" stroke="${a}" stroke-width="4" stroke-dasharray="24 38"/>` + [47, 53].map((y, i) => r(89, y, 2, 4, i ? l : a) + r(93, y + 0.5, 18 - i * 5, 2.4, '#8a92b0')).join('')
     }[look];
     return `<svg viewBox="0 0 120 66" aria-hidden="true"><rect width="120" height="66" rx="6" fill="#fff"/>${body}</svg>`;
   }
@@ -709,7 +709,7 @@
   const pctOf = (a, b) => (b ? (a / b) * 100 : 0);
   const cloudSrc = (d) => `Fonte: ${d.fromTable ? 'planilha do book' : 'Inventário ' + (d.providerLabel || '')}${d.fetchedAt ? ' · coletado em ' + d.fetchedAt : ''}`;
   panel('storage-health', {
-    label: 'NAS / SAN — Resumo', icon: '🗄️', desc: 'Storage on-premises (SNMP): indicadores de capacidade, localidades, saúde do parque e pontos críticos', order: 65,
+    label: 'NAS / SAN — painel', icon: '🗄️', desc: 'Storage on-premises (SNMP): indicadores de capacidade, localidades, saúde do parque e pontos críticos', order: 65,
     empty: () => ({ origin: 'snmp-storage', period: '', devices: [], firmwareNote: '' }), isEmpty: (d) => !(d.devices || []).length,
     emptyText: 'Sem dados ainda. Cadastre os storages em 🔑 Conexões › Storage (SNMP) e use 🔄 Sincronizar.',
     show: [['kpis', 'Indicadores'], ['local', 'Condição por localidade'], ['saude', 'Saúde do parque'], ['origem', 'Origem dos pontos de atenção'], ['capacidade', 'Capacidade crítica'], ['pontos', 'Pontos críticos']],
@@ -720,7 +720,7 @@
     sync: () => ({ providers: ['snmp'] }), html: healthHtml, word: healthWord
   });
   panel('vm-panel', {
-    label: 'Servidores / VMs por compartimento', icon: '🖥️', desc: 'VMs ligadas/desligadas, CPU e memória, SO, ambientes, compartimentos e ciclo de vida do SO', order: 61,
+    label: 'Servidores / VMs — painel', icon: '🖥️', desc: 'VMs ligadas/desligadas, CPU e memória, SO, ambientes, compartimentos e ciclo de vida do SO', order: 61,
     empty: () => ({ origin: '', provider: '', providerLabel: '', period: '', vms: [] }), isEmpty: (d) => !(d.vms || []).length,
     emptyText: 'Sem dados ainda. Use 🔄 Sincronizar com "🖥️ Servidores" marcado.',
     show: [['kpis', 'Indicadores'], ['grupos', 'VMs por compartimento'], ['so', 'Sistemas operacionais'], ['ambientes', 'Ambientes'], ['suporte', 'Ciclo de vida do SO'], ['resumo', 'Resumo (VMs ligadas/desligadas)']],
@@ -731,7 +731,7 @@
     sync: (d) => ({ providers: d.provider ? [d.provider] : [], kinds: ['servers'] }), html: vmHtml, word: vmWord
   });
   panel('object-storage', {
-    label: 'Object Storage por compartimento', icon: '🪣', desc: 'Buckets e volume armazenado por compartimento/grupo', order: 63,
+    label: 'Object Storage — painel', icon: '🪣', desc: 'Buckets e volume armazenado por compartimento/grupo', order: 63,
     empty: () => ({ origin: '', provider: '', providerLabel: '', period: '', buckets: [] }), isEmpty: (d) => !(d.buckets || []).length,
     emptyText: 'Sem dados ainda. Use 🔄 Sincronizar com "💾 Storage" marcado.',
     show: [['kpis', 'Indicadores'], ['grupos', 'Buckets por compartimento'], ['volume', 'Distribuição do volume'], ['nota', 'Destaque do volume']],
@@ -741,7 +741,7 @@
     sync: (d) => ({ providers: d.provider ? [d.provider] : [], kinds: ['storage'] }), html: osHtml, word: osWord
   });
   panel('backup-panel', {
-    label: 'Backup por compartimento', icon: '🛡️', desc: 'Políticas de backup (ou backups do mês) por compartimento/grupo', order: 64,
+    label: 'Backup — painel', icon: '🛡️', desc: 'Políticas de backup (ou backups do mês) por compartimento/grupo', order: 64,
     empty: () => ({ origin: '', provider: '', providerLabel: '', period: '', policies: [], jobs: [], resumo: '' }), isEmpty: (d) => !(d.policies || []).length && !(d.jobs || []).length,
     emptyText: 'Sem dados ainda. Use 🔄 Sincronizar com "🗄️ Backup" marcado.',
     show: [['kpis', 'Indicadores'], ['grupos', 'Distribuição por compartimento'], ['resumo', 'Resumo']],

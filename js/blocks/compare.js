@@ -8,7 +8,7 @@
  *   manual: [{ label, prev, cur }],       ← linhas digitadas à mão
  *   showChart, chartKind ('column'|'bar' — linha não serve para dois meses; valores antigos 'line' viram colunas), showTable, hideUnchanged, hideIfNoDiff, showChanges (lista o que entrou/saiu)
  *   look, accent,                         ← estilo e cor (os mesmos dos painéis: panel-styles.js); sem look = Clássico (books antigos)
- *   order ('book'|'change'), tones ('auto'|'flat'), groupMenu, showKpis,
+ *   order ('priority'|'change'|'menu'; 'book' = nome antigo do padrão, vale como prioridade; sem valor = 'menu'), tones ('auto'|'flat'), groupMenu, showKpis,
  *   tone: { idDaMétrica: 'up'|'down'|'flat' } ← cor escolhida na métrica (aumentar é bom | é ruim | sem cor); nas linhas manuais fica em manual[i].tone
  * }
  * Métricas automáticas: quantidade de linhas de cada planilha, valores numéricos de indicadores (KPI)
@@ -185,7 +185,9 @@
   const weight = (r) => (r.prevMissing || !r.diff ? -1 : !r.prev ? 1e9 + Math.abs(r.diff) : Math.abs(r.diff / r.prev));
   function visibleRows(d, state) {
     const rows = rowsOf(d, state).filter((r) => !(d.hideUnchanged && r.diff === 0));
-    return d.order === 'change' ? rows.map((r, i) => [r, i]).sort((a, b) => weight(b[0]) - weight(a[0]) || a[1] - b[1]).map((x) => x[0]) : rows;
+    const o = orderOf(d); if (o === 'menu') return rows;
+    const lv = (r) => (o === 'priority' ? levelOf(r, d) : 0);
+    return rows.map((r, i) => [r, i]).sort((a, b) => lv(a[0]) - lv(b[0]) || weight(b[0]) - weight(a[0]) || a[1] - b[1]).map((x) => x[0]);
   }
   const curLabel = (state) => { const m = (state || BT.store.state).meta || {}; return m.mes && m.ano ? label(m.mes, m.ano) : 'Atual'; };
 
@@ -204,6 +206,12 @@
     const p = pickOf(r, d); if (p === 'flat' || (!p && d && d.tones === 'flat')) return 'flat';
     return (r.diff > 0) !== (p ? p === 'down' : worse(r)) ? 'good' : 'bad';
   }
+  // ordem de prioridade: piorou → mudou sem ser bom nem ruim → melhorou → igual (dentro de cada um, a maior mudança primeiro)
+  const LEVELS = [['Precisa de atenção', 'bad'], ['Mudou', 'flat'], ['Melhorou', 'good'], ['Sem mudança', 'same']];
+  /** Posição em LEVELS. Olha o sentido da métrica, mesmo com "Uma cor só" (que é só a cor). */
+  function levelOf(r, d) { if (r.prevMissing || !r.diff) return 3; const t = toneOf(r, { tone: d && d.tone }); return t === 'bad' ? 0 : t === 'good' ? 2 : 1; }
+  const ORDERS = [['priority', '🚩 Por prioridade'], ['change', '↕️ Maior mudança'], ['menu', '📘 Sequência das seções']];
+  const orderOf = (d) => (d.order === 'book' ? 'priority' : d.order === 'priority' || d.order === 'change' ? d.order : 'menu');
   const pctNum = (r) => { const p = Math.round((r.diff / Math.abs(r.prev)) * 1000) / 10; return p ? `${p > 0 ? '+' : ''}${nf(p)}%` : ''; }; // menos de 0,05%: só a diferença
   const pctOf = (r) => (r.prevMissing || !r.diff ? '' : !r.prev ? 'novo' : !r.cur ? 'zerou' : pctNum(r));
   const diffTxt = (r) => (r.prevMissing ? 'sem dado antes' : r.diff > 0 ? `▲ +${nf(r.diff)}` : r.diff < 0 ? `▼ ${nf(r.diff)}` : '= sem mudança');
@@ -226,6 +234,7 @@
   const shortLabel = (r) => ((r.where && r.label.startsWith(r.where) ? r.label.slice(r.where.length).replace(/^ › /, '') : r.label).replace(/ \(itens\)$/, '') || (r.where ? r.where.split(' › ').pop() : r.label));
 
   /** Linhas exibidas no book (com o nome curto) e os rótulos dos dois meses — usado pela apresentação. */
+  BT.blocks.compareOrders = ORDERS;
   BT.blocks.compareRows = (d, state) => ({ rows: visibleRows(d, state).map((r) => Object.assign({}, r, { short: shortLabel(r), tone: toneOf(r, d) })), prevLabel: (d.prev && d.prev.label) || 'Anterior', curLabel: curLabel(state), summary: summaryText, all: rowsOf(d, state), weight });
   function chartSvg(d, rows, state, width = 640) {
     const r = rows.filter((x) => x.prev || x.cur).slice(0, 14);
@@ -248,8 +257,9 @@
   const kit = () => BT.blocks.infra && BT.blocks.infra.kit;
   const lookOf = (d) => (kit() ? kit().lookOf(DEF, d) : 'classico');
   const menuOf = (r) => (r.manual ? 'Linhas manuais' : String(r.where || '').split(' › ')[0] || 'Outros');
-  /** [[menu, linhas]] na ordem em que aparecem; um grupo só (sem título) quando não há o que separar. */
+  /** [[título, linhas, nível]]: por prioridade (nível), por menu do book, ou um grupo só (sem título) quando não há o que separar. */
   function groupsOf(d, rows) {
+    if (orderOf(d) === 'priority') return LEVELS.map(([t, k], i) => [t, rows.filter((r) => levelOf(r, d) === i), k]).filter((g) => g[1].length);
     if (d.groupMenu === false || d.order === 'change') return [['', rows]];
     const m = new Map(); rows.forEach((r) => { const k = menuOf(r); m.set(k, (m.get(k) || []).concat(r)); });
     return m.size > 1 ? [...m] : [['', rows]];
@@ -265,18 +275,20 @@
     const chg = (r) => { const c = chips(r); return c ? `<div class="cmx-c">${c}</div>` : ''; };
     const name = (r, menu) => { const p = place(r, menu), t = shortLabel(r); return `<div class="cmx-n"><b>${E(t)}</b>${p && p !== t ? `<small>${p}</small>` : ''}</div>`; };
     const legend = `<div class="cmx-lg"><span><i class="p"></i>${E(pl)}</span><span><i></i>${E(cl)}</span></div>`;
+    const dot = (lv) => (lv ? `<i class="cmx-lv ${lv}"></i>` : '');
     let body = '';
     if (d.showTable !== false) {
       if (look === 'compacto') {
         const ch = rows.filter((r) => r.diff), rest = rows.length - ch.length;
-        body = `<div class="cmx-mini">${ch.map((r) => `<div><b>${E(shortLabel(r))}</b><span>${prevTxt(r)} → ${nf(r.cur)}</span>${badge(r)}</div>`).join('')}</div>${rest ? `<div class="pst-more">${rest} ${rest === 1 ? 'indicador' : 'indicadores'} sem mudança</div>` : ''}`;
+        body = `<div class="cmx-mini">${ch.map((r) => `<div class="${toneOf(r, d)}"><b>${E(shortLabel(r))}</b><span>${prevTxt(r)} → <b>${nf(r.cur)}</b></span>${badge(r)}</div>`).join('')}</div>${rest ? `<div class="pst-more">${rest} ${rest === 1 ? 'indicador' : 'indicadores'} sem mudança</div>` : ''}`;
       } else if (look === 'mosaico') {
-        const n = rows.length, per = n <= 3 ? n : n % 4 === 0 || n === 7 ? 4 : n % 3 !== 1 ? 3 : n % 2 === 0 ? 2 : 3;
-        body = `${legend}<div class="cmx-cards" style="--n:${per}">${rows.map((r) => `<div class="cmx-card ${toneOf(r, d)}">${name(r)}<div class="cmx-big"><strong>${nf(r.cur)}</strong><span>antes ${prevTxt(r)}</span></div>${badge(r)}${bars(r)}${chg(r)}</div>`).join('')}</div>`;
+        const cards = (l) => { const n = l.length, per = n <= 3 ? Math.max(n, 2) : n % 4 === 0 || n === 7 ? 4 : n % 3 !== 1 ? 3 : n % 2 === 0 ? 2 : 3;
+          return `<div class="cmx-cards" style="--n:${per}">${l.map((r) => `<div class="cmx-card ${toneOf(r, d)}">${name(r)}<div class="cmx-big"><strong>${nf(r.cur)}</strong><span>antes ${prevTxt(r)}</span></div>${badge(r)}${bars(r)}${chg(r)}</div>`).join('')}</div>`; };
+        body = legend + (orderOf(d) === 'priority' ? groupsOf(d, rows).map(([t, l, lv]) => `<div class="cmx-cards-h">${dot(lv)}${E(t)} <em>${l.length}</em></div>${cards(l)}`).join('') : cards(rows));
       } else if (look === 'executivo') {
-        body = groupsOf(d, rows).map(([menu, l]) => `<table class="cmx-t"><thead><tr><th>${E(menu || 'Indicador')}</th><th>${E(pl)}</th><th>${E(cl)}</th><th>Variação</th></tr></thead><tbody>${l.map((r) => `<tr><td>${name(r, menu)}${chg(r)}</td><td>${prevTxt(r)}</td><td><b>${nf(r.cur)}</b></td><td>${badge(r)}</td></tr>`).join('')}</tbody></table>`).join('');
+        body = groupsOf(d, rows).map(([menu, l, lv]) => `<table class="cmx-t"><thead><tr><th>${dot(lv)}${E(menu || 'Indicador')}</th><th class="m"></th><th>${E(pl)}</th><th>${E(cl)}</th><th>Variação</th></tr></thead><tbody>${l.map((r) => `<tr><td>${name(r, lv ? '' : menu)}${chg(r)}</td><td class="m">${bars(r)}</td><td>${prevTxt(r)}</td><td><b>${nf(r.cur)}</b></td><td>${badge(r)}</td></tr>`).join('')}</tbody></table>`).join('');
       } else {
-        body = legend + groupsOf(d, rows).map(([menu, l]) => `<div class="pst-box cmx-g">${menu ? `<div class="pst-h">${E(menu)}</div>` : ''}${l.map((r) => `<div class="cmx-r">${name(r, menu)}${bars(r)}<div class="cmx-x"><span>${prevTxt(r)}</span> → <b>${nf(r.cur)}</b></div>${badge(r)}${chg(r)}</div>`).join('')}</div>`).join('');
+        body = legend + groupsOf(d, rows).map(([menu, l, lv]) => `<div class="pst-box cmx-g">${menu ? `<div class="pst-h">${dot(lv)}${E(menu)}${lv ? ` <em>${l.length}</em>` : ''}</div>` : ''}${l.map((r) => `<div class="cmx-r">${name(r, lv ? '' : menu)}${bars(r)}<div class="cmx-x"><span>${prevTxt(r)}</span> → <b>${nf(r.cur)}</b></div>${badge(r)}${chg(r)}</div>`).join('')}</div>`).join('');
       }
     }
     if (d.showChart !== false && look !== 'compacto') body += `<div class="pst-box cmx-ch">${chartSvg(d, rows, state, 640)}</div>`;
@@ -349,12 +361,14 @@
       kindBox.hidden = d.showChart === false;
       const lookBox = h('div');
       const drawLook = () => lookBox.replaceChildren(...(kit() ? [kit().lookEditor(DEF, d, () => { drawLook(); styledOpts.hidden = lookOf(d) === 'classico'; save(); })] : []));
-      const styledOpts = h('div', { hidden: lookOf(d) === 'classico' }, O.group('No estilo escolhido', [chk('showKpis', 'Totais no topo', true), chk('groupMenu', 'Separar por menu do book', true)]));
+      const menuChk = chk('groupMenu', 'Separar por menu do book', true); menuChk.hidden = orderOf(d) !== 'menu';
+      const styledOpts = h('div', { hidden: lookOf(d) === 'classico' }, O.group('No estilo escolhido', [chk('showKpis', 'Totais no topo', true), menuChk]));
       drawLook();
       const opts = h('div', {}, [
         O.group('Mostrar no book', [chk('showChart', '📊 Gráfico', true), chk('showTable', '📋 Lista de variação', true), chk('showChanges', '↕️ Listar o que entrou e saiu', true)]),
         kindBox, styledOpts,
-        O.group('Ordem', O.radios([['book', 'Como no book'], ['change', 'Maior mudança primeiro']], d.order === 'change' ? 'change' : 'book', (v) => { d.order = v; save(); })),
+        O.group('Ordem da lista', O.radios(ORDERS, orderOf(d), (v) => { d.order = v; menuChk.hidden = v !== 'menu'; save(); }),
+          [h('div', { class: 'cx-help' }, [h('b', {}, 'Por prioridade: '), 'primeiro o que piorou, depois o que só mudou, o que melhorou e, no fim, o que ficou igual. ', h('b', {}, 'Maior mudança: '), 'pela porcentagem, sem separar bom de ruim. ', h('b', {}, 'Sequência das seções: '), 'na mesma ordem dos menus deste book.'])]),
         O.group('Cores da variação', O.radios([['auto', 'Verde = melhorou, vermelho = piorou'], ['flat', 'Uma cor só']], d.tones === 'flat' ? 'flat' : 'auto', (v) => { d.tones = v; save(); }),
           [h('div', { class: 'cx-help' }, 'Em cada métrica, linha manual ou campo adicional abaixo dá para escolher se subir é bom, ruim ou sem cor. Essa escolha vem antes desta opção e continua depois de sincronizar.')]),
         O.group('Quando não houver mudança', [chk('hideUnchanged', 'Ocultar itens sem mudança'), chk('hideIfNoDiff', 'Não mostrar o comparativo no book')])]);

@@ -470,7 +470,14 @@
             // bloco novo sem anterior: opções padrão da equipe
             fresh.forEach((b) => { if (b.type === 'score' && !b.data.show && BT.data.defaults) BT.data.defaults.applyToBlock(b); });
             fresh.forEach((b) => { if (b.type === 'topology' && prev && prev.type === 'topology') delete b.data.styleByUser; }); // já estava no book: sincronizar não troca o estilo
-            fresh.forEach((b) => { if (b.type === 'topology' && prev && prev.type === 'topology') ['title', 'hidden', 'extra', 'layout', 'areas', 'views', 'hide', 'nodeIcons', 'hiddenNodes', 'showPeering', ...(prev.data.styleByUser ? ['style', 'styleByUser', 'showSubnets', 'showGateways'] : [])].forEach((k) => { if (prev.data[k] !== undefined) b.data[k] = prev.data[k]; }); });
+            // o que foi feito à mão continua; o que estava oculto volta a aparecer, a não ser que se peça para manter
+            fresh.forEach((b) => {
+              if (b.type !== 'topology' || !prev || prev.type !== 'topology') return;
+              const keep = it.how === 'keep' || (it.how !== 'replace' && !!prev.data.syncKeep);
+              ['title', 'hidden', 'extra', 'layout', 'bends', 'areas', 'views', 'hide', 'nodeIcons', 'hiddenNodes', 'showPeering', 'pathOff', 'pathLines', 'linkLook', 'zone', 'zoneView', 'zoneFree', 'showGateways', ...(prev.data.styleByUser ? ['style', 'styleByUser', 'showSubnets'] : [])]
+                .forEach((k) => { if (prev.data[k] !== undefined) b.data[k] = prev.data[k]; });
+              if (keep) b.data.syncKeep = true; else BT.blocks.topo.showAll(b.data);
+            });
             sec.blocks.splice(at, 0, ...fresh);
           }
           if (it.kind === 'image') {
@@ -582,6 +589,16 @@
       return sel;
     }
 
+    /** Topologia que já está no book com itens ocultos: mostrar tudo (padrão) ou manter o que foi ocultado. */
+    function topoHow(it) {
+      if (!it.blocks.some((b) => b.type === 'topology')) return null;
+      let old = null; T.groups.forEach((g) => g.sections.forEach((s) => s.blocks.forEach((b) => { if (b.type === 'topology' && b.data && b.data.origin === it.origin) old = old || b.data; })));
+      const n = old ? BT.blocks.topo.offCount(old) : 0; if (!n) return null;
+      if (it.how !== 'keep' && it.how !== 'replace') it.how = old.syncKeep ? 'keep' : 'replace';
+      return h('select', { class: 'inp inp-sm', title: 'O que você acrescentou no desenho (equipamentos, áreas, ícones) continua nos dois casos', onchange: (e) => (it.how = e.target.value) },
+        [['replace', 'Substituir e mostrar tudo'], ['keep', `Manter oculto o que ocultei (${n})`]].map(([k, l]) => h('option', { value: k, selected: k === it.how }, l)));
+    }
+
     function draw() {
       body.innerHTML = '';
       // dados da capa
@@ -635,7 +652,7 @@
           type = it.kind === 'image' ? 'Imagem' : 'Texto'; dest = destSelect(it); how = it.kind === 'image' ? 'Adicionar' : 'Substituir texto';
         } else if (it.kind === 'blocks') {
           type = it.blocks.map((b) => BT.blocks.get(b.type)?.label || b.type).filter((v, i, a) => a.indexOf(v) === i).join(' + ');
-          prov = BT.data.providers[it.provider]?.label || ''; dest = destSelect(it); how = 'Atualizar'; count = `${it.blocks.length} bloco(s)`;
+          prov = BT.data.providers[it.provider]?.label || ''; dest = destSelect(it); how = topoHow(it) || 'Atualizar'; count = `${it.blocks.length} bloco(s)`;
         } else if (it.kind === 'clear') { type = 'Planilha'; prov = BT.data.providers[it.provider]?.label || ''; dest = it.destTitle; how = 'Esvaziar'; count = '0'; }
         else if (it.kind === 'logo') { type = 'Logo do cliente'; dest = 'Capa'; }
         else if (it.kind === 'manifest') { type = 'Dados da capa'; dest = 'Capa'; }

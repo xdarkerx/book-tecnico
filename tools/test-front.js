@@ -203,6 +203,12 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
 // ── Painéis de storage e backup (js/blocks/infra-panel.js) ──
 {
   load('providers.js', 'data'); load('badges.js', 'data'); load('table.js'); load('panel-styles.js'); load('infra-panel.js'); load('panels-extra.js');
+  { const M = (label, prev, cur, tone) => ({ label, prev: String(prev), cur: String(cur), tone }), rows = [M('Hosts', 10, 11, 'up'), M('Igual', 5, 5), M('Falhas', 2, 3, 'down'), M('Neutro', 1, 9, 'flat'), M('Alertas', 1, 9, 'down'), M('Bons', 1, 5, 'up')];
+    const names = (order, tones) => BT.blocks.compareRows({ order, tones, prev: { label: 'x', metrics: {} }, manual: rows }, { groups: [], meta: {} }).rows.map((r) => r.label).join();
+    assert.strictEqual(names('priority'), 'Alertas,Falhas,Neutro,Bons,Hosts,Igual'); assert.strictEqual(names('priority', 'flat'), names('priority')); assert.strictEqual(names('book'), names('priority'));
+    assert.strictEqual(names('menu'), rows.map((r) => r.label).join()); assert.strictEqual(names(undefined), names('menu'));
+    const html = BT.blocks.get('compare').render({ data: { look: 'destaque', order: 'priority', prev: { label: 'x', metrics: {} }, manual: rows, showChart: false } }, { state: { groups: [], meta: {} } });
+    const at = ['Precisa de atenção', 'Alertas', 'Mudou', 'Neutro', 'Melhorou', 'Sem mudança', 'Igual'].map((t) => html.lastIndexOf(t)); assert.ok(at.every((x) => x > 0)); ok('comparativo mensal: ordem por prioridade (piorou, mudou, melhorou, igual)'); }
   const I = B.infra;
   assert.deepStrictEqual([I.toGB('24,16 TB'), I.toGB('797,8 GB'), I.toGB('1.234,5 GB'), I.toGB('512 MB'), I.toGB('120 GB'), I.toGB('')], [24160, 797.8, 1234.5, 0.512, 120, 0]); ok('painéis: tamanhos "24,16 TB" / "1.234,5 GB" / "512 MB" em GB');
   // Object Storage: só os buckets entram (volumes não), agrupados por compartimento
@@ -231,10 +237,10 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   assert.deepStrictEqual(['1,234.5 GB', '1.234,5 GB', '2.048.000 MB', '24,2 TB', '12.5 GB', '1,5 TB', '900 GiB'].map((s) => Math.round(I.toGB(s) * 10) / 10), [1234.5, 1234.5, 2048, 24200, 12.5, 1500, 900]);
   const vmFT = B.infra.fromTable.FROM['vm-panel'].build([{ name: 'a', cpu: '1,234.5', ram: '1.024,0 GB', status: 'running' }], 'aws', {});
   assert.strictEqual(vmFT.vms[0].cpu, 1234.5); assert.strictEqual(vmFT.vms[0].ram, 1024); ok('painéis: números com "." e "," nos dois formatos (pt-BR e inglês)');
-  assert.strictEqual(defs['storage-health'].label, 'NAS / SAN — Resumo'); assert.ok(defs['storage-health'].order > defs['backup-panel'].order && defs['storage-health'].order < 80); // logo abaixo do Backup por compartimento
-  assert.strictEqual(defs['vm-panel'].label, 'Servidores / VMs por compartimento');
+  assert.strictEqual(defs['storage-health'].label, 'NAS / SAN — painel'); assert.ok(defs['storage-health'].order > defs['backup-panel'].order && defs['storage-health'].order < 80); // logo abaixo do Backup por compartimento
+  assert.deepStrictEqual(['vm-panel', 'object-storage', 'backup-panel'].map((k) => defs[k].label), ['Servidores / VMs — painel', 'Object Storage — painel', 'Backup — painel']);
   assert.ok(/Servidores \/ VMs por Compartimento/.test(defs['vm-panel'].render({ data: I.vms([{ hostname: 'x', group: 'PRD' }], 'oci', {}) }, {})) && /Servidores \/ VMs por Cluster/.test(defs['vm-panel'].render({ data: I.vms([{ hostname: 'x', group: 'c1' }], 'vmware', {}) }, {})));
-  ok('painéis: "NAS / SAN — Resumo" logo abaixo do Backup por compartimento e "Servidores / VMs por compartimento" (cluster, VPC… conforme a cloud)');
+  ok('painéis: nomes no menu de blocos (“— painel”) e NAS / SAN logo abaixo do Backup');
   // vCenter sem nada no período: só "Sem agendamento" e snapshot → sem painel de backup
   assert.strictEqual(I.backup([{ Item: 'vCenter Server (VCSA)', 'Situação': 'Sem agendamento', 'Frequência': '—' }, { Item: 'vm1 — snapshot "x"', 'Situação': 'Snapshot (não é backup)' }, { Item: 'vCenter — agendamento 1', 'Situação': 'Desativado' }], 'vmware', {}), null);
   assert.ok(I.backup([{ Item: 'vCenter Server (VCSA)', 'Situação': 'Sem agendamento' }, { Item: 'vCenter — backup', 'Situação': 'OK' }], 'vmware', {})); ok('painéis: sem política nem backup no período não cria o painel de backup');
@@ -504,6 +510,13 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
 // topologia de rede: redes, hub, internet e on-prem no SVG; vazio some do book; redes ocultas saem do desenho
 {
   const T = BT.blocks.get('topology');
+  { // tudo à vista de novo; redes sem posição guardada voltam às posições automáticas
+    const TP = BT.blocks.topo, net = (id) => ({ id, name: id, cidr: '10.0.0.0/24', subnets: [], gateways: [] });
+    const mk = () => ({ provider: 'oci', style: 'free', styleByUser: true, hidden: ['a', 'b'], hiddenNodes: ['h1', 'root'], hide: { auto: true }, pathOff: ['nat'], showGateways: false, layout: { fw: { x: 5, y: 5 } }, extra: { items: [{ id: 'fw', kind: 'firewall', name: 'FW' }], links: [], icons: [] }, model: { networks: [net('a'), net('b')], hubs: [{ id: 'h1', type: 'DRG', name: 'drg' }], links: [{ a: 'a', b: 'h1', type: 'attach' }] } });
+    const d = mk(); assert.strictEqual(TP.offCount(d), 7); TP.showAll(d);
+    assert.strictEqual(JSON.stringify([TP.offCount(d), d.hidden, d.hiddenNodes, d.hide, d.layout, d.extra.items.length]), JSON.stringify([0, [], undefined, undefined, {}, 1]).replace(/undefined/g, 'null'));
+    const k = mk(); k.layout = { a: { x: 1, y: 1 }, b: { x: 2, y: 2 } }; TP.showAll(k); assert.strictEqual(k.layout.a.x, 1, 'posições guardadas continuam');
+    const e = mk(); e.extra.items = []; assert.ok(/2 redes desta cloud estão ocultas/.test(TP.svg(e, 760))); ok('topologia: reiniciar exibição mostra tudo e mantém o que foi feito à mão'); }
   const d = { title: 'Topologia', provider: 'aws', model: { networks: [{ id: 'a', name: 'vpc-prd', cidr: '10.0.0.0/16', subnets: [{ name: 'pub', cidr: '10.0.1.0/24', public: true }], gateways: [{ type: 'Internet GW', name: '' }] }, { id: 'b', name: 'vpc-hml', cidr: '10.1.0.0/16', subnets: [], gateways: [] }],
     hubs: [{ id: 'tgw', type: 'Transit Gateway', name: 'tgw-core' }], links: [{ a: 'a', b: 'internet', type: 'internet' }, { a: 'b', b: 'tgw', type: 'attach' }, { a: 'tgw', b: 'onprem', type: 'vpn', label: 'VPN · matriz' }] } };
   // zona da cloud (padrão das clouds): saídas dentro da zona, Internet e on-premises fora; sem rotas, caminho pelos gateways
@@ -568,6 +581,19 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   const only = T.svg({ model: { networks: [] }, extra: { items: [{ id: 'x', kind: 'router', name: 'R1' }, { id: 'y', kind: 'branch', name: 'Filial' }], links: [{ a: 'x', b: 'y', type: 'mpls', label: 'MPLS' }] } });
   assert.ok(only.includes('>R1<') && only.includes('>Filial<') && / C[\d.]+,[\d.]+ [\d.]+,[\d.]+ /.test(only) && !/Sem redes/.test(only));
   assert.ok(!T.isEmpty({ data: { model: { networks: [] }, extra: { items: [{ id: 'x', kind: 'router' }] } } }));
+  { // linha, cor e seta das ligações
+    const TP = BT.blocks.topo, two = (l, o) => Object.assign({ kind: 'diagram', style: 'free', styleByUser: true, layout: { x: { x: 0, y: 0 }, y: { x: 400, y: 0 } }, extra: { items: [{ id: 'x', kind: 'router', name: 'R1' }, { id: 'y', kind: 'branch', name: 'Filial' }], icons: [], links: [Object.assign({ id: 'k', a: 'x', b: 'y', type: 'line' }, l)] } }, o);
+    const tips = (l) => [...T.svg(two(l)).matchAll(/class="topo-arrow" d="M([\d.-]+),/g)].map((m) => Math.round(Number(m[1])));
+    assert.deepStrictEqual([tips({}), tips({ arrow: 'to' }), tips({ arrow: 'from' }), tips({ arrow: 'both' }), tips({ arrow: 'to', a: 'y', b: 'x' }), tips({ arrow: 'x"><script>' })].map((x) => x.join()), ['', '400', '132', '400,132', '132', '']);
+    const s1 = T.svg(two({ line: 'dash', color: '#ffcc00', arrow: 'to', label: 'fluxo' }));
+    assert.ok(/stroke="#ffcc00" stroke-width="2" stroke-dasharray="7 5"/.test(s1) && />fluxo</.test(s1) && !/fill="#ffcc00">fluxo/.test(s1) && !/NaN|undefined/.test(s1), 'texto do rótulo legível');
+    assert.ok(!/onload|script/.test(T.svg(two({ color: '"><script>', line: 'constructor' }))) && !/Só a linha/.test(T.svg(two({}))));
+    const old = two({ type: 'vpn' }), b4 = T.svg(old); assert.ok(/>VPN</.test(b4) && /stroke="#c23b6c"/.test(b4)); TP.toLine(old.extra.links[0]);
+    assert.strictEqual(JSON.stringify([old.extra.links[0].type, old.extra.links[0].line, old.extra.links[0].color, old.extra.links[0].label]), JSON.stringify(['line', 'dash', '#c23b6c', 'VPN'])); assert.ok(/>VPN</.test(T.svg(old)));
+    const auto = Object.assign({}, d, { hidden: [], style: 'free', styleByUser: true }); assert.ok(!/topo-arrow/.test(T.svg(auto)));
+    const key = (T.svg(auto, 900, { editor: true }).match(/data-bend="([^"]+)"/) || [])[1]; assert.ok(key); const withLook = T.svg(Object.assign({}, auto, { linkLook: { [key]: { arrow: 'to', color: '#123456' } } }));
+    assert.ok((withLook.match(/topo-arrow/g) || []).length === 1 && /stroke="#123456"/.test(withLook)); const gone = Object.assign({}, auto, { linkLook: { [key]: { arrow: 'to', off: true } } }); assert.ok(!/topo-arrow/.test(T.svg(gone)) && !T.svg(gone, 900, { editor: true }).includes(`data-bend="${key}"`)); assert.strictEqual(TP.offCount(gone), 1); TP.showAll(gone); assert.strictEqual(JSON.stringify([TP.offCount(gone), gone.linkLook]), JSON.stringify([0, { [key]: { arrow: 'to' } }]));
+    assert.deepStrictEqual(['to', 'from', 'both', undefined].map((a) => String(TP.flipArrow({ arrow: a }).arrow)), ['from', 'to', 'both', 'undefined']); ok('topologia: linha, cor e seta nas ligações manuais e automáticas; ligação antiga mantém a aparência'); }
   ok('topologia só com itens manuais (sem sincronizar): desenha os itens ligados e o bloco não some do book');
   // modo livre (arrastar): posição gravada vale, as ligações acompanham, o editor marca os nós e o book não
   {
@@ -1015,7 +1041,7 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     assert.strictEqual(sh.kpis.length, 5);
     assert.strictEqual(D.summarize({ title: 'x' }, [{ type: 'vm-panel', data: { show: {}, vms: [] } }], ctx0).kpis.length, 0, 'painel vazio não vira indicadores zerados'); assert.ok(sh.insights.some((i) => i.tone === 'risk' && /nas1/.test(i.title)));
     const two = D.summarize({ title: 'Storage' }, [bkp, { type: 'storage-health', data: { show: {}, devices: [{ name: 'nas1', pct: 50 }] } }], ctx0);
-    assert.deepStrictEqual(J([two.kpis.map((k) => k.label), two.extra.length, two.extra[0].title, two.extra[0].kpis.length]), [['Políticas configuradas', 'Agendamentos'], 1, 'NAS / SAN — Resumo', 4]);
+    assert.deepStrictEqual(J([two.kpis.map((k) => k.label), two.extra.length, two.extra[0].title, two.extra[0].kpis.length]), [['Políticas configuradas', 'Agendamentos'], 1, 'NAS / SAN', 4]);
     ok('apresentação: painéis (backup, NAS…) mostram os mesmos indicadores, distribuição e resumo do book');
     // operações: os itens de Incidentes / Melhorias / Próximos passos são listados (com selo de status)
     const ops = (title, cols, rows) => D.summarize({ title }, [{ type: 'table', data: { columns: cols.map((name) => ({ name })), rows } }], ctx0);

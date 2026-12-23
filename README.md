@@ -698,7 +698,8 @@ desenho*; **Ctrl+Z** desfaz a limpeza.
 **🧩 Topologia livre (backup, VMs…).** Bloco à parte, sem redes da cloud: um desenho de arrastar para mostrar o fluxo
 de backup, as VMs de um host, uma aplicação… Tem, além dos equipamentos da topologia de rede, **VM**, **host /
 hypervisor**, **servidor de backup**, **repositório de backup**, **fita / LTO**, **bucket / storage em cloud** e **banco
-de dados**, e as ligações **💾 Backup** e **🔁 Replicação / cópia**. Usa o mesmo editor (áreas, ligar puxando, desfazer,
+de dados**. As ligações não têm tipo (VPN, MPLS…): você escolhe a **linha** (direta, tracejada ou pontilhada), a **cor**, a
+**seta** e um rótulo opcional. Usa o mesmo editor (áreas, ligar puxando, desfazer,
 zoom, ícones próprios).
 
 **Copiar o book para o mês seguinte.** Copiando tudo, as topologias vêm exatamente como estão. Copiando *só a
@@ -721,6 +722,12 @@ desenho automático como ponto de partida:
 - **Ligar puxando:** o item selecionado mostra quatro bolinhas; puxe uma até outro item. *🔗 Ligar a…* continua como
   alternativa (selecione, clique no botão e depois no destino).
 - **Editar a ligação no desenho:** clique na linha ou no rótulo para trocar o tipo, o rótulo, inverter ou excluir.
+- **Linha, cor e seta:** no mesmo balão, a linha pode ser direta, tracejada ou pontilhada, com qualquer cor, e o fluxo (seta) aponta
+  para o destino, para a origem ou para os dois lados. **— Sem fluxo** tira a seta, **⇄ Inverter** vira a seta para o outro
+  lado e **🗑️ Excluir** apaga a ligação (as automáticas saem do desenho e voltam com *👀 Reiniciar exibição* ou na próxima
+  sincronização). Ligação nova já nasce apontando de quem você puxou para onde soltou.
+  Vale também para as ligações automáticas da topologia de rede (clique na linha); a escolha continua depois de sincronizar.
+  Trocar o **tipo** volta a linha e a cor para as do tipo.
 - **Mover uma ligação:** arraste a linha (ou o rótulo) pelo meio, inclusive as automáticas (rede → hub, saídas,
   túneis): ela passa a curvar pelo ponto escolhido. Duplo clique na linha (ou clique direito › *↺ Endireitar*) volta ao
   traçado automático; *↺ Reorganizar* endireita todas.
@@ -748,7 +755,7 @@ desenho automático como ponto de partida:
     nos itens, **🗑️ Remover**. Para voltar: botão direito no vazio › *Mostrar ocultos* (ou Ctrl+Z);
   - *com vários selecionados:* trocar o ícone de todos, criar área em volta, duplicar e remover;
   - *numa área:* título e cor, selecionar o que está dentro, adicionar equipamento dentro e excluir;
-  - *numa ligação:* tipo e rótulo, inverter o sentido, trocar o tipo rápido e excluir.
+  - *numa ligação:* linha, cor e rótulo, inverter o fluxo, sem fluxo, trocar o tipo ou a linha e excluir.
 - **👁 Camadas:** esconde ou mostra tipos inteiros de itens: *equipamentos*, *redes/hubs/cloud*, *ligações
   automáticas*, *ligações manuais*, *rótulos das ligações*, *áreas* e *legendas*. Vale no editor e no book (PDF, Word,
   HTML e apresentação). O botão mostra quantas camadas estão escondidas; *Mostrar tudo* volta todas.
@@ -783,10 +790,10 @@ já trazem esses dados): marque-os na revisão ou adicione o bloco depois pela l
 
 | Painel | De onde vem | Onde fica |
 |---|---|---|
-| **Object Storage — distribuição por compartimento** | **💾 Storage** da cloud (buckets): quantidade de buckets, volume total, compartimentos, regiões, buckets por compartimento, rosca do volume e buckets com/sem consumo | Storage da cloud |
-| **Servidores / VMs por compartimento** | **🖥️ Servidores** da cloud: OCPUs/vCPUs, memória, compartimentos, SO sem suporte, VMs por compartimento, sistemas operacionais, ambientes e ciclo de vida do SO | Servidores da cloud |
-| **Backup — visão consolidada** | **🗄️ Backup** da cloud: políticas por compartimento, agendamentos incrementais e Full (ou, sem políticas, os backups do mês com concluídos e falhas). Sem política nem backup no período, o painel não é criado | Backup da cloud |
-| **NAS / SAN — Resumo** (Storage on-premises) | Conexão **🗄️ Storage (SNMP)**: equipamentos, localidades, saúde do parque, origem dos pontos de atenção, capacidade crítica (uso ≥ 80%), pontos críticos e aviso de firmware. Vem marcado na sincronização | Storage Físico › SAN / NAS / On-Premises — ou a seção onde o painel já estiver (ex.: NAS) |
+| **Object Storage — painel** | **💾 Storage** da cloud (buckets): quantidade de buckets, volume total, compartimentos, regiões, buckets por compartimento, rosca do volume e buckets com/sem consumo | Storage da cloud |
+| **Servidores / VMs — painel** | **🖥️ Servidores** da cloud: OCPUs/vCPUs, memória, compartimentos, SO sem suporte, VMs por compartimento, sistemas operacionais, ambientes e ciclo de vida do SO | Servidores da cloud |
+| **Backup — painel** | **🗄️ Backup** da cloud: políticas por compartimento, agendamentos incrementais e Full (ou, sem políticas, os backups do mês com concluídos e falhas). Sem política nem backup no período, o painel não é criado | Backup da cloud |
+| **NAS / SAN — painel** (Storage on-premises) | Conexão **🗄️ Storage (SNMP)**: equipamentos, localidades, saúde do parque, origem dos pontos de atenção, capacidade crítica (uso ≥ 80%), pontos críticos e aviso de firmware. Vem marcado na sincronização | Storage Físico › SAN / NAS / On-Premises — ou a seção onde o painel já estiver (ex.: NAS) |
 
 Na lista de blocos há mais três painéis, preenchidos por uma planilha do book: **Segurança** (vulnerabilidades por severidade e
 sistema), **Redes** (redes, sub-redes, endereços e faixas que se sobrepõem) e **Indicadores** (genérico, para qualquer planilha).
@@ -1159,7 +1166,8 @@ exemplo 10/2026 → 11/2026):
 - **Linhas manuais:** para números que não estão nas planilhas (ex.: custo).
 - **Estilo:** os mesmos 6 estilos e cores dos painéis, com totais no topo e separação por menu do book. Books antigos ficam no Clássico.
 - **Exibição:** lista com a variação (▲ ▼ =) e, se quiser, gráfico (colunas ou barras) com os dois meses lado a lado.
-  **Ordem:** como no book ou maior mudança primeiro.
+  **Ordem da lista:** por prioridade (piorou → mudou → melhorou → igual, a maior mudança primeiro em cada um), maior mudança ou
+  sequência das seções do book.
 - **Cor da variação:** no **Automático**, o nome decide (alertas, chamados, falhas, custo… subir é ruim). Em cada métrica, campo
   adicional ou linha manual dá para escolher **Subir é bom**, **Subir é ruim** ou **Sem cor**; a escolha continua valendo depois de
   sincronizar e no book do mês seguinte. **↺ Cores automáticas** desfaz as escolhas das métricas.

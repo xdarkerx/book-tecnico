@@ -15,7 +15,7 @@
     panelAccent: '',            // '' = cada painel com a cor dele
     panelOwn: {},               // só os que fogem do geral: { 'backup-panel': { look, accent } }
     compareHideUnchanged: true, // Comparativo mensal: "Ocultar itens sem mudança"
-    compare: { showChart: false, showTable: true, showChanges: true, showKpis: true, groupMenu: true, hideIfNoDiff: false, order: 'book', tones: 'auto' },
+    compare: { showChart: false, showTable: true, showChanges: true, showKpis: true, groupMenu: true, hideIfNoDiff: false, order: 'priority', tones: 'auto' },
     // Cloud Security Score: recomendações ligadas; problemas/alertas desligados (muitos itens);
     // comparativo e evolução ligados, mas só aparecem quando há pontuação de um mês anterior
     scoreShow: { recs: true, alerts: false, compare: true, evolution: true },
@@ -42,7 +42,7 @@
       if (isObj(d.scoreShow)) out.scoreShow = bools(d.scoreShow, Object.keys(FACTORY.scoreShow));
       if (isObj(d.compare)) {
         out.compare = bools(d.compare, Object.keys(FACTORY.compare));
-        if (['book', 'change'].includes(d.compare.order)) out.compare.order = d.compare.order;
+        if (['priority', 'change', 'menu'].includes(d.compare.order)) out.compare.order = d.compare.order;
         if (['auto', 'flat'].includes(d.compare.tones)) out.compare.tones = d.compare.tones;
       }
       if (isObj(d.cover)) {

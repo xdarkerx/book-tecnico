@@ -14,6 +14,8 @@
  *   nodeIcons: { idDoNó: 'tipo' | 'icon:<id>' }  ← ícone trocado (botão direito → Trocar ícone) de rede, hub ou cloud
  *   hide: { items, nets, auto, links, labels, areas, legend }  ← camadas escondidas (👁 Camadas); valem no book também
  *   hiddenNodes: [ids]  ← nós ocultados um a um (botão direito → Ocultar): hub, cloud, item… (redes usam "hidden")
+ *   syncKeep: true      ← na sincronização, manter o que foi ocultado (sem isso, sincronizar mostra tudo)
+ *   linkLook: { 'a~b~tipo': { line, color, arrow } } ← linha, cor e seta escolhidas nas ligações automáticas (off: true = excluída do desenho)
  *   showPeering         ← desenhar o peering entre redes como linha (padrão: não; a rede já mostra a etiqueta ↔)
  * kind: 'diagram' = bloco "Topologia livre" (sem redes da cloud: equipamentos, VMs, backup… desenhados à mão).
  * O desenho é SVG: aparece igual no editor, no HTML, no PDF e (como imagem) no Word.
@@ -27,7 +29,7 @@
   const cut = (s, n) => { s = String(s || ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
   /** Sem redes para desenhar: aviso no lugar do desenho. */
-  const emptySvg = (width, d) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="60" viewBox="0 0 ${W} 60"><text x="${W / 2}" y="34" font-size="12" text-anchor="middle" fill="#9098b8" font-family="${FONT}">${d && d.kind === 'diagram' ? 'Desenho vazio — use “＋ Equipamento…” para começar' : 'Sem redes para desenhar — sincronize "🌐 Redes" desta cloud'}</text></svg>`;
+  const emptySvg = (width, d) => `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="60" viewBox="0 0 ${W} 60"><text x="${W / 2}" y="34" font-size="12" text-anchor="middle" fill="#9098b8" font-family="${FONT}">${d && d.kind === 'diagram' ? 'Desenho vazio — use “＋ Equipamento…” para começar' : d && d.model && (d.model.networks || []).length && (d.hidden || []).length ? `As ${d.model.networks.length} redes desta cloud estão ocultas — use “Reiniciar exibição” para mostrar tudo` : 'Sem redes para desenhar — sincronize "🌐 Redes" desta cloud'}</text></svg>`;
 
   // etiquetas curtas e cores usadas pela árvore do vCenter/Oracle VM
   const SHORT = { 'Internet GW': 'IGW', 'NAT GW': 'NAT', 'Service GW': 'SGW', 'VPN GW': 'VGW', 'VPN / ExpressRoute GW': 'VPN GW', 'Azure Firewall': 'Firewall', 'Cloud NAT': 'NAT', 'Cloud VPN': 'VPN', 'Route Server': 'Route Server', 'Bastion': 'Bastion' };
@@ -356,7 +358,7 @@
     if (fullOf(d)) { merged.length = 0; dedupe(outer).forEach((l) => merged.push(Object.assign({}, l))); }
     merged.forEach((l) => { if (l.n > 1) l.label = `${cut(l.label || (l.type === 'dedicated' ? 'Dedicado' : 'VPN'), 18)} +${l.n - 1}`; });
     const bk = (l) => [l.a, l.b, l.type].join('~');
-    edges.concat(merged).forEach((l) => { l.bk = bk(l); frag.edges.push([l.a, l.b, l.type, l.label, l.nolabel]); });
+    edges.concat(merged).forEach((l) => { l.bk = bk(l); Object.assign(l, lookFor(d, l.bk)); frag.edges.push([l.a, l.b, l.type, l.label, l.nolabel]); });
     if (!off.has('peering')) (m.links || []).forEach((l) => { if (l.type === 'peering' && ids.has(l.a) && ids.has(l.b)) frag.edges.push([l.a, l.b, 'peering']); });
     const bends = viewRead(d, det ? 'tree' : 'free').bends;
     const L1 = linksSvg(edges, pos, true, !!frag.hit, null, det ? 'all' : false, true, bends, true);
@@ -494,7 +496,8 @@
   }
   // ── Itens e ligações manuais (v7.7): equipamentos prontos ou ícones próprios, sempre do mesmo tamanho ──
   //   data.extra = { items: [{ id, kind, icon?, name, sub, place: 'top'|'bottom' }],
-  //                  links: [{ id, a, b, type: 'vpn'|'mpls'|'dedicated'|'internet'|'lan', label }],
+  //                  links: [{ id, a, b, type: 'vpn'|'mpls'|'dedicated'|'internet'|'lan'|…|'line', label,
+  //                            line?: 'solid'|'dash'|'dot', color?: '#rrggbb', arrow?: 'to'|'from'|'both' }],   ('to' = aponta para b)
   //                  icons: [{ id, name, src (data: URL guardado no book) }] }
   //   a/b de uma ligação: id de um item, de uma rede, de um hub ou 'root' (a cloud).
   const EQ = {
@@ -576,8 +579,51 @@
     nat: ['↗ Saída NAT', '#b86e00', '4 3', 2],
     lan: ['🔗 LAN / cabo', '#7d86ab', '', 1.8],
     backup: ['💾 Backup', '#00845f', '7 3', 2.2],
-    replica: ['🔁 Replicação / cópia', '#5E3FE1', '10 4', 2.2]
+    replica: ['🔁 Replicação / cópia', '#5E3FE1', '10 4', 2.2],
+    line: ['➖ Só a linha (sem nome)', '#5f6788', '', 2] // a topologia livre usa só este: quem dá o sentido é a linha, a cor e o rótulo
   };
+  // aparência de cada ligação: linha, cor e seta (sem escolha, vale a do tipo; sem seta, como sempre foi)
+  const DASHES = { __proto__: null, solid: ['━ Direta', ''], dash: ['╍ Tracejada', '7 5'], dot: ['┈ Pontilhada', '1.5 5'] };
+  const ARROWS = [['', '—', 'Sem fluxo'], ['to', '→', 'Aponta para o destino'], ['from', '←', 'Aponta para a origem'], ['both', '↔', 'Nos dois sentidos']];
+  const LINK_COLORS = ['#5f6788', '#5E3FE1', '#0b6fa4', '#00845f', '#b86e00', '#c23b6c', '#b3261e', '#1f2547'];
+  const HEX = /^#[0-9a-f]{6}$/i;
+  const autoName = (l) => (l.type === 'line' || l.type === 'auto' ? '' : (LINK[l.type] || LINK.lan)[0].replace(/^\S+\s/, ''));
+  const lookOf = (l) => { const [, c, dash, sw] = LINK[l.type] || LINK.lan; return { c: HEX.test(l.color || '') ? l.color : c, dash: DASHES[l.line] ? DASHES[l.line][1] : dash, sw, arrow: ['to', 'from', 'both'].includes(l.arrow) ? l.arrow : '' }; };
+  /** Inverte o fluxo: a seta passa a apontar para a outra ponta (os dois lados e "sem fluxo" não mudam). */
+  const flipArrow = (l) => { if (l.arrow === 'to') l.arrow = 'from'; else if (l.arrow === 'from') l.arrow = 'to'; return l; };
+  const lineOf = (l) => (DASHES[l.line] ? l.line : !lookOf(l).dash ? 'solid' : l.type === 'internet' ? 'dot' : 'dash');
+  /** Texto do rótulo: cor clara escolhida pelo usuário escurece para continuar legível no fundo branco. */
+  const ink = (c) => { const v = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)); return v[0] * 0.3 + v[1] * 0.59 + v[2] * 0.11 < 150 ? c : '#' + v.map((x) => Math.round(x * 0.5).toString(16).padStart(2, '0')).join(''); };
+  /** Topologia livre: ligação antiga (VPN, MPLS…) vira "só a linha" com a mesma aparência e o nome no rótulo, ao ser editada. */
+  const toLine = (l) => { if (l.type !== 'line') { const k = lookOf(l); l.label = l.label || autoName(l); l.line = lineOf(l); l.color = k.c; l.type = 'line'; } return l; };
+  /** Linha, cor e seta escolhidas para uma ligação automática (d.linkLook). */
+  const lookFor = (d, bk) => { const k = (d.linkLook || {})[bk]; return k && typeof k === 'object' ? { line: k.line, color: k.color, arrow: k.arrow, off: k.off === true } : {}; };
+  const cutLinks = (d) => Object.values(d.linkLook || {}).filter((k) => k && k.off).length; // automáticas excluídas do desenho
+  /** Controle de linha, cor e seta de uma ligação (balão do desenho). change(typing) depois de cada escolha. */
+  function lookCtl(l, change, del, before = () => {}, delTitle) {
+    const box = h('div', { class: 'topo-look' });
+    const pv = (dash) => { const s = h('span', { class: 'tl-pv' }); s.innerHTML = `<svg width="34" height="8" aria-hidden="true"><line x1="3" x2="31" y1="4" y2="4" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"${dash ? ` stroke-dasharray="${dash}"` : ''}/></svg>`; return s; };
+    const btn = (on, title, kids, act, cls = '') => h('button', { type: 'button', class: 'tl-b ' + cls + (on ? ' on' : ''), title, 'aria-label': title, 'aria-pressed': String(!!on), onclick: () => { before(); act(); draw(); change(); } }, kids);
+    const row = (t, kids) => h('div', { class: 'topo-pop-f', role: 'group', 'aria-label': t }, [h('span', {}, t), h('div', { class: 'tl-row' }, kids)]);
+    function draw() {
+      const k = lookOf(l), cur = lineOf(l); box.innerHTML = '';
+      box.append(
+        row('Linha', Object.entries(DASHES).map(([v, [t, dash]]) => btn(v === cur, t.replace(/^\S+\s/, ''), [pv(dash)], () => { l.line = v; }))),
+        row('Cor', [...LINK_COLORS.map((c) => { const b = btn(c.toLowerCase() === k.c.toLowerCase(), 'Cor ' + c, '', () => { l.color = c; }, 'tl-c'); b.style.background = c; return b; }),
+          h('input', { type: 'color', class: 'tl-any', value: k.c, title: 'Outra cor', 'aria-label': 'Outra cor', oninput: (e) => { before(); l.color = e.target.value; change(true); }, onchange: () => draw() })]),
+        row('Fluxo', ARROWS.filter(([v]) => v).map(([v, s, t]) => btn(v === k.arrow, t, s, () => { l.arrow = v; }))),
+        h('div', { class: 'topo-pop-act tl-act' }, [
+          btn(!k.arrow, 'Tira a seta e deixa só a linha', '— Sem fluxo', () => { delete l.arrow; }, 'tl-t'),
+          (() => { const one = k.arrow === 'to' || k.arrow === 'from', b = btn(false, one ? 'A seta passa a apontar para o outro lado' : k.arrow ? 'A seta já aponta para os dois lados' : 'Escolha primeiro o lado da seta em Fluxo', '⇄ Inverter', () => flipArrow(l), 'tl-t'); b.disabled = !one; return b; })(),
+          h('button', { type: 'button', class: 'tl-b tl-t tl-del', title: delTitle || 'Apaga a ligação (Ctrl+Z desfaz)', onclick: del }, '🗑️ Excluir')]));
+    }
+    draw(); return box;
+  }
+  /** Opções de fluxo no menu do botão direito: inverter e sem fluxo quando há seta; os sentidos que faltam. */
+  const flowMenu = (l, set) => { const cur = lookOf(l).arrow; return [
+    cur === 'to' || cur === 'from' ? { label: '⇄ Inverter o fluxo', onClick: () => set(cur === 'to' ? 'from' : 'to') } : null,
+    cur ? { label: '— Sem fluxo (tirar a seta)', onClick: () => set('') } : null,
+    ...ARROWS.filter(([k]) => k && k !== cur && !(cur && cur !== 'both' && k !== 'both')).map(([k, sy, t]) => ({ label: sy + ' ' + t, onClick: () => set(k) }))].filter(Boolean); };
   const IW = 132, IH = 88, IS = 40, ARC = 30; // ARC: quanto o arco entre dois itens da mesma linha desce // tamanho fixo de cada item (o ícone sempre em 40×40)
   const ICON_SRC = /^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,][^"'<>\s]*$/i; // só imagens guardadas no book
   const extraOf = (d) => {
@@ -636,7 +682,7 @@
   const cb = (a, b, c, e, t) => (1 - t) ** 3 * a + 3 * (1 - t) ** 2 * t * b + 3 * (1 - t) * t * t * c + t ** 3 * e; // ponto da curva de Bézier
   function linksSvg(links, pos, free, hit, selLink, elbow, noLabels, bends, avoid) {
     bends = bends || {};
-    const ok = links.filter((l) => pos[l.a] && pos[l.b] && l.a !== l.b);
+    const ok = links.filter((l) => !l.off && pos[l.a] && pos[l.b] && l.a !== l.b);
     if (!ok.length) return { body: '', used: [] };
     const slots = {}; const slot = (id, side) => { const k = id + side; slots[k] = (slots[k] || 0) + 1; return slots[k] - 1; };
     const plan = ok.map((l) => {
@@ -653,7 +699,7 @@
     const placed = [];
     let lines = '', labels = '', hits = '', arcs = 0;
     plan.forEach(({ l, mode, p, q, sp, sq }) => {
-      const [, c, dash, sw] = LINK[l.type] || LINK.lan;
+      const { c, dash, sw, arrow } = lookOf(l);
       const P = pos[p], Q = pos[q];
       let d, mx, my, x1, y1, x2, y2, at = null; // at(t): ponto da linha (0 = começo, 1 = fim), para achar lugar ao rótulo
       const B = bends[l.bk || l.id]; const bent = !!(B && isFinite(B.dx) && isFinite(B.dy)); // dobra: deslocamento a partir do meio da ligação
@@ -677,12 +723,26 @@
         d = `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`; mx = bx; my = by;
       }
       d = d.replace(/-?\d+(\.\d+)?/g, (v) => r(Number(v)));
+      // setas: triângulo na ponta, na direção em que a linha chega; a linha para um pouco antes para não passar da ponta
+      let dl = d, heads = '';
+      if (arrow) {
+        const pt = d.match(/-?\d+(\.\d+)?,-?\d+(\.\d+)?/g).map((s) => s.split(',').map(Number)), n = pt.length - 1, L = 8 + sw * 1.4, H = 3.4 + sw * 0.9;
+        const head = (tip, from, start) => {
+          const dx = tip[0] - from[0], dy = tip[1] - from[1], len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len, bx = tip[0] - ux * L, by = tip[1] - uy * L;
+          heads += `<path class="topo-arrow" d="M${r(tip[0])},${r(tip[1])} L${r(bx - uy * H)},${r(by + ux * H)} L${r(bx + uy * H)},${r(by - ux * H)} Z" fill="${c}"/>`;
+          const cut0 = `${r(tip[0] - ux * (L - 1))},${r(tip[1] - uy * (L - 1))}`;
+          dl = start ? dl.replace(/^M[^ ]+/, 'M' + cut0) : dl.replace(/[^ L]+$/, cut0);
+        };
+        const atEnd = arrow === 'both' || (arrow === 'to') === (q === l.b), atStart = arrow === 'both' || !atEnd;
+        if (atEnd) head(pt[n], pt[n - 1], false);
+        if (atStart) head(pt[0], pt[1], true);
+      }
       const on = selLink && l.id === selLink;
-      lines += `<path d="${d}" fill="none" stroke="${on ? '#d9d1ff' : '#fff'}" stroke-width="${sw + (on ? 8 : 4)}" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><path d="${d}" fill="none" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>`;
+      lines += `<path d="${dl}" fill="none" stroke="${on ? '#d9d1ff' : '#fff'}" stroke-width="${sw + (on ? 8 : 4)}" stroke-linecap="round" stroke-linejoin="round" opacity=".9"/><path d="${dl}" fill="none" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''} stroke-linecap="round" stroke-linejoin="round"/>${heads}`;
       // no editor: faixa invisível mais larga para clicar na ligação (abre a edição de tipo e rótulo)
       const bk = l.bk || l.id;
       if (hit && bk) hits += `<path d="${d}" fill="none" stroke="transparent" stroke-width="14"${l.id ? ` data-link="${esc(l.id)}"` : ''} data-bend="${esc(bk)}" data-mid="${r((x1 + x2) / 2)},${r((y1 + y2) / 2)}" style="cursor:${l.id ? 'pointer' : 'grab'}"><title>Arraste para mover a ligação${bent ? ' · duplo clique endireita' : ''}</title></path>`;
-      const t = l.type === 'auto' || noLabels || l.nolabel ? '' : String(l.label || (LINK[l.type] || LINK.lan)[0].replace(/^\S+\s/, ''));
+      const t = l.type === 'auto' || noLabels || l.nolabel ? '' : String(l.label || autoName(l));
       if (t) {
         const w = 12 + cut(t, 26).length * 5.4;
         // rótulo em cima de outro: tenta um pouco acima/abaixo
@@ -702,14 +762,14 @@
         }
         if (spot) [mx, my] = spot;
         placed.push({ x: mx, y: my, w });
-        labels += `<g${hit && bk ? `${l.id ? ` data-link="${esc(l.id)}"` : ''} data-bend="${esc(bk)}" data-mid="${r((x1 + x2) / 2)},${r((y1 + y2) / 2)}" style="cursor:${l.id ? 'pointer' : 'grab'}"` : ''}><rect x="${r(mx - w / 2)}" y="${r(my - 8)}" width="${r(w)}" height="16" rx="8" fill="#fff" stroke="${c}"/><text x="${r(mx)}" y="${r(my + 3.6)}" font-size="9" font-weight="600" text-anchor="middle" fill="${c}">${esc(cut(t, 26))}</text></g>`;
+        labels += `<g${hit && bk ? `${l.id ? ` data-link="${esc(l.id)}"` : ''} data-bend="${esc(bk)}" data-mid="${r((x1 + x2) / 2)},${r((y1 + y2) / 2)}" style="cursor:${l.id ? 'pointer' : 'grab'}"` : ''}><rect x="${r(mx - w / 2)}" y="${r(my - 8)}" width="${r(w)}" height="16" rx="8" fill="#fff" stroke="${c}"/><text x="${r(mx)}" y="${r(my + 3.6)}" font-size="9" font-weight="600" text-anchor="middle" fill="${ink(c)}">${esc(cut(t, 26))}</text></g>`;
       }
     });
-    return { body: lines + hits + labels, used: [...new Set(ok.filter((l) => LINK[l.type] || l.type !== 'auto').map((l) => (LINK[l.type] ? l.type : 'lan')))] };
+    return { body: lines + hits + labels, used: [...new Map(ok.filter((l) => autoName(l)).map((l) => { const k = lookOf(l), t = autoName(l); return [[t, k.c, k.dash].join('|'), { t, c: k.c, dash: k.dash, sw: k.sw }]; })).values()] };
   }
   const linkLegend = (used, y) => {
     let lx = PAD, leg = '';
-    used.forEach((k) => { const [t, c, dash, sw] = LINK[k]; const name = t.replace(/^\S+\s/, ''); leg += `<line x1="${lx}" x2="${lx + 22}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''}/><text x="${lx + 28}" y="${y + 3.5}" font-size="10" fill="#6b7194">${esc(name)}</text>`; lx += 44 + name.length * 5.6; });
+    used.forEach(({ t: name, c, dash, sw }) => { leg += `<line x1="${lx}" x2="${lx + 22}" y1="${y}" y2="${y}" stroke="${c}" stroke-width="${sw}"${dash ? ` stroke-dasharray="${dash}"` : ''}/><text x="${lx + 28}" y="${y + 3.5}" font-size="10" fill="#6b7194">${esc(name)}</text>`; lx += 44 + name.length * 5.6; });
     return leg;
   };
 
@@ -784,6 +844,24 @@
   const hideOf = (d) => (d.hide && typeof d.hide === 'object' ? d.hide : {});
   const anyHidden = (d) => LAYERS.some(([k]) => hideOf(d)[k]);
   const hiddenNodesOf = (d) => new Set(Array.isArray(d.hiddenNodes) ? d.hiddenNodes : []);
+  /** Redes que voltam ao desenho sem posição guardada (ex.: depois de "Limpar"): o desenho volta às posições automáticas,
+   *  senão elas cairiam em cima do que já estava lá. */
+  function relayout(d, ids) {
+    const nets = new Set(((d.model && d.model.networks) || []).map((n) => n.id));
+    [d, ...Object.values(d.views && typeof d.views === 'object' ? d.views : {})].forEach((v) => {
+      if (v && v.layout && Object.keys(v.layout).length && ids.some((id) => nets.has(id) && !v.layout[id])) { v.layout = {}; if (v.bends) v.bends = {}; }
+    });
+  }
+  /** Quantos itens, camadas e tipos de caminho estão fora do desenho. */
+  const offCount = (d) => (d.hidden || []).length + hiddenNodesOf(d).size + cutLinks(d) + LAYERS.filter(([k]) => hideOf(d)[k]).length + (Array.isArray(d.pathOff) ? d.pathOff.length : 0) + (d.showGateways === false ? 1 : 0);
+  /** Tudo à vista de novo: redes, hubs, camadas, caminhos e gateways. O que foi feito à mão (itens, áreas, ícones) continua. */
+  function showAll(d) {
+    const ids = d.hidden || [];
+    d.hidden = []; ['hiddenNodes', 'hide', 'pathOff', 'showGateways'].forEach((k) => delete d[k]);
+    if (cutLinks(d)) { const all = {}; Object.entries(d.linkLook).forEach(([bk, k]) => { const { off, ...rest } = k || {}; if (Object.keys(rest).length) all[bk] = rest; }); if (Object.keys(all).length) d.linkLook = all; else delete d.linkLook; }
+    relayout(d, ids);
+    return d;
+  }
   const nodeIconsOf = (d) => (d.nodeIcons && typeof d.nodeIcons === 'object' ? d.nodeIcons : {});
   /** Nó da sincronização (rede, hub, cloud) com ícone trocado: cartão com o ícone novo e o nome, do tamanho do nó. */
   function swappedNode(v, name, icons, x, y, w, hh) {
@@ -832,7 +910,7 @@
     // ligação só aparece com as duas pontas na tela (a "cloud" do compacto não é desenhada, mas é ponta válida)
     const endOk = (id) => P[id] && layerOn(id);
     // peering entre redes: a rede já mostra a etiqueta "↔ outra-rede"; como linha só se pedir (👁 Camadas)
-    const auto = hide.auto ? [] : frag.edges.filter(([a, b, t]) => endOk(a) && endOk(b) && (t !== 'peering' || d.showPeering)).map(([a, b, t, label, nolabel]) => ({ a, b, type: t === 'peering' ? 'peering' : LINK[t] && t !== 'lan' ? t : 'auto', label, nolabel, bk: [a, b, t].join('~') }));
+    const auto = hide.auto ? [] : frag.edges.filter(([a, b, t]) => endOk(a) && endOk(b) && (t !== 'peering' || d.showPeering)).map(([a, b, t, label, nolabel]) => ({ a, b, type: t === 'peering' ? 'peering' : LINK[t] && t !== 'lan' ? t : 'auto', label, nolabel, bk: [a, b, t].join('~'), ...lookFor(d, [a, b, t].join('~')) }));
     const manual = hide.links ? [] : ex.links.filter((l) => endOk(l.a) && endOk(l.b));
     // linhas: curvas no Livre; ângulo reto no Detalhado (todas) e no Compacto/árvore do vCenter (as automáticas)
     const elbow = style === 'compact' || (style === 'tree' && !isZone(d)) ? true : style === 'tree' ? 'all' : false; // Detalhado da zona: tudo em ângulo reto; Livre: curvas
@@ -929,6 +1007,7 @@
     const inp = (v, ph, on, w) => h('input', { class: 'inp inp-sm', value: v || '', placeholder: ph, style: w ? { width: w } : {}, oninput: (e) => { on(e.target.value); save(); } });
     const sel = (opts, cur, on, label) => h('select', { class: 'inp inp-sm', 'aria-label': label, onchange: (e) => { on(e.target.value); draw(); save(); } }, opts.map(([v, t]) => h('option', { value: v, selected: v === cur }, t)));
     const P = () => BT.blocks.topoPicker;
+    const diagram = d.kind === 'diagram', edit = (l) => (diagram ? toLine(l) : l);
     function draw() {
       const e = ensure(); box.innerHTML = '';
       // itens
@@ -957,12 +1036,16 @@
       else {
         e.links.forEach((l, i) => box.appendChild(h('div', { class: 'topo-row' }, [
           sel(ends, l.a, (v) => { l.a = v; }, 'De'),
-          sel(Object.entries(LINK).filter(([k]) => k !== 'auto').map(([k, v]) => [k, v[0]]), l.type, (v) => { l.type = v; }, 'Tipo da ligação'),
+          diagram ? null : sel(Object.entries(LINK).filter(([k]) => k !== 'auto').map(([k, v]) => [k, v[0]]), l.type, (v) => { l.type = v; delete l.line; delete l.color; }, 'Tipo da ligação'),
+          h('span', { class: 'topo-row-look' }, [
+            sel(Object.entries(DASHES).map(([k, v]) => [k, v[0]]), lineOf(l), (v) => { edit(l).line = v; }, 'Linha'),
+            h('input', { type: 'color', class: 'tl-any', value: lookOf(l).c, title: 'Cor da ligação', 'aria-label': 'Cor da ligação', oninput: (ev) => { edit(l).color = ev.target.value; save(true); } }),
+            sel([['', '— Sem fluxo'], ['to', '→ Destino'], ['from', '← Origem'], ['both', '↔ Ambos']], lookOf(l).arrow, (v) => { edit(l); if (v) l.arrow = v; else delete l.arrow; }, 'Fluxo (para onde a seta aponta)')]),
           sel(ends, l.b, (v) => { l.b = v; }, 'Para'),
-          inp(l.label, 'Rótulo (ex.: VPN IPsec 200 Mb)', (v) => { l.label = v; }),
+          inp(diagram ? l.label || autoName(l) : l.label, diagram ? 'Rótulo (opcional)' : 'Rótulo (ex.: VPN IPsec 200 Mb)', (v) => { edit(l).label = v; }),
           h('button', { class: 'mini-btn', title: 'Remover ligação', onclick: () => { e.links.splice(i, 1); draw(); save(); } }, '✕')
         ])));
-        box.appendChild(h('button', { class: 'btn-dashed', onclick: () => { e.links.push({ id: BT.uid('lnk'), a: ends[0][0], b: (ends.find((x) => x[0] === 'root') || ends[1])[0], type: 'vpn', label: '' }); draw(); save(); } }, '＋ Adicionar ligação'));
+        box.appendChild(h('button', { class: 'btn-dashed', onclick: () => { e.links.push({ id: BT.uid('lnk'), a: ends[0][0], b: (ends.find((x) => x[0] === 'root') || ends[1])[0], type: diagram ? 'line' : 'vpn', label: '', arrow: 'to' }); draw(); save(); } }, '＋ Adicionar ligação'));
       }
       box.appendChild(h('div', { class: 'muted', style: { fontSize: '11.5px', marginTop: '4px' } }, 'Dica: puxe as bolinhas de um item selecionado para ligar direto no desenho. Itens e ligações continuam quando a topologia é sincronizada de novo.'));
     }
@@ -1005,7 +1088,7 @@
         preview.innerHTML = svg(d, 760, { editor: true, selected: [...sel], selLink, viewBox: dragVB, zoom });
       };
       // desfazer / refazer: fotografia do que o desenho guarda (posições, itens, ligações, áreas, redes ocultas)
-      const snapState = () => JSON.stringify({ layout: d.layout || {}, bends: d.bends || null, views: d.views || {}, extra: d.extra || null, areas: d.areas || [], hidden: d.hidden || [], style: d.style, styleByUser: !!d.styleByUser, hide: d.hide || null, nodeIcons: d.nodeIcons || null, hiddenNodes: d.hiddenNodes || null, showPeering: !!d.showPeering });
+      const snapState = () => JSON.stringify({ layout: d.layout || {}, bends: d.bends || null, views: d.views || {}, extra: d.extra || null, areas: d.areas || [], hidden: d.hidden || [], style: d.style, styleByUser: !!d.styleByUser, hide: d.hide || null, nodeIcons: d.nodeIcons || null, hiddenNodes: d.hiddenNodes || null, showPeering: !!d.showPeering, pathOff: d.pathOff || null, linkLook: d.linkLook || null, showGateways: d.showGateways === false ? 'off' : null });
       let undoS = [], redoS = [], lastSnap = snapState(), lastPush = 0, lastGroup = false;
       function track(group) {
         const now = snapState(); if (now === lastSnap) return;
@@ -1018,14 +1101,15 @@
       function restore(js) {
         const o = JSON.parse(js);
         d.layout = o.layout; d.views = o.views; if (o.extra) d.extra = o.extra; else delete d.extra; d.areas = o.areas; d.hidden = o.hidden;
-        ['hide', 'nodeIcons', 'hiddenNodes', 'showPeering', 'bends'].forEach((k) => { if (o[k]) d[k] = o[k]; else delete d[k]; });
+        ['hide', 'nodeIcons', 'hiddenNodes', 'showPeering', 'bends', 'pathOff', 'linkLook'].forEach((k) => { if (o[k]) d[k] = o[k]; else delete d[k]; });
+        if (o.showGateways) d.showGateways = false; else delete d.showGateways;
         if (!diagram && (o.style !== d.style || o.styleByUser !== !!d.styleByUser)) { d.style = o.style; d.styleByUser = o.styleByUser; if (styleRadio) styleRadio.sync(); }
         lastSnap = snapState(); lastGroup = false; sel.clear(); selLink = null; closePop();
-        extraBox && extraBox.refresh(); drawList(); ctx.save(); redraw(); drawTools();
+        extraBox && extraBox.refresh(); drawList(); syncChecks(); ctx.save(); redraw(); drawTools();
       }
       const undo = () => { if (!undoS.length) return; redoS.push(snapState()); restore(undoS.pop()); };
       const redo = () => { if (!redoS.length) return; undoS.push(snapState()); restore(redoS.pop()); };
-      let extraBox = null, styleRadio = null;
+      let extraBox = null, styleRadio = null, syncChecks = () => {};
       const svgEl = () => preview.querySelector('svg');
       const toSvg = (ev) => { const m = svgEl().getScreenCTM(); return new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse()); };
       const snap = (v) => Math.round(v / SNAP) * SNAP;
@@ -1044,22 +1128,33 @@
       function openPop(ev, title, kids) {
         const r = wrap.getBoundingClientRect();
         pop.innerHTML = '';
-        pop.append(h('div', { class: 'topo-pop-hd' }, [h('b', {}, title), h('button', { class: 'mini-btn', title: 'Fechar (Esc)', onclick: () => { closePop(); selLink = null; redraw(); } }, '✕')]), ...kids);
+        pop.append(h('div', { class: 'topo-pop-hd' }, [h('b', {}, title), h('button', { class: 'mini-btn', title: 'Fechar (Esc)', onclick: () => { closePop(); selLink = null; redraw(); } }, '✕')]), ...kids.filter(Boolean));
         pop.style.display = '';
-        const x = Math.min(Math.max(8, ev.clientX - r.left + 10), Math.max(8, r.width - 290)), y = Math.max(8, ev.clientY - r.top + 10);
+        const x = Math.min(Math.max(8, ev.clientX - r.left + 10), Math.max(8, r.width - 320)), y = Math.max(8, ev.clientY - r.top + 10);
         pop.style.left = x + 'px'; pop.style.top = y + 'px';
         const f = pop.querySelector('input,select'); if (f) setTimeout(() => f.focus(), 0);
       }
       function linkPop(ev, id) {
         const l = extraOf(d).links.find((x) => x.id === id); if (!l) return;
-        openPop(ev, `${cut(nameOf(l.a), 18)} ⇄ ${cut(nameOf(l.b), 18)}`, [
-          h('label', { class: 'topo-pop-f' }, [h('span', {}, 'Tipo'), h('select', { class: 'inp inp-sm', onchange: (e) => { l.type = e.target.value; extraBox && extraBox.refresh(); save(); } }, Object.entries(LINK).filter(([k]) => k !== 'auto').map(([k, v]) => h('option', { value: k, selected: k === l.type }, v[0])))]),
-          h('label', { class: 'topo-pop-f' }, [h('span', {}, 'Rótulo'), h('input', { class: 'inp inp-sm', value: l.label || '', placeholder: 'ex.: VPN IPsec 200 Mb', oninput: (e) => { l.label = e.target.value; save(true); }, onchange: () => extraBox && extraBox.refresh(), onkeydown: (e) => { if (e.key === 'Enter') { closePop(); selLink = null; extraBox && extraBox.refresh(); redraw(); } } })]),
-          h('div', { class: 'topo-pop-act' }, [
-            h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { [l.a, l.b] = [l.b, l.a]; extraBox && extraBox.refresh(); save(); } }, '⇄ Inverter'),
-            h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { const ex = ensureEx(); ex.links = ex.links.filter((x) => x.id !== id); selLink = null; closePop(); extraBox && extraBox.refresh(); save(); } }, '🗑️ Excluir')
-          ])
+        const title = () => `${cut(nameOf(l.a), 18)} ${(ARROWS.find((x) => x[0] === lookOf(l).arrow) || ARROWS[0])[1]} ${cut(nameOf(l.b), 18)}`;
+        const after = (typing) => { const b = pop.querySelector('.topo-pop-hd b'); if (b) b.textContent = title(); extraBox && extraBox.refresh(); save(typing); };
+        const del = () => { const ex = ensureEx(); ex.links = ex.links.filter((x) => x.id !== id); selLink = null; closePop(); extraBox && extraBox.refresh(); save(); };
+        const look = () => lookCtl(l, after, del, () => { if (diagram) toLine(l); });
+        openPop(ev, title(), [
+          diagram ? null : h('label', { class: 'topo-pop-f' }, [h('span', {}, 'Tipo'), h('select', { class: 'inp inp-sm', onchange: (e) => { l.type = e.target.value; delete l.line; delete l.color; pop.querySelector('.topo-look').replaceWith(look()); after(); } }, Object.entries(LINK).filter(([k]) => k !== 'auto').map(([k, v]) => h('option', { value: k, selected: k === l.type }, v[0])))]),
+          look(),
+          h('label', { class: 'topo-pop-f' }, [h('span', {}, 'Rótulo'), h('input', { class: 'inp inp-sm', value: l.label || (diagram ? autoName(l) : ''), placeholder: diagram ? 'opcional, ex.: backup diário' : 'ex.: VPN IPsec 200 Mb', oninput: (e) => { if (diagram) toLine(l); l.label = e.target.value; save(true); }, onchange: () => extraBox && extraBox.refresh(), onkeydown: (e) => { if (e.key === 'Enter') { closePop(); selLink = null; extraBox && extraBox.refresh(); redraw(); } } })]),
         ]);
+      }
+      /** Muda a escolha de uma ligação automática pelo menu. */
+      function setAuto(bk, o) { const k = Object.assign({}, (d.linkLook || {})[bk], o); Object.keys(k).forEach((x) => { if (!k[x]) delete k[x]; }); const all = Object.assign({}, d.linkLook, { [bk]: k }); if (!Object.keys(k).length) delete all[bk]; if (Object.keys(all).length) d.linkLook = all; else delete d.linkLook; closePop(); save(); }
+      function dropAuto(bk) { setAuto(bk, { off: true }); BT.ui.toast('Ligação tirada do desenho. Volta com “Reiniciar exibição” ou na próxima sincronização.', { action: undo, ms: 6000 }); }
+      /** Ligação automática (rede → hub, saídas, túneis): linha, cor e seta; o resto vem da sincronização. */
+      function autoPop(ev, bk) {
+        const [a, b, t] = bk.split('~'), l = Object.assign({ type: LINK[t] && t !== 'lan' ? t : 'auto' }, lookFor(d, bk));
+        const title = () => `${cut(nameOf(a), 18)} ${(ARROWS.find((x) => x[0] === lookOf(l).arrow) || ARROWS[0])[1]} ${cut(nameOf(b), 18)}`;
+        const set = (typing) => { const o = {}; ['line', 'color', 'arrow', 'off'].forEach((k) => { if (l[k]) o[k] = l[k]; }); const all = Object.assign({}, d.linkLook); if (Object.keys(o).length) all[bk] = o; else delete all[bk]; if (Object.keys(all).length) d.linkLook = all; else delete d.linkLook; const x = pop.querySelector('.topo-pop-hd b'); if (x) x.textContent = title(); save(typing); };
+        openPop(ev, title(), [lookCtl(l, set, () => dropAuto(bk), undefined, 'Tira esta ligação do desenho. Volta com “Reiniciar exibição” ou na próxima sincronização'), h('div', { class: 'topo-pop-act' }, [h('button', { class: 'btn btn-ghost btn-xs', title: 'Volta à linha e à cor automáticas, sem seta', onclick: () => { ['line', 'color', 'arrow'].forEach((k) => delete l[k]); set(); closePop(); } }, '↺ Padrão')])]);
       }
       function areaPop(ev, id) {
         const a = areaById(id); if (!a) return;
@@ -1123,7 +1218,14 @@
         if (rest.length) d.hiddenNodes = [...new Set([...(d.hiddenNodes || []), ...rest])];
       }
       const hiddenCount = () => hiddenNodesOf(d).size + (d.hidden || []).length;
-      function showHidden() { delete d.hiddenNodes; d.hidden = []; sel.clear(); drawList(); extraBox && extraBox.refresh(); save(); }
+      function showHidden() { const ids = d.hidden || []; delete d.hiddenNodes; d.hidden = []; relayout(d, ids); sel.clear(); drawList(); extraBox && extraBox.refresh(); save(); }
+      /** "Reiniciar exibição": tudo à vista e zoom em 100% (Ctrl+Z desfaz). */
+      function resetView() {
+        const n = offCount(d); zoom = 1;
+        if (!n) { redraw(); drawTools(); return BT.ui.toast('Tudo já está visível no desenho.'); }
+        showAll(d); sel.clear(); selLink = null; linking = false; closePop(); drawList(); syncChecks(); extraBox && extraBox.refresh(); save();
+        BT.ui.toast('Exibição reiniciada: redes, hubs, saídas e camadas à vista.', { type: 'ok', action: undo, ms: 6000 });
+      }
       function hideSel(ids) { hideNodes(ids); ids.forEach((k) => sel.delete(k)); linking = false; closePop(); drawList(); extraBox && extraBox.refresh(); save(); BT.ui.toast(`${ids.length > 1 ? ids.length + ' itens ocultados' : 'Ocultado'} do desenho (não foi apagado). Para voltar: botão direito no vazio › Mostrar ocultos.`); }
       // ── adicionar em cascata: cada item novo desce 30 px na diagonal até achar um lugar livre ──
       function freeSpot(x, y) {
@@ -1204,7 +1306,7 @@
         if (!isFree()) { d.style = styleOf(d); d.styleByUser = true; }
         sel.clear(); selLink = null; linking = false; closePop(); drawList(); extraBox && extraBox.refresh(); save();
         preview.focus({ preventScroll: true }); // Ctrl+Z em seguida desfaz a limpeza (e não outra coisa do book)
-        BT.ui.toast('Quadro limpo: monte do zero com ＋ Equipamento. As redes da cloud só foram ocultadas (botão direito › Mostrar ocultos). Ctrl+Z desfaz.', { ms: 7000 });
+        BT.ui.toast('Quadro limpo: monte do zero com ＋ Equipamento. As redes da cloud só foram ocultadas e voltam com “Reiniciar exibição” ou na próxima sincronização. Ctrl+Z desfaz.', { ms: 8000 });
       }
       /** Desfaz a dobra de uma ligação (volta ao traçado automático). */
       function straighten(bk) { const b = Object.assign({}, V().bends); if (!(bk in b)) return; delete b[bk]; V().bends = b; save(); }
@@ -1225,6 +1327,9 @@
         const bendEl = t.closest('[data-bend]'), bkey = bendEl && bendEl.getAttribute('data-bend'), bent = bkey && (V().bends || {})[bkey];
         if (bendEl && !lk) {
           return BT.ui.contextMenu(X, Y, [{ head: 'Ligação automática' },
+            { label: '✏️ Linha, cor e fluxo…', onClick: () => autoPop(e, bkey) },
+            ...flowMenu(lookFor(d, bkey), (a) => setAuto(bkey, { arrow: a })),
+            { label: '🗑️ Excluir ligação', onClick: () => dropAuto(bkey) },
             { label: bent ? '↺ Endireitar ligação' : 'Arraste a linha para mover', onClick: () => bent && straighten(bkey), disabled: !bent },
             Object.keys(V().bends || {}).length ? { label: '↺ Endireitar todas as ligações', onClick: () => { V().bends = {}; save(); } } : null]);
         }
@@ -1233,9 +1338,10 @@
           selLink = id; sel.clear(); redraw(); drawTools();
           return BT.ui.contextMenu(X, Y, [{ head: 'Ligação' },
             bent ? { label: '↺ Endireitar ligação', onClick: () => straighten(bkey) } : null,
-            { label: '✏️ Tipo e rótulo…', onClick: () => linkPop(e, id) },
-            { label: '⇄ Inverter o sentido', onClick: () => { [l.a, l.b] = [l.b, l.a]; extraBox && extraBox.refresh(); save(); } },
-            ...Object.entries(LINK).filter(([k]) => k !== 'auto' && k !== l.type).slice(0, 4).map(([k, v]) => ({ label: '↪ Virar ' + v[0], onClick: () => { l.type = k; extraBox && extraBox.refresh(); save(); } })),
+            { label: diagram ? '✏️ Linha, cor, fluxo e rótulo…' : '✏️ Tipo, linha, cor e fluxo…', onClick: () => linkPop(e, id) },
+            ...flowMenu(l, (a) => { if (a) l.arrow = a; else delete l.arrow; extraBox && extraBox.refresh(); save(); }),
+            ...(diagram ? Object.entries(DASHES).filter(([k]) => k !== lineOf(l)).map(([k, v]) => ({ label: v[0], onClick: () => { toLine(l).line = k; extraBox && extraBox.refresh(); save(); } }))
+              : Object.entries(LINK).filter(([k]) => k !== 'auto' && k !== l.type).slice(0, 4)).map((x) => (Array.isArray(x) ? x : [null, x])).map(([k, v]) => (k === null ? v : { label: '↪ Virar ' + v[0], onClick: () => { l.type = k; delete l.line; delete l.color; extraBox && extraBox.refresh(); save(); } })),
             'hr', { label: '🗑️ Excluir ligação', onClick: () => removeSel() }]);
         }
         if (node || area) {
@@ -1285,6 +1391,7 @@
           { label: '☑ Selecionar tudo', onClick: () => { Object.keys(positions(d)).forEach((k) => sel.add(k)); redraw(); drawTools(); } },
           { label: '👁 Camadas…', onClick: () => layersMenu(tools.querySelector('.topo-layers') || preview) },
           hiddenCount() ? { label: `👁 Mostrar ocultos (${hiddenCount()})`, onClick: () => showHidden() } : null,
+          offCount(d) ? { label: '👀 Reiniciar exibição (mostrar tudo)', onClick: () => resetView() } : null,
           { label: '↺ Reorganizar', onClick: () => { if (isFree()) { d.layout = {}; freeze(d); } else V().layout = {}; V().bends = {}; sel.clear(); save(); } },
           diagram ? null : { label: '🧹 Limpar quadro (montar do zero)', onClick: () => clearBoard() }
         ]);
@@ -1315,20 +1422,24 @@
             T('+', 'Mais', 'Aumentar zoom (Ctrl + roda do mouse)', () => setZoom(zoom * 1.25))]),
           G('Exibir', [
             T('👁', nHidden ? `Camadas (${nHidden})` : 'Camadas', 'Esconder ou mostrar tipos de itens: ligações, equipamentos, áreas, rótulos, legendas…', (ev) => layersMenu(ev.currentTarget), { class: 'ttb-btn topo-layers' + (nHidden ? ' on' : '') }),
-            T('↺', 'Reorganizar', isFree() ? 'Volta todos para a posição automática (dá para desfazer)' : 'Volta ao desenho automático do estilo (as áreas continuam; dá para desfazer)', reorg)]),
+            T('↺', 'Reorganizar', isFree() ? 'Volta todos para a posição automática (dá para desfazer)' : 'Volta ao desenho automático do estilo (as áreas continuam; dá para desfazer)', reorg),
+            T('👀', offCount(d) ? `Reiniciar exibição (${offCount(d)})` : 'Reiniciar exibição', 'Mostra de novo tudo o que está fora do desenho: redes, hubs, saídas, camadas e caminhos. As posições e o que você acrescentou continuam (dá para desfazer)', resetView, { class: 'ttb-btn topo-reset' + (offCount(d) ? ' on' : '') })]),
           h('div', { class: 'ttb-status' }, [h('span', { class: 'ttb-dot' + (linking ? ' on' : sel.size ? ' sel' : '') }),
             h('span', { class: 'topo-hint' }, linking ? `Clique no destino da ligação de “${cut(nameOf(one || ''), 24)}”.`
               : sel.size > 1 ? `${sel.size} selecionados · arraste para mover todos · Editar ou Remover vale para todos`
                 : one ? `${cut(nameOf(one), 26)} · puxe as bolinhas para ligar · duplo clique ${one.startsWith('area:') ? 'edita' : 'pega os filhos'}`
+                  : hiddenCount() ? `${hiddenCount()} ${hiddenCount() === 1 ? 'item oculto' : 'itens ocultos'} (redes, hubs e saídas) · “Reiniciar exibição” mostra tudo`
                   : 'Arraste para mover · arraste no vazio ou Ctrl+clique para selecionar vários · botão direito para mais opções')]));
       }
-      const newLink = (a, b) => { const l = { id: BT.uid('lnk'), a, b, type: 'vpn', label: '' }; ensureEx().links.push(l); return l; };
+      const newLink = (a, b) => { const l = { id: BT.uid('lnk'), a, b, type: diagram ? 'line' : 'vpn', label: '', arrow: 'to' }; ensureEx().links.push(l); return l; };
       preview.addEventListener('pointerdown', (e) => {
         if (e.button) return;
         if (!svgEl()) return;
         preview.focus({ preventScroll: true });
         const t = e.target;
-        const handle = t.closest('[data-handle]'), resize = t.closest('[data-resize]'), lk = t.closest('[data-link]'), node = t.closest('[data-node]'), area = t.closest('[data-area]');
+        // a bolinha vale mesmo com uma ligação passando por cima dela (as ligações são desenhadas por último)
+        const under = document.elementsFromPoint(e.clientX, e.clientY).find((x) => x.hasAttribute('data-handle'));
+        const handle = t.closest('[data-handle]') || under, resize = t.closest('[data-resize]'), lk = t.closest('[data-link]'), node = t.closest('[data-node]'), area = t.closest('[data-area]');
         const add = e.shiftKey || e.ctrlKey || e.metaKey;
         closePop();
         // 1) puxar uma ligação pela alça do item
@@ -1387,7 +1498,7 @@
             dragVB = null;
             if (movedB) { if (!isFree() && !d.styleByUser) { d.style = styleOf(d); d.styleByUser = true; } save(); return; }
             if (lk) { selLink = lk.getAttribute('data-link'); sel.clear(); redraw(); drawTools(); linkPop(ev, selLink); }
-            else if (!add) { sel.clear(); selLink = null; redraw(); drawTools(); } // clique (sem arrastar) numa linha automática: como clicar no vazio
+            else if (!add) { sel.clear(); selLink = null; redraw(); drawTools(); autoPop(ev, bk); } // clique (sem arrastar) numa linha automática: linha, cor e seta
           };
           preview.addEventListener('pointermove', mvB); preview.addEventListener('pointerup', upB); preview.addEventListener('pointercancel', upB);
           return;
@@ -1482,7 +1593,8 @@
           title: '🌐 Redes no desenho',
           items: nets.map((n) => ({ id: n.id, label: n.name, sub: [n.cidr, n.region, (n.gateways || []).length ? (n.gateways || []).length + ' gateway(s)' : ''].filter(Boolean).join(' · '), on: !hid.has(n.id) })),
           onToggle: (id, on) => { d.hidden = on ? d.hidden.filter((x) => x !== id) : [...new Set([...d.hidden, id])]; extraBox && extraBox.refresh(); save(); },
-          onAll: (on) => { d.hidden = on ? [] : nets.map((n) => n.id); extraBox && extraBox.refresh(); save(); }
+          // "Todas" traz também os hubs e as saídas ocultados (senão as redes voltavam sem as ligações)
+          onAll: (on) => { const ids = d.hidden; d.hidden = on ? [] : nets.map((n) => n.id); if (on) { delete d.hiddenNodes; relayout(d, ids); } extraBox && extraBox.refresh(); save(); }
         }));
       };
       drawList();
@@ -1506,6 +1618,9 @@
       const LDESC = { all: ['〰️', 'Cada rede liga a todas as saídas: o mais completo, e o mais carregado'], hubs: ['🔀', 'Linhas só até hubs, firewall e VPN; internet, NAT e serviços ficam nas etiquetas (recomendado)'], none: ['🏷️', 'Sem linhas: o caminho de cada rede aparece só nas etiquetas'] };
       const lineOpts = BT.ui.opt.radios(LINES.map(([k, t]) => [k, h('span', { class: 'tp-opt-tx' }, [h('span', { class: 'tp-opt-ic', 'aria-hidden': 'true' }, LDESC[k][0]), h('span', {}, [h('b', {}, t), h('small', {}, LDESC[k][1])])])]), linesOf(d), (k) => { if (k === 'hubs') delete d.pathLines; else d.pathLines = k; save(); });
       lineOpts.forEach((el) => el.classList.add('tp-opt'));
+      const gwSwitch = BT.ui.opt.toggle(d.showGateways !== false, h('span', { class: 'tp-opt-tx' }, [h('span', {}, [h('b', {}, 'Gateways'), h('small', {}, 'Internet, NAT, Service Gateway, DRG/TGW e VPN de cada rede')])]), (on) => { d.showGateways = on; save(); }); gwSwitch.classList.add('tp-switch');
+      // depois de desfazer ou de reiniciar a exibição, as opções acompanham o desenho
+      syncChecks = () => { const o = pathOffOf(d); Object.keys(PATH).forEach((k, i) => { pathChecks[i].input.checked = !o.has(k); }); gwSwitch.querySelector('input').checked = d.showGateways !== false; };
       const linesRow = card('📈', 'Linhas das redes até as saídas', 'Quanto do caminho vira linha no desenho', h('div', { class: 'tp-opts' }, lineOpts));
       // marcado (padrão): resumido · desmarcado: tudo como antes (todas as linhas, cada túnel com o seu rótulo)
       const sumLbl = BT.ui.opt.check(!fullOf(d), '📋 Resumir linhas (túneis repetidos com +N)', (on) => { if (on) delete d.zoneView; else d.zoneView = 'full'; showSub(); save(); });
@@ -1540,7 +1655,7 @@
       const provSel = h('select', { class: 'inp inp-sm', 'aria-label': 'Cloud do desenho', onchange: (e) => { d.provider = e.target.value; ctx.save(); } },
         [h('option', { value: '' }, '— qualquer cloud —'), ...clouds.map((p) => h('option', { value: p.key, selected: d.provider === p.key }, p.label))]);
       const syncRow = BT.ui.opt.group('Cloud do desenho', [provSel,
-        h('button', { class: 'btn btn-ghost btn-xs', title: 'Busca só as Redes dessa cloud e atualiza este desenho (as redes ocultas e o estilo continuam)', onclick: () => BT.importer.cloud.sync({ providers: d.provider ? [d.provider] : [], kinds: ['network'] }) }, '🔄 Atualizar pela sincronização')]);
+        h('button', { class: 'btn btn-ghost btn-xs', title: 'Busca só as Redes dessa cloud e atualiza este desenho (mostra tudo de novo; na revisão dá para manter o que você ocultou)', onclick: () => BT.importer.cloud.sync({ providers: d.provider ? [d.provider] : [], kinds: ['network'] }) }, '🔄 Atualizar pela sincronização')]);
       const root = h('div', {}, diagram ? [
         BT.blocks.titleInput(block, ctx),
         h('div', { class: 'muted', style: { margin: '0 0 8px', fontSize: '12px' } }, 'Desenho livre (backup, VMs, aplicações…): adicione pelo “＋ Equipamento…”, arraste, ligue puxando as bolinhas e agrupe em áreas. Vem igual quando o book é copiado para o mês seguinte.'),
@@ -1554,7 +1669,7 @@
         tools, wrap,
         h('div', { class: 'tp-panel' }, [h('div', { class: 'tp-panel-hd' }, [h('b', {}, '🎛️ Opções do desenho'), h('small', {}, 'valem no book, na apresentação e no Word')]),
           h('div', { class: 'tp-cards' }, [
-            card('🚪', 'Mostrar no desenho', 'Peças extras junto de cada rede', [subLbl, (() => { const t = BT.ui.opt.toggle(d.showGateways !== false, h('span', { class: 'tp-opt-tx' }, [h('span', {}, [h('b', {}, 'Gateways'), h('small', {}, 'Internet, NAT, Service Gateway, DRG/TGW e VPN de cada rede')])]), (on) => { d.showGateways = on; save(); }); t.classList.add('tp-switch'); return t; })()], 'tp-gw'),
+            card('🚪', 'Mostrar no desenho', 'Peças extras junto de cada rede', [subLbl, gwSwitch], 'tp-gw'),
             linesRow, pathRow])]),
         nets.length ? list : null,
         BT.ui.opt.section('Itens e ligações manuais', [(extraBox = extraEditor(d, () => save(true)))])
@@ -1577,5 +1692,5 @@
   }));
   BT.blocks.topologySvg = svg;
   // para a janela de ícones (topology-picker.js), testes e depuração no console: BT.blocks.topo.EQ, .LAYERS…
-  BT.blocks.topo = { EQ, LINK, LAYERS, hiddenNodesOf, iconSvg, asItem, valueOf, hideOf, nodeIconsOf, svg, positions };
+  BT.blocks.topo = { EQ, LINK, DASHES, toLine, flipArrow, LAYERS, hiddenNodesOf, showAll, offCount, iconSvg, asItem, valueOf, hideOf, nodeIconsOf, svg, positions };
 })(window.BT);
