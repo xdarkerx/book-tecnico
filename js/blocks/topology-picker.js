@@ -29,17 +29,12 @@
   async function fromLink(d, url) {
     url = String(url || '').trim(); if (!url) return null;
     try {
-      let src;
-      if (BT.api && BT.api.fetchImage) src = (await BT.api.fetchImage(url)).src;
-      else { // sem servidor: o navegador tenta baixar (só funciona se o site permitir — CORS)
-        const r = await fetch(url); if (!r.ok) throw new Error('O site respondeu ' + r.status);
-        src = await BT.core.utils.readAsDataURL(await r.blob());
-      }
+      const src = await BT.core.utils.imageFromUrl(url);
       const ic = await addIcon(d, src, decodeURIComponent(url.split(/[?#]/)[0].split('/').pop() || 'Ícone'));
       if (ic) BT.ui.toast('Ícone importado e guardado no book ✓', { type: 'ok' });
       return ic;
     } catch (err) {
-      BT.ui.toast('Não consegui baixar a imagem: ' + (err.message || err) + (BT.api && BT.api.fetchImage ? '' : ' — baixe o arquivo e use "Enviar imagem".'));
+      BT.ui.toast('Não consegui baixar a imagem: ' + (err.message || err));
       return null;
     }
   }

@@ -215,7 +215,13 @@ usar ⧉ na lista para gerar o próximo mês.
 trocados em *Capa & Cliente*. Na capa saem em dois campos, **Área técnica** e depois **Time**. Se um for apagado,
 aparece só o outro.
 
-O **logo do cliente** aparece com no máximo 200 × 64 pixels, sem fundo e com os cantos levemente arredondados.
+O **logo do cliente** aparece com no máximo 200 × 64 pixels, sem fundo e com os cantos levemente arredondados. Dá para
+**enviar o arquivo** ou **colar o link da imagem** (PNG, JPG, GIF, WEBP ou SVG, até 2 MB, em endereço público). A imagem é
+baixada e fica guardada no book: continua saindo em PDF, Word e apresentação mesmo se o link sair do ar.
+
+O **rodapé de governança** já vem preenchido nos books novos (e nas cópias de um book que não tinha nada nele) com o padrão
+de *Configurações › Indicadores e capa*. Em books antigos, **Preencher com o padrão** completa os campos vazios; **Limpar**
+tira o rodapé do book.
 
 **Textos breves:** a sincronização e o ZIP escrevem um texto curto, com os números da seção, para o técnico detalhar.
 Só entram onde não há nada escrito na seção e no menu. Se já houver texto, a opção aparece desativada na revisão.
@@ -602,13 +608,17 @@ copiado (⧉ próximo mês) mantém o que estava no original e os books antigos 
 
 | Onde | Padrão de fábrica |
 |---|---|
+| Painéis de indicadores | Estilo Destaque, cada painel com a cor dele. Dá para mudar o geral ou só um painel (backup, servidores, storage, segurança, redes…) |
+| Rodapé de governança | Código, área responsável, tipo, status, vigência, classificação e versão já preenchidos |
+| Histórico e revisão | Desligados. Valem para os clientes sem escolha própria em 👤 Cliente |
 | Comparativo mensal | "Ocultar itens sem mudança" ligado. Liga sozinho quando existe o book do mês anterior; sem ele, fica desligado |
 | Cloud Security Score (todas as clouds) | Recomendações ligadas; problemas/alertas desligados; comparativo e evolução ligados (só aparecem com pontuação de um mês anterior) |
 | Topologia de rede | Livre |
 | Sincronização e importação | Zabbix só Desastre e Alta; servidores sem alerta de fora; riscos de segurança só Crítica e Alta; backup só políticas / agendamentos |
 | Firewalls, backup e chamados | Aviso de período sem dados ligado; planilha de regras do firewall marcada; prazo padrão do GLPI 0 (só o SLA do GLPI) |
 
-Quem salvar os próprios padrões em **Usuário › Importação padrão** usa os dele (com **↺ Voltar ao padrão da equipe**).
+Cada pessoa pode ter os seus em **Usuário › 📊 Indicadores e capa** (estilo e cor dos painéis, comparativo, Cloud Security, topologia,
+governança e sumário) e em **Usuário › Importação padrão**. **↺ Redefinir** volta ao padrão da equipe.
 
 #### Topologia de rede (desenho automático + itens manuais)
 Ao sincronizar **🌐 Redes**, cada cloud (e cada conta) ganha no seu **Networking** um bloco **🗺️ Topologia de rede**

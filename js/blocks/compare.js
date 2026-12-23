@@ -289,7 +289,11 @@
 
   BT.blocks.register('compare', {
     label: 'Comparativo mensal', icon: '📈', desc: 'Compara com outro mês (ex.: 10/2026 → 11/2026) — gráfico e variação', order: 47,
-    create: () => ({ title: 'Comparativo mensal', look: 'destaque', enabled: true, against: null, prev: null, selected: null, manual: [], showChart: false, chartKind: 'column', showTable: true, hideUnchanged: false, hideIfNoDiff: false, height: 260 }),
+    // estilo, cor e opções: os padrões do usuário ou da equipe (js/data/defaults.js)
+    create: () => {
+      const D = BT.data.defaults, b = D ? D.blocks() : { compare: { showChart: false, showTable: true, hideIfNoDiff: false } };
+      return Object.assign({ title: 'Comparativo mensal', enabled: true, against: null, prev: null, selected: null, manual: [], chartKind: 'column', hideUnchanged: !!b.compareHideUnchanged, height: 260 }, D ? D.lookFor('compare') : { look: 'destaque' }, b.compare);
+    },
     isEmpty(b) {
       const d = b.data;
       if (d.enabled === false) return true;

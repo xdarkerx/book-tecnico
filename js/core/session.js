@@ -131,6 +131,7 @@
         clearData(b, s);
       }); }); });
       BT.core.utils.remapBlockRefs(st.groups.flatMap((g) => g.sections.flatMap((s) => BT.blocks.deep(s.blocks))), ids);
+      if (st.meta && BT.data.defaults) BT.data.defaults.coverGov(st.meta); // original sem governança: a cópia já vem preenchida
       st.ui = { route: 'cover' };
       return st;
     }

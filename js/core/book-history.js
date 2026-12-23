@@ -47,6 +47,15 @@
       checklist: [...new Set(list.map((x) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, 120)).filter(Boolean))].slice(0, 30) };
   }
 
+  /** Opções de um cliente: o que ele tem gravado (o) por cima do padrão da equipe (team = settings.defaults.clientDefaults). */
+  function clientOptions(o, team) {
+    o = o || {}; team = team && typeof team === 'object' ? team : {};
+    const on = (k) => (typeof o[k] === 'boolean' ? o[k] : team[k] === true);
+    return { versions: on('versions'), review: on('review'), versionsCfg: histCfg(Object.assign({}, team.versionsCfg, o.versionsCfg)), reviewCfg: reviewCfg(Object.assign({}, team.reviewCfg, o.reviewCfg)) };
+  }
+  /** Padrão da equipe para clientes: só valores válidos. */
+  const cleanTeam = (t) => clientOptions({}, t);
+
   /** O que conta como conteúdo do book (sem hora de gravação nem a tela aberta). */
   function content(st) {
     const o = {};
@@ -286,5 +295,5 @@
   const openCount = (doc) => normReview(doc).items.filter((c) => !c.resolved).length;
 
   return { AUTO_EVERY, KEEP_AUTO, KEEP_NAMED, KEEP_AUTO_DAYS, BLOB_MIN, STATUS, KINDS, content, hash, fingerprint, editFp, summary, due, prune, entry,
-    pack, unpack, blobIds, blobRefs, prepare, pub, serializer, emptyReview, normReview, applyReview, openCount, histCfg, reviewCfg, HIST_DEF, REV_DEF, pending, afterEdit, reviewSummary, versionsSummary };
+    pack, unpack, blobIds, blobRefs, prepare, pub, serializer, emptyReview, normReview, applyReview, openCount, histCfg, reviewCfg, clientOptions, cleanTeam, HIST_DEF, REV_DEF, pending, afterEdit, reviewSummary, versionsSummary };
 });

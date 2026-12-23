@@ -177,7 +177,7 @@
 <!-- Área usada só na impressão (PDF) -->
 <div id="print-root"></div>
 <!-- ═══ html/settings.html — ⚙️ Configurações em dois menus:
-     Usuário (todos): Preferências (tema), Opções de book (menus padrão, comparativo) e Importação padrão
+     Usuário (todos): Preferências (tema), Opções de book (menus padrão, comparativo), Indicadores e capa, Importação padrão
      Administrador: Padrões da equipe, CSS do book, E-mail e automação, Acesso (login + edição simultânea),
      Dados (abas: Banco de dados, Backup, Lixeira), Logs e auditoria
      Lógica: js/editor/settings.js (+ access-settings.js, admin-backup.js, admin-trash.js, admin-logs.js) ═══ -->
@@ -207,6 +207,8 @@
         </div>
 
         <div class="set-panel" data-panel="import" hidden><div id="set-import"><!-- render: import-defaults.js --></div></div>
+
+        <div class="set-panel" data-panel="bookdef" hidden><div id="set-bookdef"><!-- render: book-defaults.js --></div></div>
 
         <div class="set-panel" data-panel="book" hidden>
           <div class="card set-card">
@@ -289,7 +291,7 @@
         <div class="set-panel" data-panel="defaults" hidden>
           <div class="card set-card">
             <div class="subt" style="margin-top:0">📋 Padrões da equipe</div>
-            <div class="set-help">Valem para todos os usuários. Quem salvar os próprios padrões em <b>Usuário › Importação padrão</b> usa os dele.</div>
+            <div class="set-help">Valem para todos os usuários. Quem salvar os próprios em <b>Usuário › Indicadores e capa</b> ou <b>Importação padrão</b> usa os dele.</div>
             <div id="set-team-defaults"><!-- render: settings.js --></div>
             <div class="set-foot"><button class="btn btn-primary btn-sm" id="set-save-defaults">💾 Salvar</button></div>
           </div>
@@ -341,6 +343,7 @@
 <script src="js/data/logo.js"></script>
 <script src="js/data/default-template.js"></script>
 <script src="js/data/templates.js"></script>
+<script src="js/data/block-defaults.js"></script>
 <script src="js/data/defaults.js"></script>
 <script src="js/data/levels.js"></script>
 
@@ -425,6 +428,7 @@
 <script src="js/editor/admin-book-css.js"></script>
 <script src="js/editor/admin-logs.js"></script>
 <script src="js/editor/import-defaults.js"></script>
+<script src="js/editor/book-defaults.js"></script>
 <script src="js/editor/automation-ui.js"></script>
 <script src="js/editor/client-window.js"></script>
 <script src="js/editor/versions-ui.js"></script>

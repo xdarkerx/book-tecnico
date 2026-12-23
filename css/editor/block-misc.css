@@ -282,3 +282,15 @@
 .plk-f{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;margin:8px 0}
 .cmp-mlist{max-height:340px;overflow-y:auto}
 .cmp-mlist > [hidden]{display:none!important}
+/* ── Capa: logo por link e governança ── */
+.logo-url{display:flex;gap:8px;flex:1 1 320px;max-width:520px}.logo-url .inp{flex:1;min-width:0}
+.gov-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.gov-h>span{margin-right:auto}
+/* ── Configurações › Indicadores e capa (js/editor/book-defaults.js) ── */
+.plk-c .plk-auto{width:auto;height:26px;border-radius:13px;padding:0 11px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx);font:inherit;font-size:12px}
+.bd-own{margin-top:10px}
+.bd-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:8px 18px;margin-top:10px}
+.bd-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;font-size:13px}
+.bd-row select.on{border-color:var(--p)}
+@media (max-width:560px){.bd-rows{grid-template-columns:minmax(0,1fr)}}
+.set-row-add{display:flex;gap:8px;margin-top:8px}.set-row-add .inp{flex:1;min-width:0}
+#set-subtabs:empty{display:none}

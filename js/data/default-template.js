@@ -59,7 +59,7 @@
         cliente: '', mes: String(now.getMonth() + 1).padStart(2, '0'), ano: String(now.getFullYear()),
         responsavel: '', time: '', areaTecnica: 'MSP', subtitulo: 'Relatório Mensal de Infraestrutura e Operações',
         ambientes: '', logoCliente: '', mostrarSumario: false,
-        governanca: { codigo: '', area: '', tipo: '', status: '', vigencia: '', classificacao: '', versao: '', paginas: '' }
+        governanca: { codigo: '', area: '', tipo: '', status: '', vigencia: '', classificacao: '', versao: '' }
       },
       groups: [
         {

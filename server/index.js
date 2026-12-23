@@ -46,6 +46,8 @@ const backup = require('./backup');
 const mail = require('./mail');
 const automation = require('./automation');
 const bookCss = require('./book-css');
+const blockDefaults = require('../js/data/block-defaults');
+const { cleanTeam } = require('../js/core/book-history');
 
 const PORT = Number(process.env.PORT) || 5173;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -340,7 +342,9 @@ async function api(req, res, url) {
     case 'PUT /api/settings': {
       const b = await readBody(req);
       // padrões da equipe (o que vem marcado nos books novos e nas importações): só administradores, com login ligado
-      if (auth.enabled() && me && me.user.role !== 'admin' && b && b.defaults) { delete b.defaults.blockDefaults; delete b.defaults.importDefaults; }
+      if (auth.enabled() && me && me.user.role !== 'admin' && b && b.defaults) { delete b.defaults.blockDefaults; delete b.defaults.importDefaults; delete b.defaults.clientDefaults; }
+      if (b && b.defaults && b.defaults.blockDefaults) b.defaults.blockDefaults = blockDefaults.clean(b.defaults.blockDefaults);
+      if (b && b.defaults && b.defaults.clientDefaults) b.defaults.clientDefaults = cleanTeam(b.defaults.clientDefaults);
       // os ícones das soluções no catálogo de Conexões são fixos (logotipo oficial): ninguém troca
       if (b && b.defaults) delete b.defaults.connIcons;
       return send(res, 200, await storage.saveSettings(b));

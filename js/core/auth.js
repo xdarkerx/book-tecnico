@@ -28,6 +28,20 @@
       if (!d && !A.info.user) { try { d = JSON.parse(localStorage.getItem('bt-import-defaults') || 'null'); } catch (e) { d = null; } }
       return d && Object.keys(d).length ? d : null;
     },
+    /** Padrões dos books novos que o usuário salvou (⚙️ Usuário › Indicadores e capa). null = segue os da equipe. */
+    myBookDefaults() {
+      let d = A.info.user && A.info.user.prefs && A.info.user.prefs.bookDefaults;
+      if (!d && !A.info.user) { try { d = JSON.parse(localStorage.getItem('bt-book-defaults') || 'null'); } catch (e) { d = null; } }
+      return d && typeof d === 'object' && Object.keys(d).length ? d : null;
+    },
+    /** d = null: apaga os do usuário e volta a seguir os da equipe. */
+    async saveBookDefaults(d) {
+      if (A.info.user) {
+        const r = await BT.api.savePrefs({ bookDefaults: d });
+        A.info.user.prefs = Object.assign({}, A.info.user.prefs, { bookDefaults: d && ((r && r.prefs && r.prefs.bookDefaults) || d) });
+      } else if (d) localStorage.setItem('bt-book-defaults', JSON.stringify(d));
+      else localStorage.removeItem('bt-book-defaults');
+    },
     /** Volta a seguir o padrão da equipe. */
     async resetImportDefaults() {
       try { localStorage.removeItem('bt-import-defaults'); } catch (e) { /* sem armazenamento */ }

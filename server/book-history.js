@@ -5,7 +5,7 @@
  *   book_version_data   { _id: "cliente/ano/mes/area|vid", key, vid, state }   ← state sem as imagens (só o id delas)
  *   book_version_blobs  { _id: "cliente/ano/mes/area|id", key, id, data }     ← cada imagem uma vez só por book
  *   book_review         { _id: "cliente/ano/mes/area", status, statusBy, statusAt, items: [...] }
- *   client_options      { _id: "cliente", versions: true|false, by, at, review: true|false, reviewBy, reviewAt }   ← histórico e revisão ligados por cliente (padrão: desligados)
+ *   client_options      { _id: "cliente", versions: true|false, by, at, review: true|false, reviewBy, reviewAt }   ← histórico e revisão ligados por cliente (sem escolha gravada: o padrão da equipe, settings.defaults.clientDefaults)
  * Uma imagem sai do banco quando nenhuma versão do book usa mais ela.
  */
 const storage = require('./storage');
@@ -20,13 +20,13 @@ const who = (me) => (me ? { id: me.user.id, name: me.user.name || me.user.userna
 // e a limpeza das imagens nunca apaga uma que outra gravação acabou de passar a usar)
 const serial = H.serializer();
 
-// ── ligado/desligado por cliente (padrão: desligado) ──
+// ── ligado/desligado por cliente (sem escolha gravada: o padrão da equipe, que vem desligado) ──
 const clientId = (cliente) => clientSlug(String(cliente || ''));
 async function options(cliente) {
   const c = clientId(cliente);
   const o = (await db().kvGet(OPTS, c)) || {};
-  return { cliente: c, versions: o.versions === true, by: o.by || '', at: o.at || 0, review: o.review === true, reviewBy: o.reviewBy || '', reviewAt: o.reviewAt || 0,
-    versionsCfg: H.histCfg(o.versionsCfg), reviewCfg: H.reviewCfg(o.reviewCfg) };
+  const team = ((await db().getDefaults()) || {}).clientDefaults; // Configurações › Padrões da equipe › Histórico e revisão
+  return Object.assign({ cliente: c, by: o.by || '', at: o.at || 0, reviewBy: o.reviewBy || '', reviewAt: o.reviewAt || 0 }, H.clientOptions(o, team));
 }
 /** Grava só o que veio: versions (histórico de versões) e/ou review (💬 Revisão), ambos desligados por padrão. */
 async function saveOptions(cliente, body = {}, me) {
@@ -36,12 +36,12 @@ async function saveOptions(cliente, body = {}, me) {
   if (!hasV && !hasR && !hasVC && !hasRC) throw httpError(400, 'Informe o que ligar ou desligar (versions ou review: true ou false).');
   const cur = (await db().kvGet(OPTS, c)) || {}; const name = (who(me) || {}).name || '';
   // as regras valem para todos: com login, só administrador muda. Com aprovação ou exportação controlada, só ele desliga a revisão
-  const user = !!me && me.user.role !== 'admin', rules = H.reviewCfg(cur.reviewCfg);
+  const user = !!me && me.user.role !== 'admin', eff = await options(c), rules = eff.reviewCfg;
   if (user && (hasVC || hasRC)) throw httpError(403, 'Só um administrador muda as regras do histórico e da revisão.');
-  if (user && hasR && !body.review && cur.review === true && (rules.approve === 'admin' || rules.exporting === 'block')) throw httpError(403, 'A revisão deste cliente controla a aprovação ou a exportação: só um administrador desliga.');
+  if (user && hasR && !body.review && eff.review && (rules.approve === 'admin' || rules.exporting === 'block')) throw httpError(403, 'A revisão deste cliente controla a aprovação ou a exportação: só um administrador desliga.');
   const next = Object.assign({}, cur, { _id: c });
-  if (hasVC) next.versionsCfg = H.histCfg(Object.assign({}, cur.versionsCfg, body.versionsCfg));
-  if (hasRC) next.reviewCfg = H.reviewCfg(Object.assign({}, cur.reviewCfg, body.reviewCfg));
+  if (hasVC) next.versionsCfg = H.histCfg(Object.assign({}, eff.versionsCfg, body.versionsCfg));
+  if (hasRC) next.reviewCfg = H.reviewCfg(Object.assign({}, eff.reviewCfg, body.reviewCfg));
   if (hasV) Object.assign(next, { versions: body.versions, by: name, at: Date.now() });
   if (hasR) Object.assign(next, { review: body.review, reviewBy: name, reviewAt: Date.now() });
   await db().kvSet(OPTS, c, next);

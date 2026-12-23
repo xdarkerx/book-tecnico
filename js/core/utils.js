@@ -95,6 +95,19 @@
     img.src = dataUrl;
   });
 
+  /** Baixa a imagem de um link e devolve um data: URL (fica guardada no book). Quem baixa é o servidor; sem servidor, o
+   *  navegador tenta (só funciona se o site permitir). */
+  U.imageFromUrl = async (url) => {
+    url = String(url || '').trim();
+    if (!/^https?:\/\//i.test(url)) throw new Error('Use um link http:// ou https://.');
+    if (BT.api && BT.api.fetchImage) return (await BT.api.fetchImage(url)).src;
+    let blob;
+    try { const r = await fetch(url); if (!r.ok) throw new Error('O site respondeu ' + r.status + '.'); blob = await r.blob(); }
+    catch (e) { throw new Error((/^O site/.test(e.message) ? e.message : 'O site não deixa o navegador baixar esta imagem.') + ' Baixe o arquivo e envie do computador.'); }
+    if (!/^image\//i.test(blob.type)) throw new Error('O link não é uma imagem.');
+    return U.readAsDataURL(blob);
+  };
+
   /** Blocos copiados com ids novos: gráficos, painéis e indicadores continuam ligados à planilha copiada. map: { idAntigo: idNovo } */
   U.remapBlockRefs = (blocks, map) => blocks.forEach((b) => {
     const d = b.data || {};

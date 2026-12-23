@@ -48,7 +48,7 @@
   function coverArea(m) { return m.areaTecnica === undefined || m.areaTecnica === null ? 'MSP' : String(m.areaTecnica).trim(); }
 
   function govItems(gov) {
-    return [['Código', gov.codigo], ['Área', gov.area], ['Tipo', gov.tipo], ['Status', gov.status], ['Classificação', gov.classificacao], ['Vigência', gov.vigencia], ['Versão', gov.versao], ['Páginas', gov.paginas]]
+    return [['Código', gov.codigo], ['Área', gov.area], ['Tipo', gov.tipo], ['Status', gov.status], ['Classificação', gov.classificacao], ['Vigência', gov.vigencia], ['Versão', gov.versao]]
       .filter(([, v]) => v && String(v).trim());
   }
 

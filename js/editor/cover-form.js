@@ -17,14 +17,34 @@
 
     const set = (key) => (e) => { m[key] = e.target.value; BT.store.touch(); refreshPreview(); document.getElementById('tb-doc').textContent = (m.cliente || 'Book Técnico') + ' › Capa & Cliente'; };
     const field = (label, key, attrs = {}) => h('div', { class: 'fd' + (attrs.span ? ' span-all' : '') }, [h('label', {}, label), h('input', Object.assign({ value: m[key] || '', oninput: set(key) }, attrs, { span: null }))]);
-    const gov = (label, key, ph) => h('div', { class: 'fd' }, [h('label', {}, label), h('input', { value: m.governanca[key] || '', placeholder: ph, oninput: (e) => { m.governanca[key] = e.target.value; BT.store.touch(); } })]);
+    const GOV = BT.data.blockDefaults.GOV, D = BT.data.defaults;
+    const govEmpty = () => GOV.every(([k]) => !String(m.governanca[k] || '').trim());
+    const std = D.blocks().cover.governanca; // padrão do usuário ou da equipe
+    const gov = ([key, label]) => h('div', { class: 'fd' }, [h('label', {}, label), h('input', { value: m.governanca[key] || '', placeholder: std[key], 'data-gov': key, oninput: (e) => {
+      m.governanca[key] = e.target.value;
+      if (govEmpty()) m.govVazia = true; else delete m.govVazia; // apagou tudo: a cópia para o próximo mês também fica sem
+      BT.store.touch();
+    } })]);
+    const govBtn = (label, title, fn) => h('button', { type: 'button', class: 'btn btn-ghost btn-xs', title, onclick: () => { fn(); BT.store.touch(); render(view); } }, label);
 
     const months = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 
     const logoIn = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async (e) => {
       const f = e.target.files[0]; if (!f || !U.isImage(f)) return;
-      m.logoCliente = await U.compressImage(await U.readAsDataURL(f), 600); BT.store.touch(); render(view);
+      setLogo(await U.readAsDataURL(f));
     } });
+    // o book pode ter sido trocado enquanto a imagem baixava: nesse caso não grava nada
+    const setLogo = async (src) => {
+      src = await U.compressImage(src, 600); if (BT.store.state !== st || BT.store.readOnly) return false;
+      m.logoCliente = src; BT.store.touch(); if (view.querySelector('.logo-url')) render(view); // ainda na capa
+      return true;
+    };
+    // logo por link: a imagem é baixada e fica guardada no book (sai igual em PDF, Word e apresentação, mesmo se o link sair do ar)
+    const urlIn = h('input', { class: 'inp inp-sm', type: 'url', placeholder: 'ou cole o link da imagem: https://…', 'aria-label': 'Link da imagem do logo', onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); urlBtn.click(); } } });
+    const urlBtn = h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => {
+      if (!urlIn.value.trim()) return urlIn.focus();
+      return BT.ui.opt.busy(urlBtn, async () => { const ok = await setLogo(await U.imageFromUrl(urlIn.value)); BT.ui.toast(ok ? 'Logo guardado no book ✓' : 'O book mudou enquanto a imagem baixava: o logo não foi guardado.', { type: ok ? 'ok' : 'err' }); });
+    } }, 'Usar link');
 
     const autoAmb = [...new Set(BT.book.collect(st).filter((p) => p.group.provider).map((p) => BT.data.providers[p.group.provider].label + (p.group.account ? ' ' + p.group.account : '')))].join(', ');
 
@@ -51,13 +71,13 @@
           m.logoCliente ? h('span', { class: 'logo-prev', title: 'Como aparece na capa' }, h('img', { src: m.logoCliente })) : h('span', { class: 'muted' }, 'Nenhum logo enviado.'),
           h('button', { class: 'btn btn-ghost btn-sm', onclick: () => logoIn.click() }, m.logoCliente ? 'Trocar logo' : 'Enviar logo'),
           m.logoCliente ? h('button', { class: 'btn btn-danger btn-sm', onclick: () => { m.logoCliente = ''; BT.store.touch(); render(view); } }, 'Remover') : null,
+          h('div', { class: 'logo-url' }, [urlIn, urlBtn]),
           logoIn
         ]),
-        h('div', { class: 'subt' }, ['🏛️ Rodapé de governança ', h('small', { class: 'muted', style: { fontWeight: 400 } }, '(opcional — aparece no rodapé do book)')]),
-        h('div', { class: 'fg fg4' }, [
-          gov('Código', 'codigo', '001/1.0-REL-GOV'), gov('Área responsável', 'area', 'Governança'), gov('Tipo de documento', 'tipo', 'Relatório'), gov('Status', 'status', 'Vigente'),
-          gov('Vigência', 'vigencia', '01/09/2027'), gov('Classificação', 'classificacao', 'Uso Interno – Controlado'), gov('Versão', 'versao', '1.0'), gov('Total de páginas', 'paginas', '11')
-        ]),
+        h('div', { class: 'subt gov-h' }, [h('span', {}, ['🏛️ Rodapé de governança ', h('small', { class: 'muted', style: { fontWeight: 400 } }, '(aparece no rodapé do book)')]),
+          GOV.some(([k]) => std[k] && !String(m.governanca[k] || '').trim()) ? govBtn('Preencher com o padrão', 'Completa só os campos vazios. O padrão muda em ⚙️ Configurações › Indicadores e capa', () => { delete m.govVazia; D.fillGov(m); }) : null,
+          govEmpty() ? null : govBtn('Limpar', 'Book sem rodapé de governança', () => { GOV.forEach(([k]) => (m.governanca[k] = '')); m.govVazia = true; })]),
+        h('div', { class: 'fg fg4' }, GOV.map(gov)),
         h('div', { class: 'subt' }, '⚙️ Opções'),
         BT.ui.opt.toggle(!!m.mostrarSumario, 'Incluir sumário após a capa', (on) => { m.mostrarSumario = on; BT.store.touch(); })
       ]),

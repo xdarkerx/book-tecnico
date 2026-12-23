@@ -155,7 +155,8 @@
   let lserial = null;
   const queue = (id, fn) => (lserial || (lserial = BT.bookHistory.serializer()))(id, fn);
   const OFF_MSG = 'O histórico de versões está desligado para este cliente. Ligue em 👤 Cliente › 🕘 Histórico.';
-  const localOptions = async (c) => { const o = ((await P.get('client-options')) || {})[slug(c)] || {}; return { cliente: slug(c), versions: o.versions === true, at: o.at || 0, review: o.review === true, reviewAt: o.reviewAt || 0, versionsCfg: BT.bookHistory.histCfg(o.versionsCfg), reviewCfg: BT.bookHistory.reviewCfg(o.reviewCfg) }; };
+  const localOptions = async (c) => { const o = ((await P.get('client-options')) || {})[slug(c)] || {}; const team = (((await P.get('settings')) || {}).defaults || {}).clientDefaults;
+    return Object.assign({ cliente: slug(c), at: o.at || 0, reviewAt: o.reviewAt || 0 }, BT.bookHistory.clientOptions(o, team)); };
   const cfgOf = async (id) => (await localOptions(String(id).split('/')[0])).versionsCfg;
   const localHistory = {
     idx: async (id) => (await P.get('versions:' + id)) || { list: [] },
@@ -274,8 +275,8 @@
       const hasV = typeof (o || {}).versions === 'boolean', hasR = typeof (o || {}).review === 'boolean';
       const vc = (o || {}).versionsCfg, rc = (o || {}).reviewCfg, H = BT.bookHistory;
       if (!hasV && !hasR && !vc && !rc) throw new Error('Informe o que ligar ou desligar (histórico ou revisão).');
-      const all = (await P.get('client-options')) || {}; const cur = all[slug(c)] || {};
-      all[slug(c)] = Object.assign({}, cur, hasV ? { versions: o.versions, at: Date.now() } : {}, hasR ? { review: o.review, reviewAt: Date.now() } : {}, vc ? { versionsCfg: H.histCfg(Object.assign({}, cur.versionsCfg, vc)) } : {}, rc ? { reviewCfg: H.reviewCfg(Object.assign({}, cur.reviewCfg, rc)) } : {}); await P.set('client-options', all);
+      const all = (await P.get('client-options')) || {}; const cur = all[slug(c)] || {}, eff = await localOptions(c);
+      all[slug(c)] = Object.assign({}, cur, hasV ? { versions: o.versions, at: Date.now() } : {}, hasR ? { review: o.review, reviewAt: Date.now() } : {}, vc ? { versionsCfg: H.histCfg(Object.assign({}, eff.versionsCfg, vc)) } : {}, rc ? { reviewCfg: H.reviewCfg(Object.assign({}, eff.reviewCfg, rc)) } : {}); await P.set('client-options', all);
       return localOptions(c);
     },
     async clientOverview(c) {

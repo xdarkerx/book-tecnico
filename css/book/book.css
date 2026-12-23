@@ -133,8 +133,8 @@
 .bpg-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 52px;font-size:9.5px;color:rgba(255,255,255,.5)}
 .bpg-footer span:nth-child(2){color:rgba(255,255,255,.8);font-weight:600}
 .bpg-gov{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 0;padding:10px 52px 12px;border-top:1px solid rgba(255,255,255,.08)}
-.bpg-gov-item{display:flex;flex-direction:column;gap:2px;padding-right:16px;border-right:1px solid rgba(255,255,255,.08)}
-.bpg-gov-item:nth-child(4n){border-right:none}
+.bpg-gov-item{display:flex;flex-direction:column;gap:2px;min-width:0;padding:0 16px;border-left:1px solid rgba(255,255,255,.08)}
+.bpg-gov-item:nth-child(4n+1){border-left:none;padding-left:0}
 .bpg-gov-label{font-size:8px;text-transform:uppercase;letter-spacing:1.2px;color:rgba(255,255,255,.55)}
 .bpg-gov-value{font-size:11px;color:#fff;font-weight:700}
 
@@ -152,6 +152,7 @@
   .bimgs.l-grid2,.bimgs.l-grid3{grid-template-columns:1fr}
   .bpg-footer,.bpg-gov{padding-left:18px;padding-right:18px}
   .bpg-gov{grid-template-columns:1fr 1fr}
+  .bpg-gov-item:nth-child(2n+1){border-left:none;padding-left:0}
 }
 /* Gráficos e relatório de monitoramento */
 .bchart{margin:8px 0 14px;padding:10px 4px 4px;break-inside:avoid}

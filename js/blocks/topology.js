@@ -973,7 +973,7 @@
 
   /** Estilo em uso: o escolhido no editor; sem escolha, o padrão da equipe. Dois estilos: detalhado (árvore) e compacto.
    *  "detailed" e "tree" gravados por versões anteriores são o detalhado de hoje. */
-  const styleOf = (d) => { if (d.kind === 'diagram') return 'free'; const s = (d.styleByUser && d.style) || (BT.data && BT.data.defaults && BT.data.defaults.blocks().topologyStyle) || d.style; return s === 'compact' || s === 'free' ? s : 'tree'; };
+  const styleOf = (d) => { if (d.kind === 'diagram') return 'free'; const s = (d.styleByUser && d.style) || (BT.data && BT.data.defaults && BT.data.defaults.team.blocks.topologyStyle) || d.style; return s === 'compact' || s === 'free' ? s : 'tree'; };
   /** Livre, ou Detalhado/Compacto já editados: posições livres. Senão, o desenho automático do estilo. */
   const custom = (d, st) => st === 'free' || edited(d, st) || anyHidden(d) || Object.keys(nodeIconsOf(d)).length > 0 || hiddenNodesOf(d).size > 0 || !!d.showPeering;
   const svg = (d, width = W, opt = {}) => { const st = styleOf(d); return custom(d, st) ? free(d, width, Object.assign({}, opt, { style: st })) : compose(d, width, opt); };
@@ -982,7 +982,7 @@
 
   const TOPO = {
     label: 'Topologia de rede', icon: '🗺️', desc: 'Desenho das redes da cloud (pela sincronização), com equipamentos, ícones próprios e ligações manuais', order: 47,
-    create: () => ({ title: 'Topologia de rede', provider: '', style: 'free', hidden: [], model: { networks: [], hubs: [], links: [] } }),
+    create: () => Object.assign({ title: 'Topologia de rede', provider: '', style: 'free', hidden: [], model: { networks: [], hubs: [], links: [] } }, BT.data.defaults ? BT.data.defaults.topologyFor() : {}),
     isEmpty: (b) => !count(b.data) && !extraOf(b.data).items.length && !areasOf(viewRead(b.data, styleOf(b.data))).length,
     svg,
     editor(block, ctx) {

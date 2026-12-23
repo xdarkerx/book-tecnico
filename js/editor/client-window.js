@@ -154,7 +154,7 @@
       const o = d.options, R = o.reviewCfg, lock = !canRule();
       const top = onOff(o.review, 'Usar a revisão nos books deste cliente', o.review
         ? `Aparecem o botão 💬 Revisão no topo e o 💬 em cada bloco e seção, para um colega comentar antes do envio ao cliente.${o.reviewBy ? ` Ligada por ${o.reviewBy} em ${when(o.reviewAt)}.` : ''}`
-        : 'Desligada (padrão): o botão 💬 Revisão e os 💬 dos blocos não aparecem. Comentários feitos antes continuam guardados e voltam se ligar de novo.', (on) => setReview(client, on), reload);
+        : 'Desligada: o botão 💬 Revisão e os 💬 dos blocos não aparecem. Comentários feitos antes continuam guardados e voltam se ligar de novo.', (on) => setReview(client, on), reload);
       if (!o.review) return [top];
       const set = (patch) => saveRule(client, { reviewCfg: patch }).then((r) => reload());
       const sel = (k, opts) => select(opts, R[k], (v) => set({ [k]: v }), { disabled: lock });
@@ -195,7 +195,7 @@
       const books = d.books.filter((b) => b.versions.total).sort((a, b) => b.versions.last - a.versions.last);
       const top = onOff(o.versions, 'Guardar o histórico de versões dos books deste cliente', o.versions
         ? `Uma cópia do book é guardada sozinha antes de cada rodada de edição, e dá para salvar versões com nome em 📁 Arquivo › Salvar versão.${o.by ? ` Ligado por ${o.by} em ${when(o.at)}.` : ''}`
-        : 'Desligado (padrão): nenhuma cópia nova é guardada. As versões que já existiam continuam abaixo, para comparar e recuperar.', (on) => setVersions(client, on), reload);
+        : 'Desligado: nenhuma cópia nova é guardada. As versões que já existiam continuam abaixo, para comparar e recuperar.', (on) => setVersions(client, on), reload);
       const set = async (k, v) => {
         v = Number(v);
         if (k !== 'every' && v < V[k] && !(await BT.ui.modal.confirm('Guardar menos versões apaga as que passarem do novo limite, em todos os books deste cliente. Elas não voltam.', { okText: 'Guardar menos', danger: true }))) return reload();

@@ -203,6 +203,22 @@ async function main() {
   const td = (await call('GET', '/api/settings', undefined, { cookie: adm })).data.defaults;
   assert.deepStrictEqual([td.importDefaults.backupMode, td.blockDefaults.topologyStyle, td.comparativo], ['jobs', 'detailed', false]); ok('padrões da equipe: só o administrador altera (o usuário comum não sobrescreve)');
 
+  // indicadores e capa: do usuário, só valores válidos; "voltar ao padrão" apaga
+  const bd = (await call('PUT', '/api/auth/prefs', { bookDefaults: { panelLook: 'noturno', panelAccent: 'rosa', cover: { governanca: { codigo: 'B-1', paginas: '3' } }, lixo: 1 } }, { cookie: bia })).data.prefs;
+  assert.deepStrictEqual(bd.bookDefaults, { panelLook: 'noturno', cover: { governanca: { codigo: 'B-1' } } });
+  assert.ok(bd.bookDefaults && !(await call('GET', '/api/auth/me', undefined, { cookie: adm })).data.user.prefs.bookDefaults);
+  await call('PUT', '/api/auth/prefs', { bookDefaults: null }, { cookie: bia });
+  assert.ok(!(await call('GET', '/api/auth/me', undefined, { cookie: bia })).data.user.prefs.bookDefaults); ok('indicadores e capa: padrão de cada usuário, só valores válidos, e dá para voltar ao da equipe');
+  // histórico e revisão da equipe: valem para quem não tem escolha própria; só o administrador muda
+  await call('PUT', '/api/settings', { defaults: { clientDefaults: { versions: true, versionsCfg: { auto: 60, days: 99999 }, reviewCfg: { approve: 'admin', exporting: 'xx' } } } }, { cookie: adm });
+  await call('PUT', '/api/settings', { defaults: { clientDefaults: { versions: false } } }, { cookie: bia });
+  const co = async (c) => (await call('GET', '/api/client/options?cliente=' + c, undefined, { cookie: adm })).data;
+  let o1 = await co('novo-xyz'); assert.deepStrictEqual([o1.versions, o1.review, o1.versionsCfg.auto, o1.versionsCfg.days, o1.reviewCfg.approve, o1.reviewCfg.exporting], [true, false, 60, 730, 'admin', 'warn']);
+  await call('PUT', '/api/client/options?cliente=novo-xyz', { versions: false }, { cookie: adm }); o1 = await co('novo-xyz');
+  assert.deepStrictEqual([o1.versions, o1.versionsCfg.auto], [false, 60]); ok('histórico e revisão: cliente sem escolha própria segue a equipe; a escolha do cliente vence');
+  await call('PUT', '/api/settings', { defaults: { clientDefaults: {} } }, { cookie: adm });
+  assert.strictEqual((await co('outro-xyz')).versions, false);
+
   // ── e-mail e book automático ────────────────────────────
   assert.strictEqual((await call('PUT', '/api/mail/config', { method: 'smtp', from: 'nao-e-email' }, { cookie: adm })).status, 400); ok('e-mail: remetente inválido → 400');
   assert.strictEqual((await call('PUT', '/api/mail/config', { method: 'smtp', from: 'x@y.com' }, { cookie: bia })).status, 403); ok('e-mail: só administrador configura');

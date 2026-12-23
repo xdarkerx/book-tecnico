@@ -643,6 +643,12 @@
     }[look];
     return `<svg viewBox="0 0 120 66" aria-hidden="true"><rect width="120" height="66" rx="6" fill="#fff"/>${body}</svg>`;
   }
+  /** Miniaturas dos estilos. A: cor (item de PS.ACCENTS). */
+  const lookPicker = (cur, A, onPick) => h('div', { class: 'plk-w' }, h('div', { class: 'plk', role: 'group', 'aria-label': 'Estilo do painel' }, PS.LOOKS.map(([k, l, desc]) => h('button', { type: 'button', class: 'plk-i' + (k === cur ? ' on' : ''), 'aria-pressed': String(k === cur), 'data-look': k, title: desc, onclick: () => onPick(k) }, [h('span', { class: 'plk-t', html: thumb(k, A) }), h('b', {}, l), h('small', {}, desc)]))));
+  /** Bolinhas de cor. auto: com a opção "a cor de cada painel" (valor ''). */
+  const accentPicker = (cur, onPick, auto) => h('div', { class: 'plk-c', role: 'group', 'aria-label': 'Cor do painel' }, [h('span', {}, 'Cor'),
+    auto ? h('button', { type: 'button', class: 'plk-auto' + (cur ? '' : ' on'), 'aria-pressed': String(!cur), onclick: () => onPick('') }, 'A de cada painel') : null,
+    ...PS.ACCENTS.map(([k, l, c]) => h('button', { type: 'button', class: cur === k ? 'on' : '', style: { background: c }, title: l, 'aria-label': l, 'aria-pressed': String(cur === k), onclick: () => onPick(k) }))]);
   /** Editor: estilo (miniaturas), cor e "usar em todos os painéis". */
   function lookEditor(def, d, changed) {
     const cur = lookOf(def, d), A = PS.ACCENTS.find((x) => x[0] === (d.accent || def.accent)) || PS.ACCENTS[0];
@@ -656,9 +662,9 @@
       BT.ui.toast(`Estilo “${PS.LOOKS.find(([k]) => k === cur)[1]}” aplicado em ${n} ${n === 1 ? 'painel' : 'painéis'} do book`, { type: 'ok', ms: 6000, action: BT.history ? () => BT.history.undo() : undefined });
     };
     return BT.ui.opt.section('Estilo do painel', [
-      h('div', { class: 'plk-w' }, h('div', { class: 'plk', role: 'group', 'aria-label': 'Estilo do painel' }, PS.LOOKS.map(([k, l, desc]) => h('button', { type: 'button', class: 'plk-i' + (k === cur ? ' on' : ''), 'aria-pressed': String(k === cur), 'data-look': k, title: desc, onclick: () => { d.look = k; changed(); } }, [h('span', { class: 'plk-t', html: thumb(k, A) }), h('b', {}, l), h('small', {}, desc)])))),
+      lookPicker(cur, A, (k) => { d.look = k; changed(); }),
       h('div', { class: 'plk-bar' }, [
-        own ? null : h('div', { class: 'plk-c', role: 'group', 'aria-label': 'Cor do painel' }, [h('span', {}, 'Cor'), ...PS.ACCENTS.map(([k, l, c]) => h('button', { type: 'button', class: A[0] === k ? 'on' : '', style: { background: c }, title: l, 'aria-label': l, 'aria-pressed': String(A[0] === k), onclick: () => { d.accent = k; changed(); } }))]),
+        own ? null : accentPicker(A[0], (k) => { d.accent = k; changed(); }),
         h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: all }, 'Usar este estilo em todos os painéis do book')
       ].filter(Boolean))
     ]);
@@ -669,7 +675,7 @@
     PANEL_DEFS[type] = STYLED[type] = def;
     BT.blocks.register(type, {
       label: def.label, icon: def.icon, desc: def.desc, order: def.order, kpis: def.kpis,
-      create: () => Object.assign({ title: '', show: {}, look: 'destaque' }, def.empty()),
+      create: () => Object.assign({ title: '', show: {} }, BT.data.defaults ? BT.data.defaults.lookFor(type) : { look: 'destaque' }, def.empty()),
       isEmpty: (b) => def.isEmpty(resolve(type, b.data)),
       editor(block, ctx) {
         const d = block.data; d.show = d.show || {};
@@ -754,7 +760,7 @@
   infra.types = PANEL_DEFS; // { tipo: definição } — quem precisa saber "quais blocos são painéis" lê daqui
   // peças para os painéis de js/blocks/panels-extra.js
   if (BT.blocks.compareStyle) STYLED.compare = BT.blocks.compareStyle;
-  infra.kit = { lookEditor, lookOf, icon, panel, FROM, EMPTY_OF, deck, dKpis, dBars, on, nf, pctTxt, sizeTxt, toGB, numOf, plural, byWord, named, showGroup, norm, pick, tally, envOf, periodOf, autoMap, tableRows, regionName, pctOf, C };
+  infra.kit = { lookEditor, lookPicker, accentPicker, lookOf, icon, panel, FROM, EMPTY_OF, deck, dKpis, dBars, on, nf, pctTxt, sizeTxt, toGB, numOf, plural, byWord, named, showGroup, norm, pick, tally, envOf, periodOf, autoMap, tableRows, regionName, pctOf, C };
   infra.deck = deck;
   BT.blocks.infra = infra;
 })(window.BT);

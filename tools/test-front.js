@@ -635,7 +635,7 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
 
 // padrões da equipe: book novo recebe as opções; bloco com opção gravada (book copiado/antigo) fica como estava
 {
-  BT.data = BT.data || {}; load('defaults.js', 'data');
+  BT.data = BT.data || {}; load('block-defaults.js', 'data'); load('defaults.js', 'data');
   const D = BT.data.defaults;
   assert.deepStrictEqual(JSON.parse(JSON.stringify([D.import().zabbixSeverities, D.import().zabbixAllHosts, D.import().risks, D.import().backupMode])), [[5, 4], false, ['critica', 'alta'], 'policies']); ok('padrões de fábrica: Zabbix só Desastre e Alta, sem servidores sem alerta, riscos Crítica e Alta, backup só políticas');
   const st = { groups: [{ sections: [{ blocks: [{ type: 'compare', data: { hideUnchanged: false } }, { type: 'score', data: {} }, { type: 'score', data: { show: { alerts: true } } }, { type: 'topology', data: { style: 'detailed' } }] }] }] };
@@ -645,6 +645,20 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   ok('book novo: comparativo oculta itens sem mudança, Cloud Security só com recomendações (alertas desligados), topologia hierárquica');
   D.load({ blockDefaults: { topologyStyle: 'detailed', scoreShow: { alerts: true } }, importDefaults: { backupMode: 'both' } });
   assert.deepStrictEqual([D.blocks().topologyStyle, D.blocks().scoreShow.alerts, D.blocks().scoreShow.recs, D.import().backupMode, D.import().zabbixSeverities.length], ['detailed', true, true, 'both', 2]); ok('padrão da equipe salvo nas configurações substitui o de fábrica (o resto continua)');
+  // indicadores, comparativo e governança: usuário > equipe > fábrica
+  const J2 = (x) => JSON.parse(JSON.stringify(x)), B = BT.data.blockDefaults, PS = BT.blocks.panelStyles;
+  assert.deepStrictEqual(J2([B.LOOKS, B.ACCENTS]), J2([PS.LOOKS.map((x) => x[0]), PS.ACCENTS.map((x) => x[0])])); ok('padrões: a lista de estilos e cores é a mesma dos painéis');
+  D.load({ blockDefaults: { panelLook: 'mosaico', panelOwn: { 'vm-panel': { look: 'noturno', accent: 'verde' }, xpto: { look: 'noturno' } }, compare: { showChart: true }, cover: { governanca: { codigo: 'EQ-1' } } } });
+  const vm = BT.blocks.get('vm-panel').create(), bk = BT.blocks.get('backup-panel').create(), cp = BT.blocks.get('compare').create();
+  assert.deepStrictEqual(J2([vm.look, vm.accent, bk.look, bk.accent, cp.look, cp.showChart, cp.showTable, cp.hideUnchanged, D.blocks().panelOwn.xpto]), J2(['noturno', 'verde', 'mosaico', undefined, 'mosaico', true, true, true, undefined])); ok('painel novo entra com o estilo e a cor do padrão da equipe (geral ou o do painel)');
+  const auth = BT.auth; BT.auth = Object.assign({}, auth, { myBookDefaults: () => ({ panelLook: 'executivo', topologyStyle: 'compact' }) });
+  assert.deepStrictEqual(J2([D.lookFor('backup-panel'), D.lookFor('vm-panel').look, D.blocks().compare.showChart, D.topologyFor()]), [{ look: 'executivo' }, 'noturno', true, { style: 'compact', styleByUser: true }]); ok('padrão do usuário vem antes do da equipe; o que ele não escolheu segue a equipe');
+  BT.auth = auth;
+  const gv = D.applyToNewBook({ meta: { governanca: {} }, groups: [] }).meta;
+  assert.deepStrictEqual([gv.governanca.codigo, gv.governanca.area, gv.governanca.versao, 'paginas' in gv.governanca], ['EQ-1', 'Governança', '1.0', false]);
+  assert.deepStrictEqual([D.coverGov({ governanca: { codigo: 'X' } }).governanca.area, D.coverGov({ govVazia: true, governanca: {} }).governanca.codigo, D.coverGov({}).governanca.codigo], [undefined, undefined, 'EQ-1']); ok('governança: já vem preenchida; a do book não é trocada e a apagada de propósito continua vazia');
+  const cl = J2(B.clean({ panelLook: 'x', panelAccent: 'azul', topologyStyle: 'zz', compare: { order: 'change', showChart: 'sim' }, cover: { governanca: { codigo: ' A ', paginas: '9', area: 5 } }, extra: 1 }));
+  assert.deepStrictEqual(cl, { panelAccent: 'azul', compare: { order: 'change' }, cover: { governanca: { codigo: 'A' } } }); ok('padrões recebidos: só chaves e valores conhecidos');
   D.load({});
 }
 // imagens e logo: um book importado não consegue injetar script pelo src (x" onerror="…)
@@ -917,7 +931,7 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   const all = JSON.stringify(cv.items.map((i) => Object.assign({}, i, { parsed: undefined })));
   assert.ok(!all.includes('tok-secreto') && !all.includes('zbx.exemplo')); ok('sessão do original: token e URL do Zabbix nunca entram no book');
   const rp = cv.report;
-  assert.ok(rp.missing.some((x) => /Incidentes/.test(x)) && rp.missing.some((x) => /nº de páginas/.test(x)) && rp.errors.some((x) => /r-zz/.test(x)) && rp.errors.some((x) => /obs-xyz/.test(x)) && !rp.errors.some((x) => /tt-ferramentas/.test(x)));
+  assert.ok(rp.missing.some((x) => /Incidentes/.test(x)) && rp.missing.some((x) => /^Governança: .*vigência/.test(x)) && !rp.missing.some((x) => /páginas/.test(x)) && rp.errors.some((x) => /r-zz/.test(x)) && rp.errors.some((x) => /obs-xyz/.test(x)) && !rp.errors.some((x) => /tt-ferramentas/.test(x)));
   ok('sessão do original: relatório lista o que falta (incidentes, governança) e o que não foi importado (planilha/campo desconhecidos)');
   // ── escala do Security Score ──
   {
