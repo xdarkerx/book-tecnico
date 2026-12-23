@@ -178,8 +178,8 @@
       // itens e ligações manuais (firewall, datacenter, filiais…): lista "A ⇄ B" com o tipo do link
       const ex = (b.data && b.data.extra) || {}; const items = ex.items || [];
       const nm = Object.fromEntries([...items.map((i) => [i.id, i.name || i.kind]), ...(m.networks || []).map((n) => [n.id, n.name]), ...(m.hubs || []).map((x) => [x.id, x.name]), ['root', 'Cloud']]);
-      const TYPE = { vpn: 'VPN', mpls: 'MPLS', dedicated: 'Link dedicado', internet: 'Internet', lan: 'LAN', nat: 'Saída NAT', peering: 'Peering', backup: 'Backup', replica: 'Replicação' }, DIR = { to: '→', from: '←', both: '↔' };
-      const manual = (ex.links || []).filter((l) => nm[l.a] && nm[l.b]).map((l) => ({ label: `${nm[l.a]} ${DIR[l.arrow] || '⇄'} ${nm[l.b]}`, value: l.label || TYPE[l.type] || 'Ligação' }));
+      const TYPE = { vpn: 'VPN', mpls: 'MPLS', dedicated: 'Link dedicado', internet: 'Internet', lan: 'LAN', nat: 'Saída NAT', peering: 'Peering', backup: 'Backup', replica: 'Replicação', peerlink: 'Peer link', ethernet: 'Ethernet', fiber: 'Fibra óptica', sdwan: 'SD-WAN', wifi: 'Wi-Fi' }, DIR = { to: '→', from: '←', both: '↔' };
+      const manual = (ex.links || []).filter((l) => !l.off && nm[l.a] && nm[l.b]).map((l) => ({ label: `${nm[l.a]} ${DIR[l.arrow] || '⇄'} ${nm[l.b]}`, value: l.label || TYPE[l.type] || 'Ligação' }));
       const extra = manual.length ? { details: [{ title: 'Ligações', rows: manual.slice(0, 12) }] } : {};
       if (!nets.length) return items.length ? Object.assign({ kpis: [{ label: 'Equipamentos', value: fmt(items.length), foot: 'no desenho da topologia' }] }, extra) : {};
       return Object.assign(extra, { kpis: [{ label: 'Redes', value: fmt(nets.length), foot: 'VCNs / VPCs / VNets' }, { label: 'Sub-redes', value: fmt(nets.reduce((s, n) => s + (n.subnets || []).length, 0)), foot: 'em todas as redes' },

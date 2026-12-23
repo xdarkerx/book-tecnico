@@ -139,7 +139,21 @@
 .tl-pv{display:inline-flex}
 .tl-c{flex:0 0 20px;min-width:20px;width:20px;height:20px;padding:0;border-radius:50%;border:2px solid var(--sf);box-shadow:0 0 0 1px var(--bd2)}.tl-c.on{border-color:var(--sf);box-shadow:0 0 0 2px var(--p)}
 .tl-any{width:28px;height:24px;padding:0;border:1px solid var(--bd2);border-radius:6px;background:none;cursor:pointer;flex-shrink:0}
-.topo-row-look{display:flex;gap:6px;align-items:center;flex:0 1 330px;min-width:240px}.topo-row-look select.inp{flex:1;min-width:0;width:auto}.topo-row-look .tl-any{height:32px}
+.topo-row-look{display:flex;gap:6px;align-items:center;flex:0 0 120px}.topo-row-look select.inp{flex:1;min-width:0;width:auto}
+/* lista de ligações: linha 1 = quem liga em quem; linha 2 = tipo, linha, cor e nome */
+.topo-link{padding:8px;border:1px solid var(--bd);border-radius:9px;background:var(--sf)}
+.topo-link > select.inp{flex:1 1 150px}.topo-end{flex:1 1 150px;min-width:0;font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topo-link-2{display:flex;gap:6px;align-items:center;flex:2 1 460px;min-width:0;flex-wrap:wrap}.topo-link-2 select.inp{flex:1 1 130px;width:auto;min-width:0}.topo-link-2 .topo-name{flex:2 1 150px;width:auto;min-width:0}.topo-link-2 .tl-any{height:30px}
+.topo-link.off{border-style:dashed}.topo-link.off > :not(.topo-eye){opacity:.55}
+.topo-eye{flex-shrink:0}.topo-nm{font-size:11px;font-weight:700}.topo-nm.on{color:var(--p-tx);border-color:var(--p)}.topo-links .mini-btn:disabled{opacity:.35;cursor:default}
+.topo-kinds{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 8px;font-size:12px}
+.topo-kind{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:1px dashed var(--bd2);border-radius:13px;background:none;color:var(--mt);font:inherit;font-size:11.5px;cursor:pointer}
+.topo-kind i{width:10px;height:10px;border-radius:50%}.topo-kind small{opacity:.75}.topo-kind.on,.topo-kind.part{border-style:solid;color:var(--tx)}.topo-kind.on{background:var(--sf2)}.topo-kind:not(.on):not(.part) i{opacity:.35}
+.topo-kind:hover{border-color:var(--p)}.topo-kind:focus-visible{outline:none;box-shadow:var(--focus)}
+.topo-find > .inp[type=search]{flex:1}.topo-find > select.inp{flex:0 0 170px}
+.topo-warn{display:flex;align-items:center;gap:8px;font-size:12px;margin:0 0 8px;padding:6px 10px;border:1px solid var(--bd2);border-radius:8px;background:var(--sf2)}
+.topo-show{gap:14px}.topo-show label{display:inline-flex;align-items:center;gap:6px;color:var(--tx);cursor:pointer}
+.tpk-colors{display:flex;flex-wrap:wrap;gap:7px;align-items:center;font-size:12px;margin:8px 0}.tpk-colors .tl-c{cursor:pointer}
 
 /* ── Bloco Grade ── */
 .grid-ed-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
