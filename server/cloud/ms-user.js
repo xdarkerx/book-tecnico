@@ -1,4 +1,5 @@
-/* ═══ Login com a conta da pessoa (Microsoft) — alternativa ao App Registration em Azure e Microsoft 365 ═══
+/* ═══ Login com a conta da pessoa (Microsoft) — alternativa ao App Registration em Azure, Microsoft 365,
+ *     Entra ID, Secure Score, Azure Recovery Services e Defender for Endpoint ═══
  * Dois jeitos de entrar, os dois com a tela de login da própria Microsoft (a senha e o MFA nunca passam pelo app):
  *  - 'browser': código de autorização + PKCE, com retorno em http://localhost:<porta livre> (só na mesma máquina);
  *  - 'code'   : código de dispositivo (microsoft.com/devicelogin), para o site em outro servidor.
@@ -16,8 +17,15 @@ const { execFile } = require('child_process');
 const U = require('./util');
 
 // aplicativos públicos da Microsoft (os mesmos do az login e do Connect-MgGraph); dá para usar outro em "userClientId"
+const AZ_CLI = '04b07795-8ddb-461a-bbee-02f9e1bf7b46', MG = '14d82eec-204b-4c2f-b7e8-296a70dab67e';
+// Graph com permissões delegadas: as pedidas (o tenant pode exigir aprovação de admin) ou só as já aprovadas (.default)
+const graph = (list) => (cfg) => (cfg.userApproved ? 'https://graph.microsoft.com/.default' : list.map((x) => 'https://graph.microsoft.com/' + x).join(' '));
 const APPS = {
-  azure: { client: '04b07795-8ddb-461a-bbee-02f9e1bf7b46', scope: () => 'https://management.azure.com/.default' },
+  azure: { client: AZ_CLI, scope: () => 'https://management.azure.com/.default' },
+  asr: { client: AZ_CLI, scope: () => 'https://management.azure.com/.default' }, // Azure Backup / Site Recovery: a mesma API do Azure
+  defender: { client: AZ_CLI, scope: () => 'https://api.securitycenter.microsoft.com/.default' }, // TVM do Defender for Endpoint
+  securescore: { client: MG, scope: graph(['SecurityEvents.Read.All']) },
+  entra: { client: MG, scope: graph(['User.Read.All', 'Directory.Read.All', 'AuditLog.Read.All', 'UserAuthenticationMethod.Read.All', 'IdentityRiskyUser.Read.All']) },
   m365: {
     client: '14d82eec-204b-4c2f-b7e8-296a70dab67e',
     scope: (cfg) => (cfg.userApproved ? 'https://graph.microsoft.com/.default'
@@ -218,4 +226,4 @@ async function tokenFor(key, type, cfg) {
   return job;
 }
 
-module.exports = { supports, start, status, cancel, info, logout, attach, canKeep, _explain: explain, _sessions: sessions, _forget: () => { sessions.clear(); loaded = null; } };
+module.exports = { supports, start, status, cancel, info, logout, attach, canKeep, _explain: explain, _setup: setup, _sessions: sessions, _forget: () => { sessions.clear(); loaded = null; } };

@@ -160,8 +160,23 @@ function mergeConnections(old, incoming) {
 }
 
 /** Login com a conta Microsoft: de quem é a sessão. Sem login no app, vale só para quem está na própria máquina. */
-const sameMachine = (req) => /^(127\.|::1$|::ffff:127\.)/.test(String(req.socket.remoteAddress || '')) && !req.headers['x-forwarded-for'];
-const msWho = (req, me) => (auth.enabled() ? (me ? 'u:' + me.user.id : '') : sameMachine(req) ? 'local' : '');
+// mesma máquina: conexão de loopback, sem cabeçalho de proxy, e aberta como localhost — um proxy reverso no mesmo servidor
+// que não manda X-Forwarded-For (padrão do nginx) chega com o Host público e não vira "local" para todo mundo
+const LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|\[::1\])(:\d+)?$/i;
+const sameMachine = (req) => /^(127\.|::1$|::ffff:127\.)/.test(String(req.socket.remoteAddress || '')) && !req.headers['x-forwarded-for'] && !req.headers['x-real-ip'] && !req.headers.forwarded && LOCAL_HOST.test(String(req.headers.host || ''));
+// Sem login no app e em outro computador: a sessão Microsoft fica presa a ESTE navegador (cookie aleatório, HttpOnly),
+// e só ele a usa. Assim dá para "Entrar com a Microsoft" pelo site sem ligar o login do app.
+const MS_COOKIE = 'bt_msid';
+const msBrowser = (req) => { const m = /(?:^|;\s*)bt_msid=([A-Za-z0-9_-]{32,64})(?:;|$)/.exec(String(req.headers.cookie || '')); return m ? m[1] : ''; };
+const reqHttps = (req) => !!(req.socket && req.socket.encrypted) || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+/** Quem é a pessoa para a sessão Microsoft. Com res, cria o cookie do navegador se ainda não existir. */
+function msWho(req, me, res) {
+  if (auth.enabled()) return me ? 'u:' + me.user.id : '';
+  if (sameMachine(req)) return 'local';
+  let id = msBrowser(req);
+  if (!id && res) { id = require('crypto').randomBytes(24).toString('base64url'); res.setHeader('Set-Cookie', `${MS_COOKIE}=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${30 * 86400}${reqHttps(req) ? '; Secure' : ''}`); }
+  return id ? 'b:' + id : '';
+}
 async function msConn(q, provider) {
   if (!isProv(provider) || !msUser.supports(provType(provider))) throw httpError(400, 'Este provedor não tem login com a conta Microsoft.');
   return (await storage.api.getConnections(q.cliente)).providers?.[provider];
@@ -208,7 +223,7 @@ const ADMIN_API = new Set(['GET /api/connections/export', 'POST /api/settings/st
   'GET /api/users', 'PUT /api/users', 'DELETE /api/users', 'DELETE /api/users/sessions', 'GET /api/auth/config', 'PUT /api/auth/config',
   'POST /api/auth/graph/sync', 'POST /api/auth/graph/test',
   'GET /api/trash', 'POST /api/trash/restore', 'DELETE /api/trash', 'PUT /api/trash/settings',
-  'GET /api/logs', 'GET /api/mail/config', 'PUT /api/mail/config', 'POST /api/mail/test', 'GET /api/automation/base', 'PUT /api/automation/base', 'PUT /api/automation', 'POST /api/automation/run', 'GET /api/backup/config', 'PUT /api/backup/config', 'POST /api/backup/run', 'POST /api/backup/test', 'GET /api/backup/download', 'POST /api/backup/restore', 'GET /api/book-css/list', 'PUT /api/book-css']); // revisão e histórico do cliente (PUT /api/client/options): qualquer usuário logado
+  'GET /api/logs', 'GET /api/logs/retention', 'PUT /api/logs/retention', 'GET /api/mail/config', 'PUT /api/mail/config', 'POST /api/mail/test', 'GET /api/automation/base', 'PUT /api/automation/base', 'PUT /api/automation', 'POST /api/automation/run', 'GET /api/backup/config', 'PUT /api/backup/config', 'POST /api/backup/run', 'POST /api/backup/test', 'GET /api/backup/download', 'POST /api/backup/restore', 'GET /api/book-css/list', 'PUT /api/book-css']); // revisão e histórico do cliente (PUT /api/client/options): qualquer usuário logado
 async function guard(req, route) {
   const a = await auth.current(req);
   if (!auth.enabled()) return a; // login desligado: tudo liberado (como antes) — inclusive cadastrar os usuários antes de ligar
@@ -236,6 +251,13 @@ async function api(req, res, url) {
     case 'PUT /api/trash/settings': { const r = trash.setRetention((await readBody(req)).days); logs.audit('config.trash', `Lixeira: itens apagados após ${r.days} dia(s)`); return send(res, 200, r); }
     // logs (admin)
     case 'GET /api/logs': return send(res, 200, await logs.query(q.kind, q));
+    case 'GET /api/logs/retention': return send(res, 200, logs.retention());
+    case 'PUT /api/logs/retention': {
+      const r = await logs.setRetention((await readBody(req)).days || {});
+      logs.audit('logs.retention', `Retenção dos logs: requisições ${r.days.http}, banco ${r.days.db}, demais ${r.days.app} e auditoria ${r.days.audit} dia(s)`);
+      logs.prune().catch(() => {});
+      return send(res, 200, r);
+    }
     // backup (admin)
     // e-mail (admin)
     case 'GET /api/mail/config': return send(res, 200, mail.publicConfig());
@@ -421,15 +443,16 @@ async function api(req, res, url) {
     // ── Azure e Microsoft 365 com a conta da pessoa (a sessão fica no servidor, nunca no navegador nem no banco) ──
     case 'GET /api/cloud/ms/session': {
       const who = msWho(req, me); const cfg = await msConn(q, q.provider);
-      return send(res, 200, { session: who ? await msUser.info(who, q.cliente, q.provider, provType(q.provider), cfg) : null, allowed: !!who, browser: sameMachine(req), keeps: !auth.enabled() && msUser.canKeep() });
+      // sem login no app, qualquer navegador pode entrar (a sessão fica presa a ele); com login, precisa estar logado
+      return send(res, 200, { session: who ? await msUser.info(who, q.cliente, q.provider, provType(q.provider), cfg) : null, allowed: !auth.enabled() || !!who, browser: sameMachine(req), keeps: !auth.enabled() && sameMachine(req) && msUser.canKeep(), perBrowser: !auth.enabled() && !sameMachine(req) });
     }
     case 'POST /api/cloud/ms/login': {
       const { provider, mode } = await readBody(req);
-      const who = msWho(req, me);
-      if (!who) throw httpError(403, 'Para entrar com a sua conta Microsoft, abra o Book Técnico na própria máquina ou ligue o login do app.');
+      const who = msWho(req, me, res);
+      if (!who) throw httpError(403, 'Entre no Book Técnico (login do app) para usar a sua conta Microsoft.');
       if (mode === 'browser' && !sameMachine(req)) throw httpError(400, 'Neste endereço, use "Entrar com código".');
       const cfg = await msConn(q, provider);
-      const r = await msUser.start({ who, cliente: q.cliente, conn: provider, type: provType(provider), cfg, mode: mode === 'browser' ? 'browser' : 'code', keep: !auth.enabled() });
+      const r = await msUser.start({ who, cliente: q.cliente, conn: provider, type: provType(provider), cfg, mode: mode === 'browser' ? 'browser' : 'code', keep: who === 'local' });
       logs.audit('connections.ms-login', `Login com conta Microsoft iniciado (${provType(provider)}) para o cliente ${q.cliente}`);
       return send(res, 200, r);
     }
@@ -457,7 +480,7 @@ let httpsServer = null;
 function onRequest(req, res) {
   if (HTTPS_REDIRECT && httpsServer) { const to = tls.redirectUrl(req, HTTPS_PUBLIC); if (to) { res.writeHead(308, { location: to }); return res.end(); } }
   const ip = clientIp(req);
-  logs.run({ ip }, () => handle(req, res, ip).catch((e) => { console.error(e); if (!res.headersSent) send(res, 500, { error: 'Erro interno' }); }));
+  logs.run({ ip }, () => handle(req, res, ip).catch((e) => { console.error(e); if (!res.headersSent) send(res, 500, { error: 'Erro interno no servidor do Book Técnico. Os detalhes ficaram em ⚙️ Configurações › Logs e auditoria › Demais informações.' }); }));
 }
 const server = http.createServer(onRequest);
 const extraServers = []; // HTTPS, com o mesmo tratamento
@@ -484,7 +507,9 @@ async function handle(req, res, ip) {
     else if (e.status >= 500) console.error(`  ⚠ ${req.method} ${url.pathname}: ${e.message}`);
     if (!e.status || e.status >= 500) logs.app('error', `${req.method} ${url.pathname}: ${e.message}`, e.status ? undefined : { stack: String(e.stack || '').split('\n').slice(0, 6).join('\n') });
     if (res.headersSent) return res.end();
-    send(res, e.status || 500, Object.assign({ error: e.message || 'Erro interno' }, e.data || {}));
+    // erro inesperado (sem status): a mensagem técnica vem com o que fazer e onde ver os detalhes
+    const msg = e.status ? (e.message || 'Erro') : `Erro interno no servidor do Book Técnico (${String(e.message || 'sem detalhe').slice(0, 200)}). Tente de novo; se repetir, os detalhes ficaram em ⚙️ Configurações › Logs e auditoria › Demais informações.`;
+    send(res, e.status || 500, Object.assign({ error: msg }, e.data || {}));
   }
 }
 

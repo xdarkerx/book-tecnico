@@ -5,6 +5,7 @@
  * Os resultados têm colunas com os mesmos nomes dos exports das consoles,
  * então os mapeadores do front (js/import/mappers) funcionam igual a um CSV.
  */
+const { explain } = require('./util'); // erro técnico → mensagem com o que fazer
 const connectors = { oci: require('./oci'), aws: require('./aws'), azure: require('./azure'), gcp: require('./gcp'), vmware: require('./vmware'), ovm: require('./ovm'), zabbix: require('./zabbix'), gws: require('./gws'), glpi: require('./glpi'), wazuh: require('./wazuh'), defender: require('./defender'), snmp: require('./snmp'), m365: require('./m365'), fortigate: require('./fortigate'), pfsense: require('./pfsense'), veeam: require('./veeam'), commvault: require('./commvault'),
   sophos: require('./sophos'), meraki: require('./meraki'), proxmox: require('./proxmox'), k8s: require('./k8s'), hyperv: require('./hyperv'), veeamone: require('./veeamone'), asr: require('./asr'),
   securescore: require('./securescore'), entra: require('./entra'), crowdstrike: require('./crowdstrike'), tenable: require('./tenable'), restapi: require('./restapi') };
@@ -26,7 +27,7 @@ module.exports = {
     if (!c) return { ok: false, message: 'Provedor desconhecido.' };
     if (!cfg || cfg.enabled === false) return { ok: false, message: 'Conexão não configurada para este cliente.' };
     try { return Object.assign({ ok: true }, await c.test(cfg)); }
-    catch (e) { return { ok: false, message: e.message }; }
+    catch (e) { return { ok: false, message: explain(e) }; }
   },
   async pull(provider, cfg, kinds, opts = {}) {
     const c = Object.prototype.hasOwnProperty.call(connectors, provider) ? connectors[provider] : null;
@@ -38,7 +39,7 @@ module.exports = {
         // avisos parciais (ex.: um storage não respondeu ao SNMP) vão para a lista de erros da tela
         return { provider, pulledAt: Date.now(), results: got.filter((r) => !(r && r.kind === 'warning')), errors: got.filter((r) => r && r.kind === 'warning').map((w) => ({ kind: provider, message: w.message })) };
       }
-      catch (e) { console.error(`[${provider}]`, e.message); return { provider, pulledAt: Date.now(), results: [], errors: [{ kind: provider, message: e.message }] }; }
+      catch (e) { console.error(`[${provider}]`, e.message); return { provider, pulledAt: Date.now(), results: [], errors: [{ kind: provider, message: explain(e) }] }; }
     }
     const all = c.OWN || ALL; // OWN: conector com tipos próprios (Microsoft 365)
     const want = (Array.isArray(kinds) && kinds.length ? kinds : all).filter((k) => all.includes(k));
@@ -72,7 +73,7 @@ module.exports = {
         }
       }
       catch (e) {
-        console.error(`[${provider}/${kind}]`, e.message); errors.push({ kind, message: e.message });
+        console.error(`[${provider}/${kind}]`, e.message); errors.push({ kind, message: explain(e) });
         // on-premises (vCenter/Oracle VM): falha de acesso (rede, login, sessão) faz os outros tipos falharem igual — para aqui.
         // Nas clouds não: um serviço pode falhar (ex.: Security Hub desligado) e os outros funcionarem.
         if (c.KINDS && (e.status === 401 || e.status === 403 || /^Falha de rede|\/session|recusou|inválido|Informe/i.test(e.message))) { // só vCenter/Oracle VM: tudo depende da mesma sessão

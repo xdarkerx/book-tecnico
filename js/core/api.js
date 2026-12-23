@@ -19,11 +19,27 @@
   }
   const qs = (k) => `cliente=${encodeURIComponent(k.cliente)}&ano=${k.ano}&mes=${k.mes}&area=${encodeURIComponent(k.area)}`;
 
+  // resposta de erro sem mensagem do app (proxy, servidor fora, limite de upload…): o que provavelmente houve
+  const STATUS_HINT = {
+    400: 'O servidor recusou o pedido (dados inválidos). Recarregue a página e tente de novo.',
+    401: 'Sua sessão terminou: entre de novo.',
+    403: 'Sem permissão para fazer isso (peça a um administrador) ou o pedido veio de outro endereço.',
+    404: 'Não encontrado: o item pode ter sido apagado ou o endereço do servidor mudou.',
+    408: 'O servidor demorou demais para responder. Tente de novo.',
+    413: 'O conteúdo ficou grande demais para o servidor ou para o proxy na frente dele (limite de upload — ex.: client_max_body_size do nginx). Reduza as imagens ou aumente o limite do proxy.',
+    429: 'Pedidos demais em pouco tempo. Aguarde um pouco e tente de novo.',
+    500: 'Erro interno no servidor do Book Técnico. Os detalhes ficaram em ⚙️ Configurações › Logs e auditoria › Demais informações.',
+    502: 'O proxy na frente do Book Técnico não conseguiu falar com ele: o servidor pode estar parado ou reiniciando.',
+    503: 'O servidor do Book Técnico está indisponível no momento (reiniciando ou sobrecarregado). Tente em instantes.',
+    504: 'O proxy na frente do Book Técnico esperou demais pela resposta (operação longa ou servidor travado). Tente de novo; se repetir, aumente o tempo limite do proxy.'
+  };
   async function http(method, url, body) {
-    const res = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    let res;
+    try { res = await fetch(url, { method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined }); }
+    catch (err) { const e = new Error('Sem resposta do servidor do Book Técnico: ele pode estar parado ou reiniciando, ou a rede/VPN caiu. Tente de novo em instantes.'); e.status = 0; e.cause = err; throw e; }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const e = new Error(data.error || `Erro ${res.status}`); e.status = res.status; e.data = data;
+      const e = new Error(data.error || STATUS_HINT[res.status] || `Erro ${res.status} do servidor${res.status >= 500 ? ' — ' + STATUS_HINT[500] : ''}`); e.status = res.status; e.data = data;
       // sessão de login terminou (expirou, foi encerrada por um admin ou por outro usuário que assumiu o book)
       if (res.status === 401 && !url.startsWith('/api/auth/') && BT.auth) BT.auth.expired(e.message);
       throw e;
@@ -78,6 +94,8 @@
     trashPurge: (tid) => http('DELETE', '/api/trash?tid=' + encodeURIComponent(tid)),
     trashSettings: (days) => http('PUT', '/api/trash/settings', { days }),
     logs: (kind, f = {}) => http('GET', '/api/logs?' + new URLSearchParams(Object.assign({ kind }, f))),
+    logRetention: () => http('GET', '/api/logs/retention'),
+    saveLogRetention: (days) => http('PUT', '/api/logs/retention', { days }),
     backupConfig: () => http('GET', '/api/backup/config'),
     saveBackupConfig: (c) => http('PUT', '/api/backup/config', c),
     backupRun: () => http('POST', '/api/backup/run', {}),

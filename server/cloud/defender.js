@@ -1,7 +1,8 @@
 /* ═══ Conector Microsoft Defender for Endpoint — vulnerabilidades (CVEs) dos dispositivos ═══
  * Config (por cliente): { tenantId, clientId, clientSecret, deviceGroup?: 'grupo de dispositivos (filtra pelo nome)' }
  * App Registration com a permissão de APLICATIVO "Vulnerability.Read.All" da API "WindowsDefenderATP"
- * (consentimento de administrador). Usa a API de Gerenciamento de Vulnerabilidades (TVM).
+ * (consentimento de administrador), ou authMode: 'user' (login com a conta da pessoa, que precisa ver os dispositivos no
+ * portal do Defender). Usa a API de Gerenciamento de Vulnerabilidades (TVM).
  */
 const U = require('./util');
 const V = require('./vulns');
@@ -9,6 +10,7 @@ const API = 'https://api.securitycenter.microsoft.com';
 const tokens = new Map();
 
 async function token(cfg) {
+  if (cfg.authMode === 'user') return U.userToken(cfg); // login com a conta da pessoa (ms-user.js)
   ['tenantId', 'clientId', 'clientSecret'].forEach((k) => { if (!cfg[k]) throw new Error(`Configuração do Defender incompleta: falta "${k}".`); });
   const key = cfg.tenantId + cfg.clientId;
   const t = tokens.get(key);

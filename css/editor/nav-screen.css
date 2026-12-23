@@ -116,6 +116,11 @@ body.start-open{overflow:hidden}
 .cx-chip{font-size:12px;font-weight:600;padding:5px 12px;border-radius:999px;border:1px solid var(--bd);background:var(--sf2);color:var(--tx2);cursor:pointer;transition:background .15s,border-color .15s,color .15s}
 .cx-chip:hover{border-color:var(--bd2);color:var(--tx)}
 .cx-chip:focus-visible{outline:none;box-shadow:var(--focus)}
+/* conexões já configuradas, no topo da aba Conexões */
+.cx-configured{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 12px;padding:8px 10px;border:1px solid var(--bd);border-radius:10px;background:var(--sf2)}
+.cx-configured-lbl{font-size:12px;font-weight:700;color:var(--tx2);margin-right:2px}
+.cx-configured-i{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;border:1px solid var(--bd);background:var(--sf);color:var(--tx);cursor:pointer}
+.cx-configured-i:hover{border-color:var(--ok)}.cx-configured-i.on{border-color:var(--p);box-shadow:0 0 0 1px var(--p) inset}.cx-configured-i small{color:var(--mt)}.cx-configured-i svg{flex:none}
 .cx-chip.on{background:var(--p,#5E3FE1);border-color:var(--p,#5E3FE1);color:#fff}
 .cx-card{display:flex;flex-direction:column;gap:8px;min-height:148px;padding:12px;border-radius:calc(var(--r) + 2px);border:1px solid var(--bd);background:var(--sf2);text-align:left;color:var(--tx2);transition:border-color .15s,box-shadow .15s,transform .15s;cursor:pointer}
 .cx-card:hover{border-color:var(--p-bd,var(--bd2));box-shadow:0 6px 18px rgba(20,24,60,.08);transform:translateY(-1px);color:var(--tx)}
@@ -177,6 +182,8 @@ body.start-open{overflow:hidden}
 .cx-mode{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .cx-ms{margin:14px 0;padding:12px 14px;border:1px solid var(--bd2);border-radius:var(--r);background:var(--sf2);font-size:12px;color:var(--tx2);display:flex;flex-direction:column;gap:8px}
 .cx-ms-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.cx-ms-on{color:var(--tx)}.cx-ms-on b{color:var(--ok)}
+/* botão "Entrar com a Microsoft" (padrão da Microsoft: fundo branco, logotipo de 4 quadrados) */
+.ms-signin{background:#fff;color:#5e5e5e;border:1px solid #8c8c8c;font-weight:600;display:inline-flex;align-items:center;gap:8px}.ms-signin:hover{background:#f3f3f3;color:#333}.ms-logo{display:inline-flex}
 .cx-code{font-family:var(--mono);font-size:15px;letter-spacing:2px;color:var(--tx-strong);user-select:all}
 .cx-link{color:var(--p-tx);text-decoration:underline}
 .cx-accounts{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
