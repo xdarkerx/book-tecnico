@@ -234,3 +234,23 @@
 .tp-chip-tx{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:center;min-width:0}
 .tp-chip-tx small{grid-column:2}
 .tp-dot{width:10px;height:10px;border-radius:50%;grid-row:1;align-self:center}
+/* aproveitar a largura do bloco (não da tela): barra numa linha só e os três cartões lado a lado */
+.topo-tb{container-type:inline-size}
+.ttb-btn{min-width:44px;padding:4px 5px 3px}
+.ttb-status{flex:1 1 120px}
+.tp-panel{container-type:inline-size}
+.tp-chip{padding:6px 8px;gap:8px}
+.tp-chip-tx{grid-template-columns:auto auto 1fr}
+.tp-chip-tx small{grid-column:auto;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.tp-chips{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))}
+.tp-opt{padding:6px 9px}
+/* 1ª linha: só os gateways (cartão deitado) · 2ª linha: linhas das redes e caminhos da subnet lado a lado */
+.tp-gw{grid-column:1/-1;flex-direction:row;align-items:center;gap:14px}
+.tp-gw .tp-card-hd{flex:0 0 auto;min-width:220px}
+.tp-gw .tp-card-bd{flex:1;min-width:0}
+@container (max-width:620px){.tp-gw{flex-direction:column;align-items:stretch}}
+@container (min-width:760px){
+  .tp-cards{grid-template-columns:minmax(260px,1fr) minmax(330px,1.3fr);align-items:stretch}
+  .tp-card.wide{grid-column:auto}
+  .tp-chips{grid-template-columns:1fr 1fr}
+}

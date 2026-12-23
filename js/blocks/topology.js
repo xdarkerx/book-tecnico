@@ -1498,7 +1498,7 @@
       const pathChecks = Object.entries(PATH).map(([k, [t, fg, bg]]) => { const el = BT.ui.opt.check(!pathOffOf(d).has(k), h('span', { class: 'tp-chip-tx' }, [h('span', { class: 'tp-dot', style: { background: fg, boxShadow: `0 0 0 3px ${bg}55` } }), h('b', {}, k === 'none' ? 'Isolada' : t), h('small', {}, PDESC[k] || '')]), (on) => {
         const o = pathOffOf(d); if (on) o.delete(k); else o.add(k);
         if (o.size) d.pathOff = [...o]; else delete d.pathOff; save();
-      }); el.classList.add('tp-chip'); return el; });
+      }); el.classList.add('tp-chip'); el.title = (k === 'none' ? 'Isolada' : t) + ': ' + (PDESC[k] || ''); return el; });
       const card = (ic, title, desc, body, extra) => h('div', { class: 'tp-card' + (extra ? ' ' + extra : '') }, [h('div', { class: 'tp-card-hd' }, [h('span', { class: 'tp-card-ic', 'aria-hidden': 'true' }, ic), h('div', {}, [h('b', {}, title), h('small', {}, desc)])]), h('div', { class: 'tp-card-bd' }, body)]);
       const allPaths = (on) => { if (on) delete d.pathOff; else d.pathOff = Object.keys(PATH); pathChecks.forEach((c) => { c.input.checked = on; }); save(); };
       const pathRow = card('🧭', 'Caminhos da subnet', 'Quais tipos de saída aparecem: desmarcar esconde as etiquetas, as linhas e a saída daquele tipo', [h('div', { class: 'tp-chips' }, pathChecks),
@@ -1554,7 +1554,7 @@
         tools, wrap,
         h('div', { class: 'tp-panel' }, [h('div', { class: 'tp-panel-hd' }, [h('b', {}, '🎛️ Opções do desenho'), h('small', {}, 'valem no book, na apresentação e no Word')]),
           h('div', { class: 'tp-cards' }, [
-            card('🚪', 'Mostrar no desenho', 'Peças extras junto de cada rede', [subLbl, (() => { const t = BT.ui.opt.toggle(d.showGateways !== false, h('span', { class: 'tp-opt-tx' }, [h('span', {}, [h('b', {}, 'Gateways'), h('small', {}, 'Internet, NAT, Service Gateway, DRG/TGW e VPN de cada rede')])]), (on) => { d.showGateways = on; save(); }); t.classList.add('tp-switch'); return t; })()]),
+            card('🚪', 'Mostrar no desenho', 'Peças extras junto de cada rede', [subLbl, (() => { const t = BT.ui.opt.toggle(d.showGateways !== false, h('span', { class: 'tp-opt-tx' }, [h('span', {}, [h('b', {}, 'Gateways'), h('small', {}, 'Internet, NAT, Service Gateway, DRG/TGW e VPN de cada rede')])]), (on) => { d.showGateways = on; save(); }); t.classList.add('tp-switch'); return t; })()], 'tp-gw'),
             linesRow, pathRow])]),
         nets.length ? list : null,
         BT.ui.opt.section('Itens e ligações manuais', [(extraBox = extraEditor(d, () => save(true)))])
