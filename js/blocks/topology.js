@@ -1132,7 +1132,7 @@
         pop.style.display = '';
         const x = Math.min(Math.max(8, ev.clientX - r.left + 10), Math.max(8, r.width - 320)), y = Math.max(8, ev.clientY - r.top + 10);
         pop.style.left = x + 'px'; pop.style.top = y + 'px';
-        const f = pop.querySelector('input,select'); if (f) setTimeout(() => f.focus(), 0);
+        const f = pop.querySelector('input:not([type=color]),select'); if (f) setTimeout(() => f.focus(), 0);
       }
       function linkPop(ev, id) {
         const l = extraOf(d).links.find((x) => x.id === id); if (!l) return;
