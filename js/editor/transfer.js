@@ -145,7 +145,7 @@
     const books = h('div', {}, [h('div', { class: 'tr-hd' }, [h('div', { class: 'lbl' }, `Books (${all.length})`), h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { const on = sel.size !== all.length; sel.clear(); if (on) all.forEach((b) => sel.add(b.key)); drawBooks(); } }, 'Marcar ou desmarcar todos')]), bookBox]);
     return { body: columns && connBox ? [h('div', { class: 'tr-cols' }, [h('section', { class: 'cw-card' }, books), h('section', { class: 'cw-card' }, connBox)])] : [books, connBox], prog, btn };
   }
-  /** Janela só de exportar: books de um lado, conexões do outro. onBack volta para a aba Transferir (também depois de gerar o arquivo). */
+  /** Janela só de exportar: books em cima, conexões embaixo. onBack volta para a aba Transferir (também depois de gerar o arquivo). */
   async function exportDialog(client, { onBack = null } = {}) {
     let m;
     const back = () => { m.close(); if (onBack) onBack(); };
