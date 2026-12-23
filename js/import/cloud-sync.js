@@ -131,11 +131,17 @@
     oci: {
       help: 'Use o arquivo <code>~/.oci/config</code> do servidor (recomendado) <b>ou</b> preencha os dados da API key. Permissão mínima: <code>inspect all-resources</code> + <code>read instances, volumes, virtual-network-family, buckets</code>.',
       fields: [['configFile', 'Arquivo de config (no servidor)', '~/.oci/config'], ['profile', 'Profile', 'DEFAULT'], ['tenancy', 'Tenancy OCID', 'ocid1.tenancy.oc1..'], ['user', 'User OCID', 'ocid1.user.oc1..'], ['fingerprint', 'Fingerprint', 'aa:bb:cc:…'],
-        ['region', 'Região principal', 'sa-saopaulo-1'], ['regions', 'Regiões (separadas por vírgula)', 'sa-saopaulo-1, sa-vinhedo-1'], ['keyFile', 'Chave privada — caminho no servidor', '~/.oci/oci_api_key.pem'], ['keyPem', 'ou cole a chave privada (PEM)', '-----BEGIN PRIVATE KEY-----', 'area'], ['passphrase', 'Passphrase da chave (se houver)', '', 'secret'], ['compartmentId', 'Compartimento raiz (opcional)', 'ocid1.compartment.oc1..']]
+        ['region', 'Região principal', 'sa-saopaulo-1'], ['regions', 'Regiões (separadas por vírgula)', 'sa-saopaulo-1, sa-vinhedo-1'], ['keyFile', 'Chave privada — caminho no servidor', '~/.oci/oci_api_key.pem'], ['keyPem', 'ou cole a chave privada (PEM)', '-----BEGIN PRIVATE KEY-----', 'area'], ['passphrase', 'Passphrase da chave (se houver)', '', 'secret'], ['compartmentId', 'Compartimento raiz (opcional)', 'ocid1.compartment.oc1..']],
+      modes: [['', '🔑 Chave de API'], ['user', '👤 Minha conta (login Oracle)']],
+      userHelp: 'Entre com a <b>sua conta da Oracle Cloud</b>, como no <code>oci session authenticate</code>: sem chave de API. O book recebe o que a sua conta pode ver. <b>Só no app local</b> (Book Técnico aberto no mesmo computador do navegador): a Oracle devolve a sessão para <code>http://localhost:8181</code>. A sessão vale até 24 horas.',
+      userFields: [['region', 'Região principal', 'sa-saopaulo-1'], ['regions', 'Regiões (separadas por vírgula; vazio = todas assinadas)', 'sa-saopaulo-1, sa-vinhedo-1']]
     },
     aws: {
       help: 'Use um <b>profile</b> de <code>~/.aws/credentials</code> do servidor ou uma Access Key de um usuário/role somente leitura (<code>ReadOnlyAccess</code>).',
-      fields: [['profile', 'Profile (no servidor)', 'default'], ['accessKeyId', 'Access Key ID', 'AKIA…'], ['secretAccessKey', 'Secret Access Key', '', 'secret'], ['sessionToken', 'Session token (opcional)', '', 'secret'], ['regions', 'Regiões (separadas por vírgula)', 'sa-east-1, us-east-1']]
+      fields: [['profile', 'Profile (no servidor)', 'default'], ['accessKeyId', 'Access Key ID', 'AKIA…'], ['secretAccessKey', 'Secret Access Key', '', 'secret'], ['sessionToken', 'Session token (opcional)', '', 'secret'], ['regions', 'Regiões (separadas por vírgula)', 'sa-east-1, us-east-1']],
+      modes: [['', '🔑 Access key'], ['user', '👤 Minha conta (Identity Center)']],
+      userHelp: 'Entre com a <b>sua conta do IAM Identity Center</b> (AWS SSO), como no <code>aws sso login</code>: sem access key e sem cadastrar nada. Informe a URL do portal de acesso e a região do Identity Center; o book usa credenciais temporárias do papel escolhido (prefira um de leitura, como <code>ReadOnlyAccess</code>). Com uma conta e um papel só, os dois campos podem ficar vazios. A sessão vale até ~8 horas.',
+      userFields: [['ssoStartUrl', 'URL do portal de acesso', 'https://empresa.awsapps.com/start'], ['ssoRegion', 'Região do Identity Center', 'us-east-1'], ['accountId', 'ID da conta AWS (vazio = a única)', '123456789012'], ['roleName', 'Papel / permission set (vazio = o único)', 'ReadOnlyAccess'], ['regions', 'Regiões (separadas por vírgula)', 'sa-east-1, us-east-1']]
     },
     azure: {
       help: 'Crie um <b>App Registration</b> (service principal) com a role <code>Reader</code> nas assinaturas. O JSON do <code>az ad sp create-for-rbac</code> pode ser importado direto.',
@@ -577,8 +583,15 @@
     /** "Minha conta Microsoft": entrar, quem está conectado e sair. A senha só é digitada na página da Microsoft. */
     let msRun = null; // login em andamento
     const stopMs = (cancel) => { if (!msRun) return; clearTimeout(msRun.timer); if (cancel) BT.api.msCancel(msRun.id).catch(() => {}); msRun = null; };
+    // fornecedor do login da pessoa: Microsoft (Azure, M365, Entra…), AWS (Identity Center) ou Oracle (OCI)
+    const SIGNIN = {
+      ms: { who: 'Microsoft', btn: 'Entrar com a Microsoft', swap: 'Trocar de conta Microsoft', logo: '<svg width="16" height="16" viewBox="0 0 21 21"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>' },
+      aws: { who: 'AWS', btn: 'Entrar com a AWS', swap: 'Trocar de conta AWS', code: true, logo: '<svg width="22" height="14" viewBox="0 0 44 26"><text x="1" y="14" font-family="Arial,Helvetica,sans-serif" font-weight="700" font-size="15" fill="#232f3e">aws</text><path d="M3 19c11 6 25 6 36 0" stroke="#ff9900" stroke-width="2.6" fill="none" stroke-linecap="round"/><path d="M35 16.5l4.5 2.4-3.2 3.8" stroke="#ff9900" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
+      oci: { who: 'Oracle', btn: 'Entrar com a Oracle', swap: 'Trocar de conta Oracle', local: true, logo: '<svg width="22" height="14" viewBox="0 0 44 28"><rect x="3" y="4" width="38" height="20" rx="10" fill="none" stroke="#c74634" stroke-width="5"/></svg>' }
+    };
     function msBox(cfg, key, touch) {
       stopMs(true);
+      const V = SIGNIN[typeOf(key)] || SIGNIN.ms;
       const box = h('div', { class: 'cx-ms', 'aria-live': 'polite' });
       const alive = () => box.isConnected;
       const show = (...kids) => { box.innerHTML = ''; box.append(...kids.filter(Boolean)); };
@@ -588,17 +601,17 @@
         cfg.msSession = cfg.msSession || Math.random().toString(36).slice(2, 12);
         // a aba abre já no clique (depois da resposta o navegador bloquearia); com código, abre na página do código
         const tab = window.open('', '_blank');
-        show(h('div', {}, 'Abrindo o login da Microsoft…'));
+        show(h('div', {}, `Abrindo o login da ${V.who}…`));
         try {
           await save();
           const r = await BT.api.msLogin(clienteSlug, key, mode);
           if (!alive()) { if (tab) tab.close(); BT.api.msCancel(r.id).catch(() => {}); return; }
           if (tab) { try { tab.opener = null; } catch (e) { /* já separada */ } tab.location.href = r.url; }
-          if (r.code && navigator.clipboard) navigator.clipboard.writeText(r.code).then(() => BT.ui.toast('Código copiado ✓ — cole na página da Microsoft', { type: 'ok', ms: 5000 }), () => {});
+          if (r.code && navigator.clipboard) navigator.clipboard.writeText(r.code).then(() => BT.ui.toast(`Código copiado ✓ — confira na página da ${V.who}`, { type: 'ok', ms: 5000 }), () => {});
           const run = msRun = { id: r.id, timer: 0 };
           show(
             r.code ? h('div', {}, ['1. Código (já copiado): ', h('b', { class: 'cx-code' }, r.code), ' ', h('button', { class: 'btn btn-sec btn-xs', onclick: () => navigator.clipboard.writeText(r.code).then(() => BT.ui.toast('Código copiado ✓', { type: 'ok' }), () => {}) }, '📋 Copiar')]) : h('div', {}, 'Conclua o login na aba da Microsoft que abriu.'),
-            h('div', {}, [r.code ? '2. Na aba da Microsoft que abriu, cole o código e entre com a sua conta. ' : 'Não abriu? ', h('a', { class: 'cx-link', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, r.code ? 'A aba não abriu? Clique aqui' : 'Abrir a página de login')]),
+            h('div', {}, [r.code ? (V.code ? `2. Na aba da ${V.who} que abriu, confira se o código é o mesmo, entre com a sua conta e permita o acesso. ` : `2. Na aba da ${V.who} que abriu, cole o código e entre com a sua conta. `) : 'Não abriu? ', h('a', { class: 'cx-link', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, r.code ? 'A aba não abriu? Clique aqui' : 'Abrir a página de login')]),
             h('div', { class: 'cx-ms-row' }, [h('span', { class: 'muted' }, '⏳ Esperando o login…'), h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { stopMs(true); draw(); } }, 'Cancelar')]));
           const tick = async () => {
             if (msRun !== run) return;
@@ -614,20 +627,21 @@
       };
       const draw = async () => {
         let s; try { s = await BT.api.msSession(clienteSlug, key); } catch (e) { s = { session: null, allowed: true, browser: false }; }
-        if (!s.allowed) return show(h('div', {}, 'Entre no Book Técnico (login do app) para usar a sua conta Microsoft.'));
+        if (!s.allowed) return show(h('div', {}, `Entre no Book Técnico (login do app) para usar a sua conta ${V.who}.`));
+        if (V.local && !s.browser) return show(h('div', { class: 'cx-help', style: { margin: 0 } }, '🖥️ O login da Oracle pelo navegador só funciona no Book Técnico aberto neste mesmo computador (app local): a Oracle devolve a sessão para http://localhost:8181. Aqui no site, use a 🔑 Chave de API.'));
         // botão no padrão "Entrar com a Microsoft": na mesma máquina, a página de login direto; no site, com o código
         // (a aba da Microsoft abre e o código já vai copiado). Nenhum cadastro no Entra ID é preciso.
-        const msLogo = () => { const sp = h('span', { class: 'ms-logo', 'aria-hidden': 'true' }); sp.innerHTML = '<svg width="16" height="16" viewBox="0 0 21 21"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>'; return sp; };
-        const btns = [h('button', { class: 'btn btn-sm ms-signin', onclick: () => login(s.browser ? 'browser' : 'code') }, [msLogo(), s.session ? 'Trocar de conta Microsoft' : 'Entrar com a Microsoft']),
-          s.browser ? h('button', { class: 'btn btn-sm btn-ghost', title: 'Para quando a aba de login não abre', onclick: () => login('code') }, 'Entrar com código') : null,
+        const msLogo = () => { const sp = h('span', { class: 'ms-logo', 'aria-hidden': 'true' }); sp.innerHTML = V.logo; return sp; };
+        const btns = [h('button', { class: 'btn btn-sm ms-signin', onclick: () => login(V.code ? 'code' : V.local || s.browser ? 'browser' : 'code') }, [msLogo(), s.session ? V.swap : V.btn]),
+          s.browser && !V.code && !V.local ? h('button', { class: 'btn btn-sm btn-ghost', title: 'Para quando a aba de login não abre', onclick: () => login('code') }, 'Entrar com código') : null,
           s.session ? h('button', { class: 'btn btn-danger btn-sm', onclick: async () => { try { await BT.api.msLogout(clienteSlug, key); } catch (e) { BT.ui.toast(e.message, { type: 'err' }); } draw(); } }, 'Sair') : null].filter(Boolean);
         show(
-          s.session ? h('div', { class: 'cx-ms-on' }, ['✓ Conectado como ', h('b', {}, s.session.user), h('span', { class: 'muted' }, ' · tenant ' + s.session.tenant)]) : h('div', {}, 'Você ainda não entrou nesta conexão.'),
+          s.session ? h('div', { class: 'cx-ms-on' }, ['✓ Conectado como ', h('b', {}, s.session.user), s.session.tenant ? h('span', { class: 'muted', title: s.session.tenant }, ' · ' + (V.local ? 'tenancy …' + String(s.session.tenant).slice(-10) : 'tenant ' + s.session.tenant)) : null]) : h('div', {}, 'Você ainda não entrou nesta conexão.'),
           h('div', { class: 'cx-ms-row' }, btns),
           h('div', { class: 'cx-help', style: { margin: '8px 0 0' } }, s.keeps
-            ? '🔒 A senha só é digitada na página da Microsoft. A sessão fica neste computador, protegida pelo Windows, e não vai para o banco de books.'
-            : s.perBrowser ? '🔒 A senha só é digitada na página da Microsoft. A sessão fica só neste navegador (outra pessoa ou outro navegador precisa entrar de novo) e vale até o servidor reiniciar. Os books automáticos não usam essa sessão.'
-            : '🔒 A senha só é digitada na página da Microsoft. A sessão é só sua e vale até o servidor reiniciar. Os books automáticos não usam essa sessão.'));
+            ? `🔒 A senha só é digitada na página da ${V.who}. A sessão fica neste computador, protegida pelo Windows, e não vai para o banco de books.`
+            : s.perBrowser ? `🔒 A senha só é digitada na página da ${V.who}. A sessão fica só neste navegador (outra pessoa ou outro navegador precisa entrar de novo) e vale até ela vencer ou o servidor reiniciar. Os books automáticos não usam essa sessão.`
+            : `🔒 A senha só é digitada na página da ${V.who}. A sessão é só sua e vale até ela vencer ou o servidor reiniciar. Os books automáticos não usam essa sessão.`));
       };
       draw();
       return box;

@@ -2,6 +2,7 @@
  * Config (por cliente), uma das formas:
  *   A) { configFile: '~/.oci/config', profile: 'DEFAULT', regions? }
  *   B) { tenancy, user, fingerprint, region, regions?, keyFile?: '~/.oci/key.pem' | keyPem?: '-----BEGIN…', passphrase? }
+ *   C) authMode: 'user' → login da pessoa pelo navegador (como o `oci session authenticate`): { region, regions? }
  * Opcional: compartmentId (raiz da busca; padrão = tenancy inteira)
  * Política somente leitura sugerida:  Allow group BookReaders to inspect all-resources in tenancy
  *                                    Allow group BookReaders to read instances, volumes, vcns, buckets in tenancy
@@ -9,6 +10,18 @@
 const crypto = require('crypto');
 const U = require('./util');
 
+/** Conexão pronta para assinar: chave de API (config) ou sessão da pessoa. */
+async function prepare(cfg) {
+  // login da pessoa pelo navegador (sso-user.js): token de sessão (UPST) assinado com a chave criada para a sessão
+  if (cfg.authMode === 'user') {
+    const s = await U.userToken(cfg);
+    const c = Object.assign({}, cfg, { tenancy: s.tenancy, region: String(cfg.region || s.region || '').trim(), key: s.key, keyId: 'ST$' + s.token });
+    if (!c.region) throw new Error('Informe a região da OCI (ex.: sa-saopaulo-1).');
+    c.regionList = U.list(c.regions).length ? U.list(c.regions) : [c.region];
+    return c;
+  }
+  return config(cfg);
+}
 function config(cfg) {
   let c = Object.assign({}, cfg);
   if (cfg.configFile || (!cfg.tenancy && !cfg.keyPem)) {
@@ -20,6 +33,7 @@ function config(cfg) {
   if (!c.keyPem && !String(c.keyFile || '').trim()) throw new Error('Chave privada da OCI não informada: cole a chave (PEM) em "ou cole a chave privada" ou informe o caminho do arquivo no servidor, e salve.');
   const pem = c.keyPem || U.readFile(c.keyFile);
   c.key = crypto.createPrivateKey({ key: pem, passphrase: c.passphrase || undefined });
+  c.keyId = `${c.tenancy}/${c.user}/${c.fingerprint}`;
   c.regionList = U.list(c.regions).length ? U.list(c.regions) : [c.region];
   return c;
 }
@@ -39,7 +53,7 @@ async function call(c, method, url, body) {
   }
   const signing = names.map((n) => (n === '(request-target)' ? `(request-target): ${method.toLowerCase()} ${u.pathname}${u.search}` : `${n}: ${headers[n]}`)).join('\n');
   const signature = crypto.sign('sha256', Buffer.from(signing), c.key).toString('base64');
-  headers.authorization = `Signature version="1",keyId="${c.tenancy}/${c.user}/${c.fingerprint}",algorithm="rsa-sha256",headers="${names.join(' ')}",signature="${signature}"`;
+  headers.authorization = `Signature version="1",keyId="${c.keyId}",algorithm="rsa-sha256",headers="${names.join(' ')}",signature="${signature}"`;
   const res = await U.request(url, { method, headers, body: payload });
   const txt = await res.text();
   return { data: txt ? JSON.parse(txt) : null, next: res.headers.get('opc-next-page') };
@@ -100,7 +114,7 @@ async function compartments(c) {
 }
 
 async function test(cfg) {
-  const c = config(cfg);
+  const c = await prepare(cfg);
   const comps = await compartments(c);
   return { message: `Conectado à tenancy (${c.region}) — ${comps.length} compartimento(s) acessível(is)` };
 }
@@ -119,7 +133,7 @@ const day = (t) => String(t || '').slice(0, 10);
 const gb = (n) => { n = Number(n) || 0; const u = n >= 1e12 ? [1e12, 'TB'] : n >= 1e9 ? [1e9, 'GB'] : [1e6, 'MB']; return (Math.round((n / u[0]) * 10) / 10).toLocaleString('pt-BR') + ' ' + u[1]; };
 
 async function pull(cfg, kind, opts = {}) {
-  const c = config(cfg);
+  const c = await prepare(cfg);
   c.regionList = await regionsOf(c, cfg);
   const comps = await compartments(c);
   const rows = [];
@@ -269,7 +283,7 @@ const SEV_PT = { CRITICAL: 'Crítica', HIGH: 'Alta', MEDIUM: 'Média', LOW: 'Bai
 const sevPt = (s) => SEV_PT[String(s || '').toUpperCase()] || String(s || '');
 /** Geral › Tenant (formato OCI). */
 async function tenant(cfg) {
-  const c = config(cfg);
+  const c = await prepare(cfg);
   const id = `https://identity.${c.region}.oraclecloud.com/20160918`;
   const t = (await call(c, 'GET', `${id}/tenancies/${c.tenancy}`)).data || {};
   const subs = (await call(c, 'GET', `${id}/tenancies/${c.tenancy}/regionSubscriptions`)).data || [];
@@ -292,7 +306,7 @@ async function cloudGuardRegion(c) {
 }
 
 async function score(cfg) {
-  const c = config(cfg);
+  const c = await prepare(cfg);
   const where = await cloudGuardRegion(c);
   if (!where.region) {
     throw new Error(`Cloud Guard não respondeu (tentado em ${where.tried.map((t) => t.split(':')[0]).join(' e ')}). Confirme que o Cloud Guard está habilitado na tenancy ` +
@@ -334,7 +348,7 @@ async function score(cfg) {
 
 /** Vulnerability Scanning (VSS): o último scan de cada instância, com os CVEs encontrados. Política: "read vss-family". */
 async function vulns(cfg) {
-  const c = config(cfg);
+  const c = await prepare(cfg);
   const V = require('./vulns');
   const regs = await regionsOf(c, cfg);
   const comps = await compartments(c);
