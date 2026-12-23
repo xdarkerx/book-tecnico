@@ -4,7 +4,7 @@
  *   db     gravações no banco (operação, alvo, banco, tempo, erro)
  *   app    demais informações (início, trocas de banco, backups, sincronização de grupos, erros)
  *   audit  auditoria (logins, usuários, exclusões, lixeira, restaurações, configurações)
- * Retenção: 90 dias (auditoria: 365). As últimas entradas ficam em memória para a tela abrir rápido.
+ * Retenção: 90 dias (auditoria: 365), ajustável em ⚙️ › Logs e auditoria (data/logs/retention.json). As últimas entradas ficam em memória para a tela abrir rápido.
  * O usuário/IP da requisição atual é descoberto sozinho (AsyncLocalStorage), sem passar por parâmetro.
  */
 const fs = require('fs');
@@ -15,12 +15,18 @@ const local = require('./local');
 
 const DIR = path.join(DATA, 'logs');
 const KINDS = ['http', 'db', 'app', 'audit'];
-const KEEP_DAYS = { http: 90, db: 90, app: 90, audit: 365 };
+const KEEP_DEFAULT = { http: 90, db: 90, app: 90, audit: 365 };
+const KEEP_MIN = { http: 1, db: 1, app: 1, audit: 30 }, KEEP_MAX = 3650; // auditoria: no mínimo 30 dias
+const MAX_LIMIT = 50000; // linhas numa consulta (tela e CSV)
+const RETENTION_FILE = () => path.join(DIR, 'retention.json');
+let KEEP_DAYS = Object.assign({}, KEEP_DEFAULT);
+const cleanKeep = (o) => Object.fromEntries(Object.entries(KEEP_DEFAULT).map(([k, d]) => { const n = Math.round(Number((o || {})[k])); return [k, Number.isFinite(n) ? Math.min(KEEP_MAX, Math.max(KEEP_MIN[k], n)) : d]; }));
 const RING = 1000;
 const ring = Object.fromEntries(KINDS.map((k) => [k, []]));
 const ctx = new AsyncLocalStorage();
 let queue = Promise.resolve();
 fs.mkdirSync(DIR, { recursive: true });
+try { KEEP_DAYS = cleanKeep(JSON.parse(fs.readFileSync(RETENTION_FILE(), 'utf8'))); } catch (e) { /* sem arquivo: padrão */ }
 
 const day = (t = Date.now()) => new Date(t - new Date(t).getTimezoneOffset() * 60000).toISOString().slice(0, 10); // data local
 const file = (kind, d) => path.join(DIR, `${kind}-${d}.jsonl`);
@@ -71,7 +77,7 @@ const L = {
     if (!KINDS.includes(kind)) throw Object.assign(new Error('Tipo de log desconhecido.'), { status: 400 });
     await queue;
     to = Number(to) || Date.now(); from = Number(from) || to - 24 * 3600000;
-    limit = Math.min(Math.max(Number(limit) || 300, 1), 5000);
+    limit = Math.min(Math.max(Number(limit) || 300, 1), MAX_LIMIT);
     const needle = String(q || '').toLowerCase();
     const out = [];
     for (let t = to; t >= from - 86400000 && out.length < limit; t -= 86400000) {
@@ -88,6 +94,13 @@ const L = {
     return out;
   },
   recent: (kind, n = 50) => ring[kind].slice(-n).reverse(),
+  /** Retenção (dias) de cada tipo de log: { http, db, app, audit } + limites. */
+  retention: () => ({ days: Object.assign({}, KEEP_DAYS), defaults: KEEP_DEFAULT, min: KEEP_MIN, max: KEEP_MAX, maxLimit: MAX_LIMIT }),
+  async setRetention(days) {
+    KEEP_DAYS = cleanKeep(Object.assign({}, KEEP_DAYS, days));
+    await fs.promises.writeFile(RETENTION_FILE(), JSON.stringify(KEEP_DAYS, null, 2));
+    return L.retention();
+  },
   /** Apaga arquivos mais antigos que a retenção. */
   async prune() {
     let n = 0;

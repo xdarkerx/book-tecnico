@@ -238,7 +238,9 @@
     },
     asr: {
       help: 'Preenche o <b>Backup</b> com os cofres do <b>Recovery Services</b>: itens protegidos (último backup e saúde), jobs de backup do período, replicação do <b>Site Recovery</b> e o uso dos cofres. Use um <b>App Registration</b> com a role <code>Backup Reader</code> (ou <code>Reader</code>) nas assinaturas.',
-      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['subscriptionIds', 'Subscription IDs (vazio = todas visíveis)', ''], ['vaults', 'Cofres (filtra pelo nome, opcional)', 'rsv-prd']]
+      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['subscriptionIds', 'Subscription IDs (vazio = todas visíveis)', ''], ['vaults', 'Cofres (filtra pelo nome, opcional)', 'rsv-prd']],
+      userHelp: 'Entre com a <b>sua conta Microsoft</b>. O book recebe só os cofres que ela pode ver: a role <code>Backup Reader</code> (ou <code>Reader</code>) nas assinaturas basta.',
+      userFields: [USER_TENANT, ['subscriptionIds', 'Subscription IDs (vazio = todas visíveis)', ''], ['vaults', 'Cofres (filtra pelo nome, opcional)', 'rsv-prd'], USER_CLIENT]
     },
     crowdstrike: {
       help: 'Preenche <b>Vulnerabilidades</b> com os CVEs abertos do <b>Falcon Spotlight</b> (um por linha, com os hosts afetados). Crie um API client em <i>Support and resources › API clients and keys</i> com o escopo <code>Vulnerabilities: Read</code> (e <code>Hosts: Read</code>).',
@@ -250,11 +252,15 @@
     },
     securescore: {
       help: 'Preenche a <b>Segurança</b> do menu <b>Microsoft 365</b> com o bloco <b>Microsoft Secure Score</b> (pontuação, histórico e ações recomendadas) — só isso, sem acesso a licenças ou caixas. App Registration com a permissão de <b>aplicativo</b> <code>SecurityEvents.Read.All</code> e consentimento de administrador.',
-      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret']]
+      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret']],
+      userHelp: 'Entre com a <b>sua conta Microsoft</b>. Ela precisa de uma função que veja o Secure Score no tenant do cliente (ex.: <b>Leitor de Segurança</b> ou <b>Leitor Global</b>). Na primeira vez, o tenant pode pedir a aprovação de um administrador.',
+      userFields: [USER_TENANT, USER_CLIENT, ['userApproved', 'Usar só as permissões já aprovadas (se aparecer "Precisa de aprovação do administrador")', '', 'check']]
     },
     entra: {
       help: 'Preenche a <b>Segurança</b> do menu <b>Microsoft 365</b> com as identidades do <b>Entra ID</b>: contas sem MFA, contas sem login há N dias, convidados, administradores e usuários em risco. Permissões de <b>aplicativo</b>: <code>User.Read.All</code>, <code>Directory.Read.All</code>, <code>AuditLog.Read.All</code> e <code>UserAuthenticationMethod.Read.All</code> (+ <code>IdentityRiskyUser.Read.All</code> com Entra ID P2).',
-      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['inactiveDays', 'Conta inativa: sem login há (dias)', '90']]
+      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['inactiveDays', 'Conta inativa: sem login há (dias)', '90']],
+      userHelp: 'Entre com a <b>sua conta Microsoft</b>. Para trazer tudo (MFA, último login e usuários em risco), ela precisa da função <b>Leitor Global</b> ou <b>Leitor de Segurança</b> no tenant do cliente. Na primeira vez, o tenant pode pedir a aprovação de um administrador.',
+      userFields: [USER_TENANT, ['inactiveDays', 'Conta inativa: sem login há (dias)', '90'], USER_CLIENT, ['userApproved', 'Usar só as permissões já aprovadas (se aparecer "Precisa de aprovação do administrador")', '', 'check']]
     },
     restapi: {
       help: 'Busca dados de <b>qualquer API REST</b> (ou de um arquivo JSON/CSV publicado por HTTP) e leva para o book. Na URL e no corpo dá para usar <code>{from}</code> e <code>{to}</code> (datas do período, AAAA-MM-DD), <code>{ano}</code> e <code>{mes}</code>. Use <b>⚡ Testar conexão</b> para ver os campos que a API devolve e depois diga, no <b>mapeamento</b>, qual campo vira qual coluna do book — uma linha por coluna: <code>Coluna do book = caminho.no.json</code>. Caminhos: <code>os.name</code>, <code>ips[0]</code>, <code>tags[*].nome</code> (todos da lista), um modelo <code>{nome} {sobrenome}</code> ou um texto fixo entre aspas. Mapeamento vazio = todos os campos.',
@@ -270,7 +276,9 @@
     },
     defender: {
       help: 'Preenche <b>Vulnerabilidades</b> com os CVEs dos dispositivos do <b>Microsoft Defender for Endpoint</b> (gerenciamento de vulnerabilidades). Crie um <b>App Registration</b> com a permissão de <b>aplicativo</b> <code>Vulnerability.Read.All</code> da API <i>WindowsDefenderATP</i> e dê o consentimento de administrador. Para os CVEs das VMs pelo <b>Defender for Cloud</b>, use a conexão Azure com a opção Vulnerabilidades.',
-      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['deviceGroup', 'Grupo de dispositivos (filtra pelo nome, opcional)', '']]
+      fields: [['tenantId', 'Tenant ID', ''], ['clientId', 'Client (application) ID', ''], ['clientSecret', 'Client secret', '', 'secret'], ['deviceGroup', 'Grupo de dispositivos (filtra pelo nome, opcional)', '']],
+      userHelp: 'Entre com a <b>sua conta Microsoft</b>. Ela precisa ver os dispositivos e as vulnerabilidades no portal do Defender (ex.: <b>Leitor de Segurança</b>). Se o tenant recusar o aplicativo padrão, use o App Registration ou um "Client ID próprio" com a permissão delegada <code>Vulnerability.Read</code>.',
+      userFields: [USER_TENANT, ['deviceGroup', 'Grupo de dispositivos (filtra pelo nome, opcional)', ''], USER_CLIENT]
     }
   };
 
@@ -341,6 +349,14 @@
       return { on: on.length };
     };
     const openForm = (p) => { cur = p; curKey = p; view = 'form'; drawTabs(); drawForm(); showView(); };
+    // conexões já configuradas, no topo (lista e formulário): um clique abre, sem rolar o catálogo procurando o ✓
+    const cfgBar = h('div', { class: 'cx-configured' }); // uma só (fora das duas telas): logos SVG com gradiente não podem repetir id em parte escondida
+    const drawConfigured = () => {
+      const on = ORDER.filter((p) => summaryOf(p).on);
+      [cfgBar].forEach((bar) => bar.replaceChildren(
+        h('span', { class: 'cx-configured-lbl' }, on.length ? `✓ Configuradas (${on.length}):` : 'Nenhuma conexão configurada neste cliente ainda — escolha uma abaixo.'),
+        ...on.map((p) => { const n = summaryOf(p).on; const ic = logoSvg(p, 16); return h('button', { type: 'button', class: 'cx-configured-i' + (view === 'form' && p === cur ? ' on' : ''), title: 'Abrir ' + P()[p].display, onclick: () => openForm(p) }, [ic, P()[p].label, n > 1 ? h('small', {}, ' ×' + n) : null]); })));
+    };
     const drawTabs = () => {
       tabs.innerHTML = '';
       const words = fold(q).split(/\s+/).filter(Boolean);
@@ -349,7 +365,7 @@
       chips.querySelectorAll('[data-cat]').forEach((b) => { const on = b.dataset.cat === catSel; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
       // "Todas": uma grade só, em ordem de nome; com uma categoria escolhida, só as conexões dela (também em ordem de nome)
       const byName = (a, b) => P()[a].label.localeCompare(P()[b].label, 'pt-BR', { sensitivity: 'base' });
-      const inCat = (p) => !catSel || ((CATS.find(([label]) => label === catSel) || [, []])[1]).includes(p);
+      const inCat = (p) => !catSel || (catSel === '__on' ? summaryOf(p).on > 0 : ((CATS.find(([label]) => label === catSel) || [, []])[1]).includes(p));
       const grid = h('div', { class: 'cx-grid', role: 'list' });
       ORDER.filter((p) => hit(p) && inCat(p)).sort(byName).forEach((p) => {
         shown++;
@@ -363,7 +379,8 @@
       });
       if (shown) tabs.appendChild(grid);
       countEl.textContent = `${ORDER.filter((p) => summaryOf(p).on).length} de ${ORDER.length} conectadas`;
-      if (!shown) tabs.appendChild(h('div', { class: 'cx-help', style: { margin: '10px 4px' } }, q ? `Nenhuma conexão encontrada para "${q}"${catSel ? ' em ' + catSel : ''}.` : 'Nenhuma conexão nesta categoria.'));
+      if (!shown) tabs.appendChild(h('div', { class: 'cx-help', style: { margin: '10px 4px' } }, q ? `Nenhuma conexão encontrada para "${q}"${catSel ? ' em ' + (catSel === '__on' ? 'Configuradas' : catSel) : ''}.` : catSel === '__on' ? 'Nenhuma conexão configurada ainda.' : 'Nenhuma conexão nesta categoria.'));
+      drawConfigured();
       // formulário aberto: cabeçalho com o provedor e o estado
       const st = summaryOf(cur);
       formHead.replaceChildren(
@@ -374,7 +391,7 @@
     const search = h('input', { class: 'inp cx-search', type: 'search', placeholder: '🔎 Pesquisar conexão (ex.: firewall, backup, aws, zabbix)', 'aria-label': 'Pesquisar conexão', oninput: (e) => { q = e.target.value; drawTabs(); } });
     // filtros por categoria ao lado da pesquisa (Todas, Cloud, On-premises, Network, Backup, Monitoramento, Infosec…)
     const chips = h('div', { class: 'cx-chips', role: 'group', 'aria-label': 'Filtrar por categoria' },
-      [['', '✦ Todas'], ...CATS.map(([label]) => [label, CAT_CHIP[label] || label])].map(([k, t]) => h('button', { type: 'button', class: 'cx-chip' + (k === catSel ? ' on' : ''), 'data-cat': k, 'aria-pressed': String(k === catSel), onclick: () => { catSel = k; drawTabs(); } }, t)));
+      [['', '✦ Todas'], ['__on', '✓ Configuradas'], ...CATS.map(([label]) => [label, CAT_CHIP[label] || label])].map(([k, t]) => h('button', { type: 'button', class: 'cx-chip' + (k === catSel ? ' on' : ''), 'data-cat': k, 'aria-pressed': String(k === catSel), onclick: () => { catSel = k; drawTabs(); } }, t)));
     let testBtn = null;
     const showView = () => {
       listView.hidden = view !== 'list'; formView.hidden = view !== 'form';
@@ -569,18 +586,19 @@
       const login = async (mode) => {
         stopMs(true); touch();
         cfg.msSession = cfg.msSession || Math.random().toString(36).slice(2, 12);
-        // a aba abre já no clique (depois da resposta o navegador bloquearia)
-        const tab = mode === 'browser' ? window.open('', '_blank') : null;
+        // a aba abre já no clique (depois da resposta o navegador bloquearia); com código, abre na página do código
+        const tab = window.open('', '_blank');
         show(h('div', {}, 'Abrindo o login da Microsoft…'));
         try {
           await save();
           const r = await BT.api.msLogin(clienteSlug, key, mode);
           if (!alive()) { if (tab) tab.close(); BT.api.msCancel(r.id).catch(() => {}); return; }
           if (tab) { try { tab.opener = null; } catch (e) { /* já separada */ } tab.location.href = r.url; }
+          if (r.code && navigator.clipboard) navigator.clipboard.writeText(r.code).then(() => BT.ui.toast('Código copiado ✓ — cole na página da Microsoft', { type: 'ok', ms: 5000 }), () => {});
           const run = msRun = { id: r.id, timer: 0 };
           show(
-            r.code ? h('div', {}, ['1. Copie o código: ', h('b', { class: 'cx-code' }, r.code), ' ', h('button', { class: 'btn btn-sec btn-xs', onclick: () => navigator.clipboard.writeText(r.code).then(() => BT.ui.toast('Código copiado ✓', { type: 'ok' }), () => {}) }, '📋 Copiar')]) : h('div', {}, 'Conclua o login na aba da Microsoft que abriu.'),
-            h('div', {}, [r.code ? '2. ' : 'Não abriu? ', h('a', { class: 'cx-link', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, r.code ? 'Abra a página da Microsoft e cole o código' : 'Abrir a página de login')]),
+            r.code ? h('div', {}, ['1. Código (já copiado): ', h('b', { class: 'cx-code' }, r.code), ' ', h('button', { class: 'btn btn-sec btn-xs', onclick: () => navigator.clipboard.writeText(r.code).then(() => BT.ui.toast('Código copiado ✓', { type: 'ok' }), () => {}) }, '📋 Copiar')]) : h('div', {}, 'Conclua o login na aba da Microsoft que abriu.'),
+            h('div', {}, [r.code ? '2. Na aba da Microsoft que abriu, cole o código e entre com a sua conta. ' : 'Não abriu? ', h('a', { class: 'cx-link', href: r.url, target: '_blank', rel: 'noopener noreferrer' }, r.code ? 'A aba não abriu? Clique aqui' : 'Abrir a página de login')]),
             h('div', { class: 'cx-ms-row' }, [h('span', { class: 'muted' }, '⏳ Esperando o login…'), h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { stopMs(true); draw(); } }, 'Cancelar')]));
           const tick = async () => {
             if (msRun !== run) return;
@@ -596,15 +614,19 @@
       };
       const draw = async () => {
         let s; try { s = await BT.api.msSession(clienteSlug, key); } catch (e) { s = { session: null, allowed: true, browser: false }; }
-        if (!s.allowed) return show(h('div', {}, 'Para entrar com a sua conta, abra o Book Técnico na própria máquina ou ligue o login do app.'));
-        const btns = [s.browser ? h('button', { class: 'btn btn-primary btn-sm', onclick: () => login('browser') }, s.session ? 'Trocar de conta' : 'Entrar com a Microsoft') : null,
-          h('button', { class: 'btn btn-sm ' + (s.browser ? 'btn-ghost' : 'btn-primary'), title: 'Para quando a aba de login não abre ou o navegador está em outra máquina', onclick: () => login('code') }, 'Entrar com código'),
+        if (!s.allowed) return show(h('div', {}, 'Entre no Book Técnico (login do app) para usar a sua conta Microsoft.'));
+        // botão no padrão "Entrar com a Microsoft": na mesma máquina, a página de login direto; no site, com o código
+        // (a aba da Microsoft abre e o código já vai copiado). Nenhum cadastro no Entra ID é preciso.
+        const msLogo = () => { const sp = h('span', { class: 'ms-logo', 'aria-hidden': 'true' }); sp.innerHTML = '<svg width="16" height="16" viewBox="0 0 21 21"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>'; return sp; };
+        const btns = [h('button', { class: 'btn btn-sm ms-signin', onclick: () => login(s.browser ? 'browser' : 'code') }, [msLogo(), s.session ? 'Trocar de conta Microsoft' : 'Entrar com a Microsoft']),
+          s.browser ? h('button', { class: 'btn btn-sm btn-ghost', title: 'Para quando a aba de login não abre', onclick: () => login('code') }, 'Entrar com código') : null,
           s.session ? h('button', { class: 'btn btn-danger btn-sm', onclick: async () => { try { await BT.api.msLogout(clienteSlug, key); } catch (e) { BT.ui.toast(e.message, { type: 'err' }); } draw(); } }, 'Sair') : null].filter(Boolean);
         show(
           s.session ? h('div', { class: 'cx-ms-on' }, ['✓ Conectado como ', h('b', {}, s.session.user), h('span', { class: 'muted' }, ' · tenant ' + s.session.tenant)]) : h('div', {}, 'Você ainda não entrou nesta conexão.'),
           h('div', { class: 'cx-ms-row' }, btns),
           h('div', { class: 'cx-help', style: { margin: '8px 0 0' } }, s.keeps
             ? '🔒 A senha só é digitada na página da Microsoft. A sessão fica neste computador, protegida pelo Windows, e não vai para o banco de books.'
+            : s.perBrowser ? '🔒 A senha só é digitada na página da Microsoft. A sessão fica só neste navegador (outra pessoa ou outro navegador precisa entrar de novo) e vale até o servidor reiniciar. Os books automáticos não usam essa sessão.'
             : '🔒 A senha só é digitada na página da Microsoft. A sessão é só sua e vale até o servidor reiniciar. Os books automáticos não usam essa sessão.'));
       };
       draw();
@@ -656,7 +678,7 @@
     showView();
     const m = BT.ui.modal.open({
       title: BT.editor.client.title({ slug: clienteSlug, nome: data.nome }), size: 'lg cl-win',
-      body: [BT.editor.client.bar({ slug: clienteSlug, nome: data.nome }, 'conn'), listView, formView,
+      body: [BT.editor.client.bar({ slug: clienteSlug, nome: data.nome }, 'conn'), cfgBar, listView, formView,
         h('div', { class: 'cx-help', style: { marginTop: '12px' } }, '🔒 As credenciais ficam apenas no servidor (pasta data/connections). O navegador recebe os segredos mascarados.')],
       footer: [testBtn, h('span', { class: 'spacer' }),
         h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Fechar'),

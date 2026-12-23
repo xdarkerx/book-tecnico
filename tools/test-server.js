@@ -40,6 +40,20 @@ async function main() {
   assert.strictEqual(health.data.mode, 'server'); assert.strictEqual(health.data.version, require('../package.json').version); ok('health (com versão do package.json)');
   assert.strictEqual(health.headers.get('x-content-type-options'), 'nosniff'); assert.strictEqual(health.headers.get('x-frame-options'), 'SAMEORIGIN'); ok('cabeçalhos de segurança');
   assert.deepStrictEqual(health.data.storage.options.map((o) => o[0]), ['sqlite', 'mongo']); ok('opções de armazenamento: só SQLite e MongoDB');
+  { // conta Microsoft pelo site sem login no app: a sessão fica presa ao navegador (cookie próprio), não é mais recusada
+    const far = { 'x-forwarded-for': '10.9.8.7', origin: base };
+    const ses = await j('GET', '/api/cloud/ms/session?cliente=acme&provider=azure', null, far);
+    assert.ok(ses.data.allowed && ses.data.perBrowser && !ses.data.browser, JSON.stringify(ses.data));
+    const st = await j('POST', '/api/cloud/ms/login?cliente=acme', { provider: 'azure', mode: 'code' }, far);
+    assert.notStrictEqual(st.status, 403); assert.ok(/bt_msid=[A-Za-z0-9_-]{32,}; Path=\/; HttpOnly; SameSite=Lax/.test(st.headers.get('set-cookie') || ''), st.headers.get('set-cookie'));
+    ok('conta Microsoft pelo site sem login no app: permitido, com a sessão presa ao navegador (cookie HttpOnly)');
+    // proxy reverso no mesmo servidor sem X-Forwarded-For (padrão do nginx): o Host público não vira "mesma máquina"
+    const viaProxy = await new Promise((yes, no) => require('http').get(base + '/api/cloud/ms/session?cliente=acme&provider=azure', { headers: { host: 'book.localhost' } }, (r) => { let t = ''; r.on('data', (c) => (t += c)); r.on('end', () => yes(JSON.parse(t))); }).on('error', no));
+    assert.ok(viaProxy.perBrowser && !viaProxy.browser && !viaProxy.keeps, JSON.stringify(viaProxy));
+    const local = (await j('GET', '/api/cloud/ms/session?cliente=acme&provider=azure', null, {})).data;
+    assert.ok(local.browser && !local.perBrowser, JSON.stringify(local));
+    ok('mesma máquina só com localhost: proxy reverso local sem X-Forwarded-For não compartilha a sessão Microsoft');
+  }
   const q = '?cliente=ACME%20Log%C3%ADstica&ano=2026&mes=11&area=InfraCloud';
   assert.strictEqual((await j('GET', '/api/book' + q)).status, 404); ok('book inexistente → 404');
   const st = { meta: { cliente: 'ACME Logística', area: 'InfraCloud' }, groups: [{ title: 'Book', sections: [] }] };
@@ -411,6 +425,27 @@ async function main() {
   assert.strictEqual((await call('PUT', '/api/book-css', { css: 'x'.repeat(301 * 1024) }, ana)).status, 413);
   assert.strictEqual((await call('PUT', '/api/book-css', { css: 42 }, ana)).status, 400); ok('CSS do book: recusa texto grande demais ou que não é texto');
   assert.ok((await call('GET', '/api/logs?kind=audit&q=config.book-css', null, ana)).data.length >= 3); ok('CSS do book: alterações na auditoria');
+  { // retenção dos logs: ajustável pelo admin, com limites (auditoria no mínimo 30 dias)
+    const r0 = (await call('GET', '/api/logs/retention', null, ana)).data;
+    assert.deepStrictEqual(r0.days, { http: 90, db: 90, app: 90, audit: 365 });
+    const r1 = (await call('PUT', '/api/logs/retention', { days: { http: 15, audit: 5, db: 'x', app: 99999 } }, ana)).data;
+    assert.deepStrictEqual(r1.days, { http: 15, db: 90, app: 3650, audit: 30 });
+    assert.strictEqual((await call('PUT', '/api/logs/retention', { days: { http: 1 } }, bruno)).status, 403);
+    assert.ok((await call('GET', '/api/logs?kind=audit&q=logs.retention', null, ana)).data.length >= 1);
+    assert.strictEqual(r1.maxLimit, 50000);
+    await call('PUT', '/api/logs/retention', { days: r0.days }, ana);
+    ok('logs: retenção ajustável pelo admin (com limites, só admin, na auditoria) e consulta de até 50 mil linhas');
+  }
+  { // erros técnicos ganham o que fazer
+    const U = require('../server/cloud/util');
+    assert.match(U.explain(new Error('Falha de rede em x.local: ENOTFOUND')), /o que fazer: o nome do servidor não foi encontrado/);
+    assert.match(U.explain(Object.assign(new Error('403 em api/x: Forbidden'), { status: 403 })), /sem permissão para ler/);
+    assert.match(U.explain(new Error('Unexpected token < in JSON at position 0')), /página web/);
+    assert.match(U.explain(new Error('Falha de rede em h: SELF_SIGNED_CERT_IN_CHAIN')), /Ignorar certificado/);
+    assert.strictEqual(U.explain(new Error('Informe o Tenant.')), 'Informe o Tenant.');
+    const twice = U.explain(U.explain(Object.assign(new Error('401 em a/b: x'), { status: 401 })));
+    assert.strictEqual(twice.split('o que fazer').length, 2); ok('erros de conexão: rede, permissão, resposta que não é a API e certificado explicados (sem repetir)');
+  }
 
   const BK = 'legado/2025/12/network';
   const bq = '?cliente=legado&ano=2025&mes=12&area=network';
@@ -1359,6 +1394,23 @@ async function main() {
   const [dr] = await df.pull({ tenantId: 't', clientId: 'c', clientSecret: 's', deviceGroup: 'servidores' });
   assert.deepStrictEqual(dr.sheets.vulns.rows.map((r) => [r.CVE, r.CVSS, r['Sistemas afetados'], r['Ação sugerida']]), [['CVE-2024-38063', '9.8', '1 — pc-01', 'KB5041578'], ['CVE-2023-1', '', '1 — pc-01', '']]); ok('Defender for Endpoint: CVEs por dispositivo, filtro por grupo e CVSS dos mais graves');
 
+  { // login da pessoa também no Entra ID, Secure Score, Azure Recovery e Defender: escopo certo e token da pessoa nas chamadas
+    const ms = require('../server/cloud/ms-user');
+    const scopes = Object.fromEntries(['entra', 'securescore', 'asr', 'defender'].map((t) => [t, ms._setup ? ms._setup(t, { authMode: 'user' }).scope : '']));
+    assert.ok(['entra', 'securescore', 'asr', 'defender'].every((t) => ms.supports(t)));
+    if (ms._setup) {
+      assert.match(scopes.entra, /User\.Read\.All/); assert.match(scopes.securescore, /SecurityEvents\.Read\.All/);
+      assert.strictEqual(scopes.asr, 'https://management.azure.com/.default'); assert.strictEqual(scopes.defender, 'https://api.securitycenter.microsoft.com/.default');
+      assert.strictEqual(ms._setup('entra', { authMode: 'user', userApproved: true }).scope, 'https://graph.microsoft.com/.default');
+    }
+    const orig = global.fetch; const auths = [];
+    global.fetch = async (url, o = {}) => { auths.push([String(url), (o.headers || {}).authorization]); if (/oauth2/.test(String(url))) throw new Error('não deveria pedir token de app'); return { ok: true, status: 200, json: async () => ({ value: [] }), text: async () => '{"value":[]}' }; };
+    try {
+      const u = { authMode: 'user', userToken: async () => 'AT-PESSOA' };
+      for (const t of ['asr', 'defender', 'securescore']) { auths.length = 0; await cloudIdx.test(t, Object.assign({ enabled: true }, u)); assert.ok(auths.length && auths.every(([, a]) => a === 'Bearer AT-PESSOA'), t + ' ' + JSON.stringify(auths)); }
+    } finally { global.fetch = orig; }
+    ok('conta Microsoft também no Entra ID, Secure Score, Azure Recovery e Defender (escopo certo, token da pessoa)');
+  }
   // Azure e Microsoft 365 com a conta da pessoa (login da Microsoft simulado)
   {
     const ms = require('../server/cloud/ms-user'); const { createHash } = require('crypto');
@@ -1873,6 +1925,14 @@ async function main() {
     await assert.rejects(IF.fetchImage(base + '/big', o), /2 MB/);
     await assert.rejects(IF.fetchImage(base + '/nada', o), /404/); ok('ícone por link: recusa o que não é imagem, acima de 2 MB e erro do site');
     srv.close();
+  }
+  // ── Arquivos de credencial: mensagens claras (antes: "ENOENT: no such file or directory, open ''") ──
+  {
+    const U = require('../server/cloud/util'), oci = require('../server/cloud/oci');
+    assert.throws(() => oci.config({ tenancy: 't', user: 'u', fingerprint: 'f', region: 'r', keyFile: '', keyPem: '' }), /Chave privada da OCI não informada/);
+    assert.throws(() => U.readFile(''), /Nenhum arquivo informado/);
+    assert.throws(() => U.readFile(path.join(DATA, 'nao-existe.pem')), /não encontrado no servidor/);
+    assert.throws(() => U.readFile(DATA), /é uma pasta/); ok('credenciais: chave OCI vazia, caminho vazio, arquivo inexistente e pasta viram mensagens em português');
   }
   // ── HTTPS próprio (sem proxy): certificado montado ou autoassinado, redirecionamento ──
   {

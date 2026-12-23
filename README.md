@@ -571,12 +571,18 @@ Score em %, administradores globais, contas sem MFA, SPF/DMARC/DKIM), Saúde dos
 As regras do Exchange só vêm pela planilha, e a saúde dos serviços só pela conexão. Os nomes ocultos nos relatórios
 são uma opção do tenant (*Configurações da organização › Relatórios*). O Microsoft 365 não entra no Baseline Geral.
 
-#### Login com a sua conta Microsoft (Azure e Microsoft 365)
+#### Login com a sua conta Microsoft (Azure, Microsoft 365, Entra ID, Secure Score, Azure Recovery e Defender)
 Em 🔑 Conexões, escolha **👤 Minha conta Microsoft** e clique em **Entrar**. A senha e o MFA são digitados só na página da
 Microsoft. O book recebe o que a sua conta pode ver.
 - **Azure:** role *Reader* nas assinaturas. **Microsoft 365:** *Leitor Global* para trazer tudo. Na primeira vez, o tenant
   pode pedir a aprovação de um administrador. Sem ela, marque *Usar só as permissões já aprovadas* (parte dos dados pode faltar).
+- **Entra ID** e **Secure Score:** *Leitor de Segurança* ou *Leitor Global*. **Azure Recovery:** *Backup Reader* (ou *Reader*).
+  **Defender for Endpoint:** acesso de leitura aos dispositivos no portal do Defender.
+- **Pelo site, sem login no Book Técnico:** o botão **Entrar com a Microsoft** também funciona. A sessão fica presa ao navegador
+  de quem entrou (cookie próprio, HttpOnly) e só ele a usa.
 - **Entrar com código** serve para quando o servidor está em outra máquina (microsoft.com/devicelogin).
+- **Outros sistemas:** Google Workspace, Sophos, Meraki, CrowdStrike, Tenable etc. não têm um aplicativo público de login
+  como o da Microsoft: pedem conta de serviço ou chave de API. O GLPI tem a *Sessão do navegador*.
 - **Onde fica a sessão:** nunca no banco, no backup, na transferência de books ou no navegador. Sem login no app, fica no
   computador, cifrada pelo Windows (`%LOCALAPPDATA%\BookTecnico`). Com login no app, fica só na memória do servidor e só
   quem entrou usa. Os books automáticos do site precisam do App Registration.

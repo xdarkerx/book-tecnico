@@ -1,6 +1,7 @@
 /* ═══ Conector Azure Recovery Services (Azure Backup + Azure Site Recovery) ═══
  * Config (por cliente): { tenantId, clientId, clientSecret, subscriptionIds?: 'vazio = todas visíveis', vaults?: 'filtra cofres pelo nome' }
- * App Registration (service principal) com a role "Backup Reader" (ou Reader) nas assinaturas / cofres.
+ * App Registration (service principal) com a role "Backup Reader" (ou Reader) nas assinaturas / cofres,
+ * ou authMode: 'user' → login com a conta da pessoa (ms-user.js), que precisa ver os cofres.
  * Traz: itens protegidos de cada cofre (último backup e saúde), jobs de backup do período (sucesso/aviso/falha por dia),
  * itens replicados pelo Site Recovery (saúde da replicação) e o uso de armazenamento dos cofres.
  */
@@ -10,6 +11,7 @@ const BK = require('./backup-common');
 const ARM = 'https://management.azure.com';
 const tokens = new Map();
 async function token(cfg) {
+  if (cfg.authMode === 'user') return U.userToken(cfg); // login com a conta da pessoa (ms-user.js)
   ['tenantId', 'clientId', 'clientSecret'].forEach((k) => { if (!cfg[k]) throw new Error(`Configuração do Azure Recovery Services incompleta: falta "${k}".`); });
   const key = cfg.tenantId + cfg.clientId; const t = tokens.get(key);
   if (t && t.secret === cfg.clientSecret && t.exp > Date.now() + 60000) return t.token;

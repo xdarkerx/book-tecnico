@@ -17,6 +17,7 @@ function config(cfg) {
     c = Object.assign({ tenancy: ini.tenancy, user: ini.user, fingerprint: ini.fingerprint, region: ini.region, keyFile: ini.key_file, passphrase: ini.pass_phrase }, cfg);
   }
   ['tenancy', 'user', 'fingerprint', 'region'].forEach((k) => { if (!c[k]) throw new Error(`Configuração OCI incompleta: falta "${k}".`); });
+  if (!c.keyPem && !String(c.keyFile || '').trim()) throw new Error('Chave privada da OCI não informada: cole a chave (PEM) em "ou cole a chave privada" ou informe o caminho do arquivo no servidor, e salve.');
   const pem = c.keyPem || U.readFile(c.keyFile);
   c.key = crypto.createPrivateKey({ key: pem, passphrase: c.passphrase || undefined });
   c.regionList = U.list(c.regions).length ? U.list(c.regions) : [c.region];

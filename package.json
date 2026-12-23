@@ -1,6 +1,6 @@
 {
   "name": "book-tecnico",
-  "version": "7.25.1",
+  "version": "7.26.0",
   "private": true,
   "description": "Book Técnico multicloud — editor modular com API local e sincronização com OCI, AWS, Azure e GCP",
   "scripts": {
