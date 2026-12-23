@@ -364,6 +364,10 @@ calculou a pontuação da tenancy). O resto entra normalmente.
 | Segurança | Cloud Guard (pontuação, recomendações, problemas) | Security Hub (pontuação, controles reprovados, findings) | Defender (Secure Score, recomendações, alertas) | Security Command Center (achados e ameaças; sem pontuação nativa) |
 | Vulnerabilidades (CVEs), opcional | Vulnerability Scanning (`read vss-family`) | Amazon Inspector (`inspector2:ListFindings`) | Defender for Cloud / Defender for Servers (Reader) | Security Command Center (`findingsViewer`) |
 
+Na OCI, o SO vem da imagem da VM; se ela foi apagada ou a VM nasceu de um boot volume, o app olha a imagem do boot volume e a
+licença do Windows. Quando nem assim dá para saber, escreva o SO na planilha: ele continua lá na próxima sincronização. Nos
+gráficos feitos de uma planilha, o que está em branco entra em **Outros**.
+
 #### VMware vCenter (menu On-Premises)
 Em **Conexões › 🖥️ VMware** informe a URL do vCenter, um usuário com a função **Somente leitura** e a senha (marque
 "Aceitar certificado autoassinado" se o vCenter usar o certificado padrão). Opcional: só alguns clusters. A sincronização

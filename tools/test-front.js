@@ -362,6 +362,11 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
     assert.strictEqual(JSON.stringify(cnt.labels), '["Prod","Outros"]'); assert.strictEqual(JSON.stringify(cnt.series.find((x) => x.name === 'Alta').values), '[2,1]');
     assert.strictEqual(cdef.resolve({ kind: 'bar', source: 'table', table: { blockId: 't2', labelCol: 0, valueCol: 2, seriesCol: '' } }, st2).series.length, 1);
     assert.strictEqual(cdef.resolve({ kind: 'bar', source: 'table', table: { blockId: 't2', labelCol: 0, valueCol: 2, seriesCol: 0 } }, st2).series.length, 1, 'série = rótulo é ignorada');
+    { const R = BT.blocks.get('chart').resolve, stB = { groups: [{ title: 'G', sections: [{ title: 'S', blocks: [{ id: 'tb', type: 'table', data: { columns: [{ name: 'SO' }, { name: 'Amb' }], rows: [['A', 'x'], ['A', ''], ['B', 'x'], ['', 'x'], ['—', 'x'], ['—', 'y'], ['C', 'y']] } }] }] }] };
+      const mk = (top, seriesCol) => JSON.parse(JSON.stringify(R({ kind: 'pie', source: 'table', table: { blockId: 'tb', labelCol: 0, valueCol: -1, top, seriesCol } }, stB)));
+      assert.deepStrictEqual([mk(8).labels, mk(8).series[0].values], [['A', 'B', 'C', 'Outros'], [2, 1, 1, 3]]);
+      assert.deepStrictEqual([mk(1).labels, mk(1).series[0].values], [['A', 'Outros'], [2, 5]]);
+      assert.deepStrictEqual(mk(1, 1).series, [{ name: 'x', values: [1, 3] }, { name: 'y', values: [0, 2] }, { name: 'Outros', values: [1, 0] }]); ok('gráfico de planilha: em branco ou "—" entra em "Outros", por último e sem fatia repetida'); }
     ok('gráfico de planilha com várias séries: soma/conta por rótulo × série, "Outros" nos rótulos e coluna de série igual ao rótulo ignorada');
   }
   // planilha: compacta é o padrão; só desliga se a pessoa desligar

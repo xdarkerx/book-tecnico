@@ -132,6 +132,33 @@ const day = (t) => String(t || '').slice(0, 10);
 /** bytes → "12,3 GB" (ou MB/TB) */
 const gb = (n) => { n = Number(n) || 0; const u = n >= 1e12 ? [1e12, 'TB'] : n >= 1e9 ? [1e9, 'GB'] : [1e6, 'MB']; return (Math.round((n / u[0]) * 10) / 10).toLocaleString('pt-BR') + ' ' + u[1]; };
 
+/** SO de cada imagem (uma consulta por imagem, mesmo com várias VMs lidas ao mesmo tempo): os campos da imagem
+ *  ("Oracle Linux 9.4", "Windows Server 2019"); na personalizada ("Custom"), os da imagem de origem; por último, o nome dela. */
+function imageReader(c, r) {
+  const seen = new Map();
+  const read = async (id, depth) => {
+    let im; try { im = (await call(c, 'GET', `${iaas(r)}/images/${id}`)).data || {}; } catch (e) { return ''; } // imagem apagada ou sem permissão
+    const os = [im.operatingSystem, im.operatingSystemVersion].filter((x) => x && !/^custom$/i.test(x)).join(' ');
+    return os || (im.baseImageId && im.baseImageId !== id && depth < 4 ? await get(im.baseImageId, depth + 1) : '') || im.displayName || '';
+  };
+  const get = (id, depth = 0) => { if (!seen.has(id)) seen.set(id, read(id, depth)); return seen.get(id); };
+  return get;
+}
+/** SO da VM: imagem usada na criação; sem ela (VM criada de um boot volume, imagem apagada), a imagem do boot volume
+ *  e, por fim, a licença do Windows. '' = a OCI não informa. */
+async function osOf(c, r, i, compartmentId, imageOs) {
+  const src = i.sourceDetails || {}, first = i.imageId || src.imageId;
+  let os = first ? await imageOs(first) : '';
+  if (!os) try {
+    let bv = src.bootVolumeId;
+    if (!bv && i.availabilityDomain) bv = ((await listAll(c, `${iaas(r)}/bootVolumeAttachments?availabilityDomain=${encodeURIComponent(i.availabilityDomain)}&compartmentId=${compartmentId}&instanceId=${i.id}`)).find((a) => a.lifecycleState === 'ATTACHED') || {}).bootVolumeId;
+    const img = bv && ((await call(c, 'GET', `${iaas(r)}/bootVolumes/${bv}`)).data || {}).imageId;
+    if (img && img !== first) os = await imageOs(img);
+  } catch (e) { /* sem permissão para boot volumes: segue sem SO */ }
+  if (!os) { const w = (i.licensingConfigs || []).find((x) => /windows/i.test(x.type || '')); if (w) os = `Windows Server ${w.osVersion || ''}`.trim(); }
+  return os;
+}
+
 async function pull(cfg, kind, opts = {}) {
   const c = await prepare(cfg);
   c.regionList = await regionsOf(c, cfg);
@@ -155,7 +182,7 @@ async function pull(cfg, kind, opts = {}) {
 
   for (const r of c.regionList) {
     if (kind === 'servers') {
-      const images = {};
+      const imageOs = imageReader(c, r);
       const managed = await managedInstances(c, r, comps);
       await U.pool(comps, 4, async (comp) => {
         const insts = (await listAll(c, `${iaas(r)}/instances?compartmentId=${comp.id}&limit=1000`)).filter((i) => i.lifecycleState !== 'TERMINATED');
@@ -165,12 +192,8 @@ async function pull(cfg, kind, opts = {}) {
             const att = (await listAll(c, `${iaas(r)}/vnicAttachments?compartmentId=${comp.id}&instanceId=${i.id}`)).find((a) => a.lifecycleState === 'ATTACHED');
             if (att) ip = (await call(c, 'GET', `${iaas(r)}/vnics/${att.vnicId}`)).data?.privateIp || '';
           } catch (e) { /* sem permissão para VNIC: segue sem IP */ }
-          if (i.imageId && images[i.imageId] === undefined) {
-            images[i.imageId] = '';
-            // SO pelos campos da imagem ("Oracle Linux 9.4", "Windows Server 2019"); o nome da imagem personalizada só se não houver
-            try { const im = (await call(c, 'GET', `${iaas(r)}/images/${i.imageId}`)).data || {}; images[i.imageId] = [im.operatingSystem, im.operatingSystemVersion].filter((x) => x && !/^custom$/i.test(x)).join(' ') || im.displayName || ''; } catch (e) {}
-          }
-          rows.push({ 'Display Name': i.displayName, 'Private IP': ip, 'Image': images[i.imageId] || '', 'Lifecycle State': i.lifecycleState, 'Region': i.region || r,
+          const os = await osOf(c, r, i, comp.id, imageOs);
+          rows.push({ 'Display Name': i.displayName, 'Private IP': ip, 'Image': os, 'Lifecycle State': i.lifecycleState, 'Region': i.region || r,
             'compartment_path': comp.path, 'Shape': i.shape, 'OCPUs': i.shapeConfig?.ocpus ?? '', 'Memory (GB)': i.shapeConfig?.memoryInGBs ?? '', 'Availability Domain': i.availabilityDomain, 'Criado em': day(i.timeCreated),
             ...managedCols(managed[i.id] || okeByMetadata(i)) });
         });

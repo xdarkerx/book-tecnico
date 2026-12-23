@@ -101,9 +101,14 @@ async function pull(cfg, kind, opts = {}) {
         if (inPeriod(s.creationTimestamp, per)) rows.push({ 'Item': s.name, 'Situação': s.status === 'READY' ? 'OK' : s.status, 'Ferramenta': 'Snapshot de disco', 'Frequência': s.autoCreated ? 'Agendado (política)' : 'Manual', 'Retenção': '—', 'Criado em': String(s.creationTimestamp).slice(0, 10) });
     }
     if (kind === 'servers' || kind === 'baseline') {
-      for (const i of aggregated(await get(cfg, `${C}${p}/aggregated/instances`), 'instances')) {
+      const insts = aggregated(await get(cfg, `${C}${p}/aggregated/instances`), 'instances');
+      // SO: a licença do disco; sem licença (imagem própria), a imagem de origem do disco de boot
+      const noLic = (i) => !(i.disks || []).some((d) => (d.licenses || []).length);
+      const srcOf = {};
+      if (kind === 'servers' && insts.some(noLic)) try { for (const d of aggregated(await get(cfg, `${C}${p}/aggregated/disks`), 'disks')) srcOf[d.selfLink] = U.last(d.sourceImage || ''); } catch (e) { /* sem permissão para discos */ }
+      for (const i of insts) {
         if (kind === 'baseline') { rows.push({ resource_type: 'Compute Instance', project: p }); continue; }
-        const lic = (i.disks || []).flatMap((d) => d.licenses || []).map(U.last)[0] || '';
+        const lic = (i.disks || []).flatMap((d) => d.licenses || []).map(U.last)[0] || srcOf[((i.disks || []).find((d) => d.boot) || {}).source] || ((i.disks || []).some((d) => (d.guestOsFeatures || []).some((f) => f.type === 'WINDOWS')) ? 'Windows' : '');
         rows.push({ 'Name': i.name, 'Internal IP': i.networkInterfaces?.[0]?.networkIP || '', 'Operating System': lic, 'Status': i.status, 'Zone': U.last(i.zone), 'Project': p, 'Machine Type': U.last(i.machineType), 'Labels': Object.entries(i.labels || {}).map(([k, v]) => `${k}=${v}`).join(' '), 'Criado em': String(i.creationTimestamp || '').slice(0, 10) , ...U.managedCols(managedOf(i)) });
       }
     }
