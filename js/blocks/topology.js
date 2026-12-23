@@ -1033,7 +1033,7 @@
       const isItem = (id) => extraOf(d).items.some((i) => i.id === id);
       const isNet = (id) => ((d.model && d.model.networks) || []).some((n) => n.id === id);
       const areaById = (id) => (V().areas || []).find((a) => a.id === id);
-      const nameOf = (id) => { if (id.startsWith('area:')) { const a = areaById(id.slice(5)); return a ? 'Área ' + (a.title || '') : 'Área'; } if (id === 'root') return PROV_NAME[d.provider] || 'Cloud'; const it = extraOf(d).items.find((i) => i.id === id); if (it) return itemName(it); const m = d.model || {}; const x = (m.networks || []).concat(m.hubs || []).find((n) => n.id === id); return x ? x.name : id; };
+      const nameOf = (id) => { if (id.startsWith('area:')) { const a = areaById(id.slice(5)); return a ? 'Área ' + (a.title || '') : 'Área'; } if (id === 'root') return PROV_NAME[d.provider] || 'Cloud'; const it = extraOf(d).items.find((i) => i.id === id); if (it) return itemName(it); const m = d.model || {}; const x = (m.networks || []).concat(m.hubs || []).find((n) => n.id === id); if (x) return x.name; if (EXIT[id]) return EXIT[id][0].charAt(0) + EXIT[id][0].slice(1).toLowerCase(); return id === 'internet' ? 'Internet' : id === 'onprem' ? 'On-premises' : id; };
       const ensureLayout = () => {
         const v = V(); if (v.layout && Object.keys(v.layout).length) return;
         if (!isFree()) { d.style = styleOf(d); d.styleByUser = true; } // editou o detalhado/compacto: o estilo fica fixo neste bloco
@@ -1289,33 +1289,38 @@
           diagram ? null : { label: '🧹 Limpar quadro (montar do zero)', onClick: () => clearBoard() }
         ]);
       }
-      const tools = h('div', { class: 'topo-tools' });
+      const tools = h('div', { class: 'topo-tools topo-tb', role: 'toolbar', 'aria-label': 'Ferramentas do desenho' });
       function drawTools() {
         tools.innerHTML = '';
-        const B = (txt, title, on, attrs = {}) => h('button', Object.assign({ class: 'btn btn-ghost btn-xs', title, onclick: on }, attrs), txt);
+        const T = (ic, lb, title, on, attrs = {}) => h('button', Object.assign({ type: 'button', class: 'ttb-btn', title, 'aria-label': lb, onclick: on }, attrs), [h('span', { class: 'ttb-ic', 'aria-hidden': 'true' }, ic), h('span', { class: 'ttb-lb' }, lb)]);
+        const G = (cap, kids) => h('div', { class: 'ttb-grp', role: 'group', 'aria-label': cap }, [h('div', { class: 'ttb-btns' }, kids.filter(Boolean)), h('div', { class: 'ttb-cap' }, cap)]);
         const nHidden = LAYERS.filter(([k]) => hideOf(d)[k]).length;
-        const addBtn = B('＋ Equipamento', 'Escolher um ícone por categoria (rede, Fortinet, Microsoft, OCI, AWS, Azure, GCP, backup…). Também pelo botão direito no desenho', () => pickAndAdd());
-        const layBtn = B('👁 Camadas' + (nHidden ? ` (${nHidden} oculta${nHidden > 1 ? 's' : ''})` : ''), 'Esconder ou mostrar tipos de itens: ligações, equipamentos, áreas, rótulos, legendas…', (ev) => layersMenu(ev.currentTarget), { class: 'btn btn-ghost btn-xs topo-layers' + (nHidden ? ' on' : '') });
         const one = sel.size === 1 ? [...sel][0] : null;
-        tools.append(addBtn, layBtn,
-          B('▭ Área', 'Cria uma área (ex.: Matriz, DMZ). Com itens selecionados, a área já nasce em volta deles', () => addArea()),
-          B(linking ? '✖ Cancelar ligação' : '🔗 Ligar a…', 'Também dá para puxar a ligação pelas bolinhas do item selecionado', () => { linking = !linking; drawTools(); redraw(); }, { disabled: !(one && !one.startsWith('area:')), class: 'btn btn-ghost btn-xs' + (linking ? ' on' : '') }),
-          B('✏️ Editar', 'Nome e detalhe do item; com vários selecionados (Ctrl+clique), de todos de uma vez', (ev) => editSel(ev), { disabled: ![...sel].some(isItem) }),
-          B('🗑️ Remover', 'Remove equipamentos, ligações e áreas; esconde redes (Delete)', () => { removeSel(); preview.focus({ preventScroll: true }); }, { disabled: !sel.size && !selLink }),
-          diagram ? null : B('🧹 Limpar', 'Limpar o quadro para montar do zero: oculta as redes da cloud e apaga equipamentos, ligações e áreas (Ctrl+Z desfaz)', () => clearBoard()),
-          h('span', { class: 'topo-sep' }),
-          B('↶', 'Desfazer (Ctrl+Z)', undo, { disabled: !undoS.length, 'aria-label': 'Desfazer' }),
-          B('↷', 'Refazer (Ctrl+Shift+Z / Ctrl+Y)', redo, { disabled: !redoS.length, 'aria-label': 'Refazer' }),
-          h('span', { class: 'topo-sep' }),
-          B('−', 'Diminuir zoom (Ctrl + roda do mouse)', () => setZoom(zoom / 1.25), { 'aria-label': 'Diminuir zoom' }),
-          B(Math.round(zoom * 100) + '%', 'Voltar para 100%', () => setZoom(1)),
-          B('+', 'Aumentar zoom (Ctrl + roda do mouse)', () => setZoom(zoom * 1.25), { 'aria-label': 'Aumentar zoom' }),
-          h('span', { class: 'topo-sep' }),
-          B('↺ Reorganizar', isFree() ? 'Volta todos para a posição automática (dá para desfazer)' : 'Volta ao desenho automático do estilo (as áreas continuam; dá para desfazer)', () => { if (isFree()) { d.layout = {}; freeze(d); } else V().layout = {}; V().bends = {}; sel.clear(); save(); }),
-          h('span', { class: 'topo-hint' }, linking ? `Clique no destino da ligação de “${cut(nameOf(one || ''), 24)}”.`
-            : sel.size > 1 ? `${sel.size} selecionados · arraste para mover todos · ✏️ Editar ou 🗑️ Remover vale para todos`
-              : one ? `${cut(nameOf(one), 26)} · puxe as bolinhas para ligar · duplo clique ${one.startsWith('area:') ? 'edita' : 'pega os filhos'}`
-                : 'Arraste para mover · arraste no vazio ou Ctrl+clique para selecionar vários'));
+        const reorg = () => { if (isFree()) { d.layout = {}; freeze(d); } else V().layout = {}; V().bends = {}; sel.clear(); save(); };
+        tools.append(
+          G('Inserir', [
+            T('＋', 'Equipamento', 'Escolher um ícone por categoria (rede, Fortinet, Microsoft, OCI, AWS, Azure, GCP, backup…). Também pelo botão direito no desenho', () => pickAndAdd()),
+            T('▭', 'Área', 'Cria uma área (ex.: Matriz, DMZ). Com itens selecionados, a área já nasce em volta deles', () => addArea())]),
+          G('Editar', [
+            T(linking ? '✖' : '🔗', linking ? 'Cancelar' : 'Ligar a…', 'Também dá para puxar a ligação pelas bolinhas do item selecionado', () => { linking = !linking; drawTools(); redraw(); }, { disabled: !(one && !one.startsWith('area:')), class: 'ttb-btn' + (linking ? ' on' : '') }),
+            T('✏️', 'Editar', 'Nome e detalhe do item; com vários selecionados (Ctrl+clique), de todos de uma vez', (ev) => editSel(ev), { disabled: ![...sel].some(isItem) }),
+            T('🗑️', 'Remover', 'Remove equipamentos, ligações e áreas; esconde redes (Delete)', () => { removeSel(); preview.focus({ preventScroll: true }); }, { disabled: !sel.size && !selLink }),
+            diagram ? null : T('🧹', 'Limpar', 'Limpar o quadro para montar do zero: oculta as redes da cloud e apaga equipamentos, ligações e áreas (Ctrl+Z desfaz)', () => clearBoard())]),
+          G('Histórico', [
+            T('↶', 'Desfazer', 'Desfazer (Ctrl+Z)', undo, { disabled: !undoS.length }),
+            T('↷', 'Refazer', 'Refazer (Ctrl+Shift+Z / Ctrl+Y)', redo, { disabled: !redoS.length })]),
+          G('Zoom', [
+            T('−', 'Menos', 'Diminuir zoom (Ctrl + roda do mouse)', () => setZoom(zoom / 1.25)),
+            T('🔍', Math.round(zoom * 100) + '%', 'Voltar para 100%', () => setZoom(1), { class: 'ttb-btn ttb-zoom' }),
+            T('+', 'Mais', 'Aumentar zoom (Ctrl + roda do mouse)', () => setZoom(zoom * 1.25))]),
+          G('Exibir', [
+            T('👁', nHidden ? `Camadas (${nHidden})` : 'Camadas', 'Esconder ou mostrar tipos de itens: ligações, equipamentos, áreas, rótulos, legendas…', (ev) => layersMenu(ev.currentTarget), { class: 'ttb-btn topo-layers' + (nHidden ? ' on' : '') }),
+            T('↺', 'Reorganizar', isFree() ? 'Volta todos para a posição automática (dá para desfazer)' : 'Volta ao desenho automático do estilo (as áreas continuam; dá para desfazer)', reorg)]),
+          h('div', { class: 'ttb-status' }, [h('span', { class: 'ttb-dot' + (linking ? ' on' : sel.size ? ' sel' : '') }),
+            h('span', { class: 'topo-hint' }, linking ? `Clique no destino da ligação de “${cut(nameOf(one || ''), 24)}”.`
+              : sel.size > 1 ? `${sel.size} selecionados · arraste para mover todos · Editar ou Remover vale para todos`
+                : one ? `${cut(nameOf(one), 26)} · puxe as bolinhas para ligar · duplo clique ${one.startsWith('area:') ? 'edita' : 'pega os filhos'}`
+                  : 'Arraste para mover · arraste no vazio ou Ctrl+clique para selecionar vários · botão direito para mais opções')]));
       }
       const newLink = (a, b) => { const l = { id: BT.uid('lnk'), a, b, type: 'vpn', label: '' }; ensureEx().links.push(l); return l; };
       preview.addEventListener('pointerdown', (e) => {
@@ -1489,12 +1494,19 @@
       const zoneable = () => d.provider !== 'vmware' && !((BT.data.providers || {})[d.provider] || {}).onprem;
       const zoneLbl = BT.ui.opt.check(d.zone !== false, '☁️ Zona da cloud (caminhos NAT, internet, VPN)', (on) => { if (on) delete d.zone; else d.zone = false; d.style = styleOf(d); d.styleByUser = true; sel.clear(); closePop(); showSub(); save(); });
       // zona da cloud: esconder tipos de caminho (testes, só internos: hub, peering…) e escolher quais linhas desenhar
-      const pathChecks = Object.entries(PATH).map(([k, [t]]) => BT.ui.opt.check(!pathOffOf(d).has(k), (k === 'none' ? 'Isolada' : t), (on) => {
+      const PDESC = { internet: 'Saída direta (Internet Gateway / IP público)', nat: 'Saída pela NAT Gateway', vpn: 'Rotas para o on-premises (VPN / FastConnect / Direct Connect)', hub: 'Passam por DRG / Transit Gateway / vWAN', peering: 'Ligadas a outra rede por peering', firewall: 'Tráfego inspecionado pelo firewall', service: 'Service Gateway e endpoints dos serviços da cloud', none: 'Sem rota de saída' };
+      const pathChecks = Object.entries(PATH).map(([k, [t, fg, bg]]) => { const el = BT.ui.opt.check(!pathOffOf(d).has(k), h('span', { class: 'tp-chip-tx' }, [h('span', { class: 'tp-dot', style: { background: fg, boxShadow: `0 0 0 3px ${bg}55` } }), h('b', {}, k === 'none' ? 'Isolada' : t), h('small', {}, PDESC[k] || '')]), (on) => {
         const o = pathOffOf(d); if (on) o.delete(k); else o.add(k);
         if (o.size) d.pathOff = [...o]; else delete d.pathOff; save();
-      }));
-      const pathRow = BT.ui.opt.group('Caminhos da subnet no desenho (desmarque para esconder etiquetas, linhas e saída)', pathChecks);
-      const linesRow = BT.ui.opt.group('Linhas das redes até as saídas', BT.ui.opt.radios(LINES.map(([k, t]) => [k, t]), linesOf(d), (k) => { if (k === 'hubs') delete d.pathLines; else d.pathLines = k; save(); }));
+      }); el.classList.add('tp-chip'); return el; });
+      const card = (ic, title, desc, body, extra) => h('div', { class: 'tp-card' + (extra ? ' ' + extra : '') }, [h('div', { class: 'tp-card-hd' }, [h('span', { class: 'tp-card-ic', 'aria-hidden': 'true' }, ic), h('div', {}, [h('b', {}, title), h('small', {}, desc)])]), h('div', { class: 'tp-card-bd' }, body)]);
+      const allPaths = (on) => { if (on) delete d.pathOff; else d.pathOff = Object.keys(PATH); pathChecks.forEach((c) => { c.input.checked = on; }); save(); };
+      const pathRow = card('🧭', 'Caminhos da subnet', 'Quais tipos de saída aparecem: desmarcar esconde as etiquetas, as linhas e a saída daquele tipo', [h('div', { class: 'tp-chips' }, pathChecks),
+        h('div', { class: 'tp-card-ft' }, [h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => allPaths(true) }, 'Todos'), h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => allPaths(false) }, 'Nenhum')])], 'wide');
+      const LDESC = { all: ['〰️', 'Cada rede liga a todas as saídas: o mais completo, e o mais carregado'], hubs: ['🔀', 'Linhas só até hubs, firewall e VPN; internet, NAT e serviços ficam nas etiquetas (recomendado)'], none: ['🏷️', 'Sem linhas: o caminho de cada rede aparece só nas etiquetas'] };
+      const lineOpts = BT.ui.opt.radios(LINES.map(([k, t]) => [k, h('span', { class: 'tp-opt-tx' }, [h('span', { class: 'tp-opt-ic', 'aria-hidden': 'true' }, LDESC[k][0]), h('span', {}, [h('b', {}, t), h('small', {}, LDESC[k][1])])])]), linesOf(d), (k) => { if (k === 'hubs') delete d.pathLines; else d.pathLines = k; save(); });
+      lineOpts.forEach((el) => el.classList.add('tp-opt'));
+      const linesRow = card('📈', 'Linhas das redes até as saídas', 'Quanto do caminho vira linha no desenho', h('div', { class: 'tp-opts' }, lineOpts));
       // marcado (padrão): resumido · desmarcado: tudo como antes (todas as linhas, cada túnel com o seu rótulo)
       const sumLbl = BT.ui.opt.check(!fullOf(d), '📋 Resumir linhas (túneis repetidos com +N)', (on) => { if (on) delete d.zoneView; else d.zoneView = 'full'; showSub(); save(); });
       const showSub = () => {
@@ -1509,7 +1521,7 @@
       // só Detalhado e Compacto (os dois já se editam arrastando); "Livre" só aparece no bloco que já estava nele, até trocar
       // Livre (padrão): tudo, com curvas e arrastar · Detalhado: linhas retas e só os caminhos principais · Compacto: cartões por tipo
       const STYLES = [['free', '✋ Livre'], ['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']];
-      const radios = BT.ui.opt.radios(STYLES, styleOf(d), (k) => { d.style = k; d.styleByUser = true; if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); });
+      const radios = BT.ui.opt.radios(STYLES, styleOf(d), (k) => { d.style = k; d.styleByUser = true; if (k !== 'free') { const v = viewOf(d, k); v.layout = {}; v.bends = {}; } if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); });
       // com "Resumir linhas" marcada: em que ela se baseia e que é uma simplificação (menos precisa)
       const sumNote = h('div', { class: 'muted topo-sum-note' }, [h('b', {}, 'Como o resumo funciona: '),
         'túneis do mesmo tipo entre o mesmo hub (DRG/TGW) e o on-premises viram uma linha só, com o nome do 1º e "+N"; ',
@@ -1540,8 +1552,10 @@
         nets.length ? null : h('div', { class: 'muted', style: { margin: '6px 0' } }, 'Preenchido ao sincronizar "🌐 Redes" desta cloud (Sincronizar dados).'),
         styleRow,
         tools, wrap,
-        BT.ui.opt.group('Mostrar no desenho', [subLbl, BT.ui.opt.check(d.showGateways !== false, '🚪 Mostrar gateways', (on) => { d.showGateways = on; save(); })]),
-        linesRow, pathRow,
+        h('div', { class: 'tp-panel' }, [h('div', { class: 'tp-panel-hd' }, [h('b', {}, '🎛️ Opções do desenho'), h('small', {}, 'valem no book, na apresentação e no Word')]),
+          h('div', { class: 'tp-cards' }, [
+            card('🚪', 'Mostrar no desenho', 'Peças extras junto de cada rede', [subLbl, (() => { const t = BT.ui.opt.toggle(d.showGateways !== false, h('span', { class: 'tp-opt-tx' }, [h('span', {}, [h('b', {}, 'Gateways'), h('small', {}, 'Internet, NAT, Service Gateway, DRG/TGW e VPN de cada rede')])]), (on) => { d.showGateways = on; save(); }); t.classList.add('tp-switch'); return t; })()]),
+            linesRow, pathRow])]),
         nets.length ? list : null,
         BT.ui.opt.section('Itens e ligações manuais', [(extraBox = extraEditor(d, () => save(true)))])
       ]);

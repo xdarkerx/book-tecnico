@@ -673,8 +673,12 @@ Os três se editam arrastando, como no draw.io. No editor dá para trocar o esti
 subnets e gateways; a escolha feita no editor continua na próxima sincronização. Quem salvou *Detalhado* como padrão
 da equipe em Configurações continua com ele.
 
-**Editar em qualquer estilo.** A barra de edição (＋ Equipamento, Área, Ligar a…, Remover, desfazer,
-zoom e Reorganizar) aparece nos três estilos. O desenho automático continua até você mexer:
+**Editar em qualquer estilo.** A barra de ferramentas, em grupos como num editor de imagem (*Inserir*: Equipamento e
+Área · *Editar*: Ligar a…, Editar, Remover e Limpar · *Histórico* · *Zoom* · *Exibir*: Camadas e Reorganizar, com a barra
+de dicas ao lado), aparece nos três estilos. **Ao escolher Detalhado ou Compacto, o desenho se reorganiza sozinho**
+(como o *↺ Reorganizar*; as áreas ficam e Ctrl+Z desfaz); o **Livre** mantém as posições, para não perder o que já foi
+editado. As opções do desenho (gateways, linhas até as saídas e os caminhos da subnet, cada um com a sua descrição)
+ficam no painel *🎛️ Opções do desenho*. O desenho automático continua até você mexer:
 ao arrastar algo ou criar uma área, as posições passam a ficar guardadas **para aquele estilo** (cada estilo tem as
 suas), o estilo fica fixo no bloco e as linhas continuam como no desenho automático (curvas no Livre; retas no Detalhado,
 no Compacto e na árvore do vCenter). Os nomes das linhas procuram um lugar livre ao longo da linha, sem cair uns em cima
