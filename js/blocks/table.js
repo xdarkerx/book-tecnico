@@ -402,7 +402,7 @@
   });
 
   function downloadCsv(d, title) {
-    const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+    const q = U.csvCell;
     const csv = [d.columns.map((c) => q(c.name)).join(';'), ...d.rows.map((r) => r.map(q).join(';'))].join('\r\n');
     U.download('﻿' + csv, U.slug(title || 'planilha') + '.csv', 'text/csv;charset=utf-8');
   }

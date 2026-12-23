@@ -73,7 +73,8 @@ async function main() {
     { // padrão: histórico desligado por cliente
       const oq = '?cliente=Sem%20Hist&ano=2026&mes=11&area=Network';
       const mo = (t) => Object.assign(mk(t), { meta: { cliente: 'Sem Hist', area: 'Network' } });
-      assert.deepStrictEqual((await j('GET', '/api/client/options?cliente=Sem%20Hist')).data, { cliente: 'sem-hist', versions: false, by: '', at: 0, review: false, reviewBy: '', reviewAt: 0 });
+      assert.deepStrictEqual((await j('GET', '/api/client/options?cliente=Sem%20Hist')).data, { cliente: 'sem-hist', versions: false, by: '', at: 0, review: false, reviewBy: '', reviewAt: 0,
+        versionsCfg: { every: 10, auto: 30, named: 30, days: 90 }, reviewCfg: { approve: 'any', resolve: 'any', strict: false, reopen: false, exporting: 'warn', checklist: [] } });
       await j('PUT', '/api/book' + oq, mo('a')); await j('PUT', '/api/book' + oq, mo('b'));
       let d = (await j('GET', '/api/book/versions' + oq)).data;
       assert.deepStrictEqual([d.enabled, d.versions.length], [false, 0]); ok('versões: desligado por padrão para o cliente (nenhuma cópia automática)');
@@ -161,6 +162,29 @@ async function main() {
       for (const x of [iq, fq]) await j('DELETE', '/api/trash?tid=' + (await j('DELETE', '/api/book' + x)).data.trash);
       assert.deepStrictEqual([(await kvOf('book_version_blobs', 'falha/')).length, (await kvOf('book_versions', 'falha/')).length, (await kvOf('book_version_data', 'falha/')).length], [0, 0, 0]);
       ok('versões: excluir o book de vez apaga também as imagens do histórico');
+    }
+    { // regras por cliente: limites do histórico, conferência, aprovação e volta para revisão
+      const rq = '?cliente=Regras&ano=2026&mes=11&area=Network', put = (b) => j('PUT', '/api/client/options?cliente=regras', b), op = (b) => j('POST', '/api/book/review' + rq, Object.assign({ author: 'Ana' }, b));
+      const mr = (t) => Object.assign(mk(t), { meta: { cliente: 'Regras', area: 'Network' } });
+      const o1 = (await put({ versions: true, review: true, versionsCfg: { every: 0, auto: 2, named: 9999, days: 'x' }, reviewCfg: { strict: true, reopen: true, exporting: 'explodir', checklist: [' Números  conferidos ', 'Números conferidos', '', 'Textos'] } })).data;
+      assert.deepStrictEqual([o1.versionsCfg, o1.reviewCfg.checklist, o1.reviewCfg.exporting, o1.reviewCfg.approve], [{ every: 10, auto: 2, named: 200, days: 90 }, ['Números conferidos', 'Textos'], 'warn', 'any']);
+      const o2 = (await put({ reviewCfg: { exporting: 'confirm' } })).data;
+      assert.deepStrictEqual([o2.reviewCfg.exporting, o2.reviewCfg.strict, o2.reviewCfg.checklist.length, o2.versionsCfg.auto], ['confirm', true, 2, 2]); ok('opções do cliente: regras com limites, sem repetidos, e mudar uma não apaga as outras');
+      await j('PUT', '/api/book' + rq, mr('a'));
+      const cid2 = (await op({ op: 'add', sec: 's1', text: 'ver' })).data.items[0].id;
+      const e1 = await op({ op: 'status', status: 'approved' }); assert.deepStrictEqual([e1.status, /comentário aberto/.test(e1.data.error)], [409, true]);
+      await op({ op: 'resolve', id: cid2 });
+      const e2 = await op({ op: 'status', status: 'approved' }); assert.deepStrictEqual([e2.status, /2 itens/.test(e2.data.error)], [409, true]);
+      assert.strictEqual((await op({ op: 'check', item: 'fora da lista', on: true })).status, 400);
+      await op({ op: 'check', item: 'Textos', on: true });
+      const c2 = (await op({ op: 'check', item: 'Números conferidos', on: true })).data; assert.strictEqual(c2.checks.Textos.by, 'Ana');
+      assert.strictEqual((await op({ op: 'status', status: 'approved' })).data.status, 'approved'); ok('revisão: aprovar só com comentários resolvidos e lista de conferência completa');
+      const same = (await j('PUT', '/api/book' + rq, mr('a'))).data, chg = (await j('PUT', '/api/book' + rq, mr('b'))).data;
+      const after = (await j('GET', '/api/book/review' + rq)).data;
+      assert.deepStrictEqual([!!same.reviewReopened, !!chg.reviewReopened, after.status, !!after.statusNote], [false, true, 'review', true]); ok('revisão: gravar sem mudar mantém aprovado; mudar o conteúdo volta para "Em revisão"');
+      const ov = (await j('GET', '/api/client/overview?cliente=regras')).data;
+      assert.deepStrictEqual([ov.books.length, ov.books[0].review.status, ov.books[0].review.total, ov.books[0].review.checksLeft, ov.books[0].versions.total], [1, 'review', 1, 0, 1]); ok('cliente: visão geral com a situação da revisão e as versões de cada book');
+      await j('DELETE', '/api/trash?tid=' + (await j('DELETE', '/api/book' + rq)).data.trash);
     }
     const H = require('../js/core/book-history');
     const many = Array.from({ length: 45 }, (_, i) => ({ vid: 'a' + i, at: i, kind: 'auto' })).concat(Array.from({ length: 35 }, (_, i) => ({ vid: 'm' + i, at: 100 + i, kind: 'manual' })));
@@ -448,6 +472,19 @@ async function main() {
     assert.strictEqual(twice.split('o que fazer').length, 2); ok('erros de conexão: rede, permissão, resposta que não é a API e certificado explicados (sem repetir)');
   }
 
+  { // regras da revisão com login: só administrador muda, aprova e desliga
+    const oq = '/api/client/options?cliente=legado', rq = '/api/book/review?cliente=legado&ano=2025&mes=12&area=network';
+    assert.strictEqual((await call('PUT', oq, { reviewCfg: { approve: 'admin' } }, bruno)).status, 403);
+    assert.strictEqual((await call('PUT', oq, { review: true }, bruno)).status, 200);
+    assert.strictEqual((await call('PUT', oq, { reviewCfg: { approve: 'admin', resolve: 'author' } }, ana)).status, 200);
+    assert.strictEqual((await call('PUT', oq, { review: false }, bruno)).status, 403);
+    assert.strictEqual((await call('POST', rq, { op: 'status', status: 'approved' }, bruno)).status, 403);
+    const it = (await call('POST', rq, { op: 'add', sec: 's1', text: 'x' }, ana)).data.items[0].id;
+    assert.strictEqual((await call('POST', rq, { op: 'resolve', id: it }, bruno)).status, 403);
+    assert.strictEqual((await call('POST', rq, { op: 'status', status: 'approved' }, ana)).data.status, 'approved');
+    await call('POST', rq, { op: 'delete', id: it }, ana);
+    await call('PUT', oq, { review: false, reviewCfg: { approve: 'any', resolve: 'any' } }, ana); ok('revisão com login: só administrador muda as regras, aprova e desliga quando a regra pede');
+  }
   const BK = 'legado/2025/12/network';
   const bq = '?cliente=legado&ano=2025&mes=12&area=network';
   const stBook = { meta: { cliente: 'Legado SA', area: 'Network' }, groups: [] };
@@ -629,6 +666,8 @@ async function main() {
   assert.strictEqual((await call('GET', '/api/backup/config', null, ana3)).data.password, '••••••••'); ok('senha do backup mascarada');
   const t1 = (await call('POST', '/api/backup/test', { dest: 'network' }, ana3)).data;
   assert.ok(t1.ok); ok('testar destino (caminho de rede)');
+  await call('PUT', '/api/automation?cliente=omega', { enabled: false, day: 7, hour: 6, formats: ['pdf', 'word'], subject: 'Book do mês' }, ana3);
+  await call('PUT', '/api/client/options?cliente=omega', { review: true, versionsCfg: { days: 180 }, reviewCfg: { checklist: ['Conferido'], exporting: 'block' } }, ana3);
   for (let i = 0; i < 3; i++) { const r = (await call('POST', '/api/backup/run', null, ana3)).data; assert.ok(r.ok && r.encrypted); await new Promise((r2) => setTimeout(r2, 1100)); }
   const files = fs.readdirSync(path.join(DATA, 'rede'));
   assert.strictEqual(files.length, 2); assert.ok(files.every((f) => f.endsWith('.btbk'))); ok('backup criptografado na pasta local e no caminho de rede, guardando só os últimos N');
@@ -639,11 +678,26 @@ async function main() {
   await call('PUT', '/api/book?cliente=Zeta&ano=2026&mes=01&area=Network', { meta: { cliente: 'Zeta', area: 'Network' }, groups: [] }, ana3);
   const rs = await (await restoreReq('senha-do-backup')).json();
   assert.ok(rs.ok && rs.books > 0 && fs.existsSync(rs.safety)); ok('restaurar pelo painel (com backup de segurança antes)');
-  const ana4 = (await call('POST', '/api/auth/login', { username: 'admin', password: 'senha-forte-1' })).cookie;
+  let ana4 = (await call('POST', '/api/auth/login', { username: 'admin', password: 'senha-forte-1' })).cookie;
   const cl = (await call('GET', '/api/clients', null, ana4)).data.map((c) => c.slug);
   assert.ok(cl.includes('omega') && !cl.includes('zeta')); ok('restauração volta o banco ao estado do backup (usuários incluídos)');
   assert.strictEqual((await call('GET', '/api/book-css?cliente=omega', null, ana4)).data.client, '.bcov{background:#0b3d2e}'); ok('o CSS do book por cliente também vem no backup');
   assert.ok((await call('GET', '/api/trash', null, ana4)).data.items.length > 0); ok('a lixeira também vem no backup');
+  {
+    const au = (await call('GET', '/api/automation?cliente=omega', null, ana4)).data, op = (await call('GET', '/api/client/options?cliente=omega', null, ana4)).data;
+    const cfg = au.config || au; assert.deepStrictEqual([cfg.day, cfg.hour, cfg.subject, op.review, op.versionsCfg.days, op.reviewCfg.checklist, op.reviewCfg.exporting], [7, 6, 'Book do mês', true, 180, ['Conferido'], 'block']); ok('o Book automático e as regras do cliente também vêm no backup');
+    // arquivo com defeito, ou falha no meio: o banco atual não se perde
+    const B = require('../server/backup'), zlib = require('zlib'), slugs = async () => (await storage.api.listClients()).map((c) => c.slug).sort().join();
+    const good = await B.snapshot(), was = await slugs(), gz = (o) => zlib.gzipSync(JSON.stringify(o));
+    for (const bad of [{ books: [{ key: 'a/2026/01/x' }] }, { books: [{ key: 'torto', state: { groups: [] } }] }, { books: undefined }, { version: 9 }]) await assert.rejects(B.restore(gz(Object.assign({}, good, bad)), ''), /Nada foi alterado/);
+    assert.strictEqual(await slugs(), was); ok('restaurar arquivo com defeito é recusado antes de apagar o banco');
+    const sq = require('../server/storage/sqlite'), sb = sq.saveBook; let n = 0;
+    sq.saveBook = function (...a) { if (++n === 2) throw new Error('disco cheio'); return sb.apply(this, a); };
+    try { await assert.rejects(B.restore(gz(good), ''), /disco cheio.*devolvido/); } finally { sq.saveBook = sb; }
+    assert.ok(n >= 2); assert.strictEqual(await slugs(), was); ok('restauração que falha no meio devolve o conteúdo de antes');
+    assert.ok(!fs.readdirSync(path.join(DATA, 'rede')).some((f) => f.endsWith('.parcial')));
+    ana4 = (await call('POST', '/api/auth/login', { username: 'admin', password: 'senha-forte-1' })).cookie; // restaurar encerra as sessões
+  }
   // excluir um banco (o MongoDB simulado, que não está em uso)
   Module._resolveFilename = function (req2, ...a) { return req2 === 'mongodb' ? require.resolve('./test-support/fake-mongodb') : origResolve.call(this, req2, ...a); };
   assert.strictEqual((await call('POST', '/api/settings/storage/delete', { storage: 'mongo', confirm: 'errado' }, ana4)).status, 400); ok('excluir banco exige digitar o nome');
@@ -1461,7 +1515,8 @@ async function main() {
       // OCI
       const ocfg = { enabled: true, authMode: 'user', region: 'sa-saopaulo-1', msSession: 'o1' };
       await assert.rejects(ss.start({ who: 'b:x', cliente: 'acme', conn: 'oci', type: 'oci', cfg: ocfg, local: false }), /mesmo computador/);
-      const or = await ss.start({ who: 'local', cliente: 'acme', conn: 'oci', type: 'oci', cfg: ocfg, local: true });
+      await ss.start({ who: 'local', cliente: 'acme', conn: 'oci~velho', type: 'oci', cfg: Object.assign({}, ocfg, { msSession: 'velho' }), local: true }); // aba de login abandonada
+      const or = await ss.start({ who: 'local', cliente: 'acme', conn: 'oci', type: 'oci', cfg: ocfg, local: true }); ok('sessão OCI: um login abandonado em outra conexão não segura a porta do login novo');
       const ou = new URL(or.url); const jwk = JSON.parse(Buffer.from(ou.searchParams.get('public_key'), 'base64url').toString()); ociN = jwk.n;
       assert.deepStrictEqual([ou.host, ou.searchParams.get('client_id'), ou.searchParams.get('redirect_uri'), jwk.kty], ['login.sa-saopaulo-1.oraclecloud.com', 'iaas_console', 'http://localhost:' + ss.OCI_PORT, 'RSA']);
       const post = (body) => new Promise((yes, no) => { const rq = http.request({ host: '127.0.0.1', port: ss.OCI_PORT, path: '/token', method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' } }, (r) => { let t = ''; r.on('data', (c) => (t += c)); r.on('end', () => yes([r.statusCode, t])); }); rq.on('error', no); rq.end(body); });

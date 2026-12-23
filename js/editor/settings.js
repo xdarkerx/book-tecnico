@@ -3,7 +3,7 @@
  * - Menus extras para todos os books
  * - Comparativo mensal por padrão
  * - Armazenamento: SQLite ou MongoDB (com migração, teste e configuração da conexão do Mongo)
- * Dois menus: Usuário (Preferências, Opções de book — todos) e Administrador (Padrões, CSS do book, E-mail,
+ * Dois menus: Usuário (Preferências, Opções de book, Indicadores e capa, Importação padrão — todos) e Administrador (Padrões, CSS do book, E-mail,
  *   Acesso = login + edição simultânea, Dados = abas Banco de dados · Backup · Lixeira, Logs). Painéis do admin: admin-book-css.js, access-settings.js, admin-backup.js, admin-trash.js, admin-logs.js
  * Marcação em html/settings.html; aqui só a lógica.
  */
@@ -15,7 +15,7 @@
 
   // ── Menus: Usuário (todos) e Administrador ─────────────
   const PANELS = [
-    { group: 'Usuário', items: [['prefs', '🎨', 'Preferências'], ['book', '🧭', 'Opções de book'], ['import', '📥', 'Importação padrão']] },
+    { group: 'Usuário', items: [['prefs', '🎨', 'Preferências'], ['book', '🧭', 'Opções de book'], ['bookdef', '📊', 'Indicadores e capa'], ['import', '📥', 'Importação padrão']] },
     { group: 'Administrador', admin: true, items: [['defaults', '📋', 'Padrões da equipe'], ['css', '🎨', 'CSS do book'], ['mail', '✉️', 'E-mail e automação'], ['access', '🔐', 'Acesso'], ['db', '💾', 'Dados'], ['logs', '📜', 'Logs e auditoria']] }
   ];
   // app local: sem login, MongoDB, edição simultânea, backup do servidor nem e-mail/book automático
@@ -28,7 +28,7 @@
   const PARENT = { backup: 'db', trash: 'db', lock: 'access' };
   const parentOf = (id) => (BT.api.local ? id : PARENT[id] || id);
   const DATA_TABS = [['db', '💾 Banco de dados'], ['backup', '🗄️ Backup'], ['trash', '🗑️ Lixeira']];
-  const ADMIN_RENDER = { localdb: () => BT.editor.localApp.renderDb(), history: () => BT.editor.localApp.renderHistory(), defaults: () => { drawTeamDefaults(); $('set-save-defaults').onclick = () => save('Padrões da equipe salvos ✓ — valem para os próximos books e importações'); }, mail: () => BT.editor.automation.renderAdmin(), css: () => BT.editor.bookCss.render(), import: () => BT.editor.importDefaults.render(), access: () => BT.editor.access.render(), backup: () => BT.editor.backup.render(), trash: () => BT.editor.trash.render(), logs: () => BT.editor.logs.render(), db: () => { drawStorage(); BT.editor.backup.renderDbDelete(); } };
+  const ADMIN_RENDER = { localdb: () => BT.editor.localApp.renderDb(), history: () => BT.editor.localApp.renderHistory(), defaults: () => { drawTeamDefaults(); $('set-save-defaults').onclick = () => save('Padrões da equipe salvos ✓ — valem para os próximos books e importações'); }, mail: () => BT.editor.automation.renderAdmin(), css: () => BT.editor.bookCss.render(), import: () => BT.editor.importDefaults.render(), bookdef: () => BT.editor.bookDefaults.render(), access: () => BT.editor.access.render(), backup: () => BT.editor.backup.render(), trash: () => BT.editor.trash.render(), logs: () => BT.editor.logs.render(), db: () => { drawStorage(); BT.editor.backup.renderDbDelete(); } };
   let panel = null;
   const isAdmin = () => BT.auth.isAdmin && BT.api.mode === 'server';
 
@@ -246,16 +246,9 @@
     const help = (t) => h('div', { class: 'set-help' }, t);
     const L = BT.data.levels.LEVELS;
     const ociOpts = (BT.importer && BT.importer.ociExport && BT.importer.ociExport.OPTIONS) || [];
-    box.append(
-      h('div', { class: 'subt', style: { marginTop: '14px' } }, '✅ O que já vem marcado nos books novos'),
-      help('Vale para books criados do zero. Um book copiado (⧉ próximo mês) mantém o que estava no original.'),
-      O.group('📈 Comparativo mensal', [chk(b, 'compareHideUnchanged', 'Ocultar itens sem mudança')],
-        [help('O comparativo liga sozinho quando existe o book do mês anterior; sem ele, fica desligado.')]),
-      O.group('🛡️ Cloud Security Score (todas as clouds)', [chk(b.scoreShow, 'recs', '💡 Recomendações'), chk(b.scoreShow, 'alerts', '🚨 Problemas / alertas'),
-        chk(b.scoreShow, 'compare', '↔️ Comparativo com o mês passado'), chk(b.scoreShow, 'evolution', '📈 Gráfico de evolução')],
-      [help('Comparativo e evolução só aparecem quando há pontuação de um mês anterior.')]),
-      O.group('🗺️ Topologia de rede', radio(b, 'topologyStyle', 'td-topo', [['free', '✋ Livre'], ['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']])),
-      h('div', { class: 'subt' }, '📥 Importação padrão da equipe'),
+    const parts = {
+      books: [help('Vale para books criados do zero e para os painéis que entram depois. Um book copiado (⧉ próximo mês) mantém o que estava no original; só a governança, se estiver vazia, vem preenchida.'), ...BT.editor.bookDefaults.form(b, 'td')],
+      import: [
       help('O que já vem marcado ao sincronizar e ao revisar uma importação.'),
       O.section('📡 Zabbix — severidades dos alertas', [slider(L.zabbix, im, 'zabbixSeverities', 'Severidade mínima'),
         h('div', { class: 'src-grid', style: { marginTop: '8px' } }, [chk(im, 'zabbixAllHosts', 'Incluir servidores sem nenhum alerta no período (Monitoramento)')])]),
@@ -271,16 +264,56 @@
       help('Vale só para arquivos ZIP. A sincronização com a cloud não usa estas opções.'),
       O.group('📂 Arquivo que não tem seção correspondente no book', radio(im, 'zipNewSections', 'td-zipnew', [[true, '➕ Criar seção nova'], [false, '🚫 Não criar (vem desmarcado na revisão)']])),
       O.group('☁️ Export em CSV da OCI (baseline) — o que vem marcado', ociOpts.map(([v, l]) => inList(im.ociExportParts || (im.ociExportParts = []), v, l)),
-        [h('div', { class: 'src-grid', style: { marginTop: '8px' } }, [chk(im, 'ociExportOthers', 'Outros CSVs do export (identidade, limites, rotas, security lists…)')])]),
-      h('div', { class: 'set-foot' }, h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { S.defaults.blockDefaults = JSON.parse(JSON.stringify(D.FACTORY.blocks)); S.defaults.importDefaults = JSON.parse(JSON.stringify(D.FACTORY.import)); drawTeamDefaults(); } }, '↺ Voltar ao padrão de fábrica'))
-    );
+        [h('div', { class: 'src-grid', style: { marginTop: '8px' } }, [chk(im, 'ociExportOthers', 'Outros CSVs do export (identidade, limites, rotas, security lists…)')])])
+      ],
+      clients: clientRules(S.defaults.clientDefaults = BT.bookHistory.cleanTeam(S.defaults.clientDefaults))
+    };
+    const TABS = [['books', '📊 Books novos'], ['import', '📥 Importação'], ['clients', '🕘 Histórico e revisão']];
+    const body = h('div', { class: 'td-body' }, parts[teamTab]);
+    const RESET = { books: () => (S.defaults.blockDefaults = {}), import: () => (S.defaults.importDefaults = {}), clients: () => (S.defaults.clientDefaults = {}) };
+    box.append(O.choice(TABS, teamTab, (v) => { teamTab = v; body.replaceChildren(...parts[v]); }, { tabs: true, label: 'Padrões da equipe' }), body,
+      h('div', { class: 'set-foot' }, h('button', { type: 'button', class: 'btn btn-ghost btn-xs', title: 'Só desta aba. Vale depois de salvar', onclick: () => { RESET[teamTab](); drawTeamDefaults(); } }, '↺ Voltar esta aba ao padrão de fábrica')));
+  }
+  let teamTab = 'books';
+
+  /** Padrões da equipe › Histórico e revisão: valem para os clientes que não têm escolha própria (👤 Cliente). */
+  function clientRules(c) {
+    const O = BT.ui.opt, V = c.versionsCfg, R = c.reviewCfg;
+    const help = (t) => h('div', { class: 'set-help' }, t);
+    const sel = (o, k, opts) => h('select', { class: 'inp', onchange: (e) => (o[k] = typeof o[k] === 'number' ? Number(e.target.value) : e.target.value) }, opts.map(([v, l]) => h('option', { value: String(v), selected: v === o[k] }, l)));
+    const num = (k, vals, f) => sel(V, k, [...new Set([...vals, V[k]])].sort((x, y) => x - y).map((v) => [v, f(v)]));
+    const chk = (k, l) => O.check(R[k], l, (on) => (R[k] = on));
+    const list = h('ul', { class: 'cw-list' }), add = h('input', { class: 'inp inp-sm', maxlength: 120, placeholder: 'ex.: Números conferidos com as planilhas', 'aria-label': 'Novo item de conferência' });
+    const drawList = () => list.replaceChildren(...R.checklist.map((x) => h('li', {}, [h('span', {}, x), h('button', { type: 'button', class: 'mini-btn', title: 'Tirar da lista', 'aria-label': 'Tirar ' + x, onclick: () => { R.checklist = R.checklist.filter((y) => y !== x); drawList(); } }, '✕')])));
+    const push = () => { const v = add.value.replace(/\s+/g, ' ').trim(); if (v && !R.checklist.includes(v) && R.checklist.length < 30) { R.checklist.push(v); add.value = ''; drawList(); } add.focus(); };
+    add.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); push(); } });
+    drawList();
+    return [
+      help('Vale para todos os clientes que ainda não têm escolha própria em 👤 Cliente › Histórico ou Revisão. O que foi definido no cliente continua valendo.'),
+      O.section('🕘 Histórico de versões', [O.toggle(c.versions, 'Guardar o histórico de versões dos books', (on) => (c.versions = on)),
+        h('div', { class: 'cw-fields', style: { marginTop: '8px' } }, [
+          O.field('Cópia automática, no máximo a cada', num('every', [5, 10, 30, 60, 240], (v) => (v < 60 ? `${v} minutos` : `${v / 60} hora${v > 60 ? 's' : ''}`))),
+          O.field('Cópias automáticas por book', num('auto', [10, 30, 60, 100, 200], (v) => `${v} mais recentes`)),
+          O.field('Apagar as automáticas com mais de', num('days', [30, 90, 180, 365, 730], (v) => `${v} dias`)),
+          O.field('Versões com nome por book', num('named', [10, 30, 60, 100, 200], (v) => `${v} mais recentes`))])]),
+      O.section('💬 Revisão', [O.toggle(c.review, 'Usar a revisão nos books', (on) => (c.review = on)),
+        h('div', { class: 'cw-fields', style: { marginTop: '8px' } }, [
+          O.field('Quem aprova o book', sel(R, 'approve', [['any', 'Qualquer pessoa'], ['admin', 'Só administradores']])),
+          O.field('Quem resolve um comentário', sel(R, 'resolve', [['any', 'Qualquer pessoa'], ['author', 'Quem comentou ou um administrador']])),
+          O.field('Exportar um book ainda não aprovado', sel(R, 'exporting', [['warn', 'Só avisa se houver pendência'], ['confirm', 'Pede confirmação'], ['block', 'Não deixa exportar']]))])]),
+      O.group('', [chk('strict', 'Aprovar só com tudo resolvido e conferido'), chk('reopen', 'Editou depois de aprovado: volta para Em revisão')]),
+      O.section('📋 Lista de conferência', [help('Itens para marcar em cada book antes de aprovar.'), list, h('div', { class: 'set-row-add' }, [add, h('button', { type: 'button', class: 'btn btn-sec btn-sm', onclick: push }, 'Adicionar')])])
+    ];
   }
 
   async function save(okMsg) {
     try {
       if (S.defaults.importDefaults && !(S.defaults.importDefaults.zabbixSeverities || []).length) throw new Error('Escolha ao menos uma severidade do Zabbix nos padrões da equipe.');
+      const old = BT.bookHistory.cleanTeam((await BT.api.getSettings()).defaults.clientDefaults).versionsCfg, now = BT.bookHistory.cleanTeam(S.defaults.clientDefaults).versionsCfg;
+      if (['auto', 'named', 'days'].some((k) => now[k] < old[k]) && !(await BT.ui.modal.confirm('Guardar menos versões apaga as que passarem do novo limite, nos clientes que seguem o padrão da equipe. Elas não voltam.', { okText: 'Guardar menos', danger: true }))) return;
       await BT.api.saveSettings({ defaults: S.defaults });
       BT.data.defaults.load(S.defaults); // vale já nesta tela
+      if (BT.store.sessionId) BT.api.getClientOptions(String(BT.store.sessionId).split('/')[0]).then((o) => BT.emit('client:options', o)).catch(() => {}); // histórico e revisão do book aberto
       BT.ui.toast(okMsg || 'Opções de book salvas ✓ — valem para os próximos books', { type: 'ok' });
     } catch (e) { BT.ui.toast(e.message, { type: 'err' }); }
   }

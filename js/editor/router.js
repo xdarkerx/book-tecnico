@@ -14,7 +14,8 @@
       if (route !== 'cover' && BT.store.findSection(route)) BT.editor.canvas.render(view, route);
       else BT.editor.cover.render(view);
       const f = BT.store.findSection(route);
-      document.getElementById('tb-doc').textContent = (BT.store.state.meta.cliente || 'Book Técnico') + (f ? ' › ' + f.section.title : ' › Capa & Cliente');
+      const doc = document.getElementById('tb-doc');
+      doc.title = doc.textContent = (BT.store.state.meta.cliente || 'Book Técnico') + (f ? ' › ' + f.section.title : ' › Capa & Cliente'); // título longo é cortado na barra: inteiro ao passar o mouse
     }
   };
   BT.on('store:structure', (e) => { if (!e || e.reason !== 'collapse') R.render(); });

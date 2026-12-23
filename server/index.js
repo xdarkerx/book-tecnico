@@ -49,6 +49,8 @@ const backup = require('./backup');
 const mail = require('./mail');
 const automation = require('./automation');
 const bookCss = require('./book-css');
+const blockDefaults = require('../js/data/block-defaults');
+const { cleanTeam } = require('../js/core/book-history');
 
 const PORT = Number(process.env.PORT) || 5173;
 const HOST = process.env.HOST || '127.0.0.1';
@@ -285,13 +287,14 @@ async function api(req, res, url) {
     // geração automática do book (configuração: admin; perfil da última sincronização: quem sincronizou)
     case 'GET /api/automation/base': return send(res, 200, automation.base());
     case 'PUT /api/automation/base': return send(res, 200, automation.saveBase(await readBody(req)));
-    case 'GET /api/automation': return send(res, 200, Object.assign(await automation.get(q.cliente), { running: automation.isRunning(q.cliente), mailConfigured: mail.configured(), baseFolder: automation.base().baseFolder || process.env.BOOK_EXPORT_BASE || '' }));
-    case 'PUT /api/automation': return send(res, 200, await automation.save(q.cliente, await readBody(req)));
+    case 'GET /api/automation': return send(res, 200, Object.assign(await automation.view(q.cliente, new Date(), q.draft === '1' ? q : null), { mailConfigured: mail.configured(), baseFolder: automation.base().baseFolder || process.env.BOOK_EXPORT_BASE || '' }));
+    case 'PUT /api/automation': { await automation.save(q.cliente, await readBody(req)); return send(res, 200, Object.assign(await automation.view(q.cliente), { mailConfigured: mail.configured(), baseFolder: automation.base().baseFolder || process.env.BOOK_EXPORT_BASE || '' })); }
     case 'PUT /api/automation/profile': return send(res, 200, await automation.saveProfile(q.cliente, await readBody(req)));
     case 'POST /api/automation/run': {
       const b = await readBody(req);
       const month = b.ano && b.mes ? { ano: String(b.ano), mes: String(b.mes).padStart(2, '0') } : undefined;
       if (!/^\d{4}$/.test(month ? month.ano : '2000') || !/^(0[1-9]|1[0-2])$/.test(month ? month.mes : '01')) throw httpError(400, 'Mês inválido.');
+      if (automation.isRunning(q.cliente) || automation.isQueued(q.cliente)) throw httpError(409, 'Já há uma geração deste cliente em andamento. Aguarde ela terminar.'); // 2 cliques = 2 e-mails
       automation.enqueue(q.cliente, { month, by: me && me.user ? { name: me.user.name || me.user.username } : null, send: b.send !== false }); // roda em segundo plano; a tela acompanha
       return send(res, 202, { queued: true });
     }
@@ -359,7 +362,9 @@ async function api(req, res, url) {
     case 'PUT /api/settings': {
       const b = await readBody(req);
       // padrões da equipe (o que vem marcado nos books novos e nas importações): só administradores, com login ligado
-      if (auth.enabled() && me && me.user.role !== 'admin' && b && b.defaults) { delete b.defaults.blockDefaults; delete b.defaults.importDefaults; }
+      if (auth.enabled() && me && me.user.role !== 'admin' && b && b.defaults) { delete b.defaults.blockDefaults; delete b.defaults.importDefaults; delete b.defaults.clientDefaults; }
+      if (b && b.defaults && b.defaults.blockDefaults) b.defaults.blockDefaults = blockDefaults.clean(b.defaults.blockDefaults);
+      if (b && b.defaults && b.defaults.clientDefaults) b.defaults.clientDefaults = cleanTeam(b.defaults.clientDefaults);
       // os ícones das soluções no catálogo de Conexões são fixos (logotipo oficial): ninguém troca
       if (b && b.defaults) delete b.defaults.connIcons;
       return send(res, 200, await storage.saveSettings(b));
@@ -390,10 +395,13 @@ async function api(req, res, url) {
       const body = await readBody(req); await locks.assertCanSave(q, me);
       // a cópia para o histórico nunca impede de gravar o book
       try { await bookHistory.beforeSave(q, me); } catch (e) { logs.app('warn', 'Histórico de versões: não foi possível guardar a cópia automática: ' + e.message); }
-      const r = await storage.api.saveBook(q, body);
+      const saved = await storage.api.saveBook(q, body);
       if (LOCAL) logs.edit(`${(body.meta && body.meta.cliente) || q.cliente} · ${q.mes}/${q.ano} · ${(body.meta && body.meta.area) || q.area}`);
-      return send(res, 200, r);
+      let reopened = false; // aprovado e editado depois: volta para "Em revisão"
+      try { reopened = await bookHistory.afterSave(q); } catch (e) { logs.app('warn', 'Revisão: não foi possível atualizar a situação do book: ' + e.message); }
+      return send(res, 200, reopened ? Object.assign({}, saved, { reviewReopened: true }) : saved);
     }
+    case 'GET /api/client/overview': return send(res, 200, await bookHistory.overview(q.cliente));
     case 'GET /api/client/options': return send(res, 200, await bookHistory.options(q.cliente));
     case 'PUT /api/client/options': return send(res, 200, await bookHistory.saveOptions(q.cliente, await readBody(req), me));
     case 'GET /api/book/versions': return send(res, 200, await bookHistory.list(q));

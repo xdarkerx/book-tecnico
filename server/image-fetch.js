@@ -1,4 +1,4 @@
-/* ═══ Baixa uma imagem de um link (ícones da topologia) ═══
+/* ═══ Baixa uma imagem de um link (ícones da topologia, logo do cliente) ═══
  * O navegador quase nunca consegue baixar imagens de outro site (CORS), então o servidor baixa e devolve
  * um data: URL. Como o servidor fica dentro da rede do cliente, só aceita endereços públicos: localhost,
  * redes privadas, link-local (metadados da cloud, 169.254.169.254) e afins são recusados, inclusive
@@ -55,7 +55,7 @@ function get(u, ip, timeout) {
   const mod = u.protocol === 'https:' ? require('https') : require('http');
   return new Promise((resolve, reject) => {
     const req = mod.request(u, {
-      method: 'GET', timeout, headers: { 'User-Agent': 'BookTecnico/1.0 (icone da topologia)', Accept: 'image/*' },
+      method: 'GET', timeout, headers: { 'User-Agent': 'BookTecnico/1.0', Accept: 'image/*' },
       lookup: (_h, opts, cb) => (opts && opts.all ? cb(null, [{ address: ip, family: net.isIPv6(ip) ? 6 : 4 }]) : cb(null, ip, net.isIPv6(ip) ? 6 : 4))
     }, (res) => {
       if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) { res.resume(); return resolve({ redirect: res.headers.location }); }

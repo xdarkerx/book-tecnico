@@ -7,6 +7,9 @@
  *   selected: [ids] | null,               ← métricas escolhidas (null = todas)
  *   manual: [{ label, prev, cur }],       ← linhas digitadas à mão
  *   showChart, chartKind ('column'|'bar' — linha não serve para dois meses; valores antigos 'line' viram colunas), showTable, hideUnchanged, hideIfNoDiff, showChanges (lista o que entrou/saiu)
+ *   look, accent,                         ← estilo e cor (os mesmos dos painéis: panel-styles.js); sem look = Clássico (books antigos)
+ *   order ('book'|'change'), tones ('auto'|'flat'), groupMenu, showKpis,
+ *   tone: { idDaMétrica: 'up'|'down'|'flat' } ← cor escolhida na métrica (aumentar é bom | é ruim | sem cor); nas linhas manuais fica em manual[i].tone
  * }
  * Métricas automáticas: quantidade de linhas de cada planilha, valores numéricos de indicadores (KPI)
  * e totais do relatório Zabbix (hosts, alertas). Cada linha diz onde está (menu › seção), o que é comparado
@@ -174,18 +177,40 @@
     });
     // a escolha de métricas vale para as automáticas; campos adicionais sempre entram (para tirar, remova o campo)
     if (d.selected) rows = rows.filter((r) => r.custom || d.selected.includes(r.id));
-    rows = rows.concat((d.manual || []).filter((m) => m.label).map((m, i) => ({ id: 'man:' + i, label: m.label, prev: num(m.prev), cur: num(m.cur), manual: true })));
+    rows = rows.concat((d.manual || []).filter((m) => m.label).map((m, i) => ({ id: 'man:' + i, label: m.label, prev: num(m.prev), cur: num(m.cur), manual: true, tone: m.tone })));
     rows.forEach((r) => (r.diff = Math.round((r.cur - r.prev) * 100) / 100));
     return rows;
   }
-  const visibleRows = (d, state) => rowsOf(d, state).filter((r) => !(d.hideUnchanged && r.diff === 0));
+  /** Tamanho da mudança para ordenar: pela porcentagem (o que surgiu do zero vem primeiro). */
+  const weight = (r) => (r.prevMissing || !r.diff ? -1 : !r.prev ? 1e9 + Math.abs(r.diff) : Math.abs(r.diff / r.prev));
+  function visibleRows(d, state) {
+    const rows = rowsOf(d, state).filter((r) => !(d.hideUnchanged && r.diff === 0));
+    return d.order === 'change' ? rows.map((r, i) => [r, i]).sort((a, b) => weight(b[0]) - weight(a[0]) || a[1] - b[1]).map((x) => x[0]) : rows;
+  }
   const curLabel = (state) => { const m = (state || BT.store.state).meta || {}; return m.mes && m.ano ? label(m.mes, m.ano) : 'Atual'; };
 
-  const prevTxt = (r) => (r.prevMissing ? '—' : r.prev);
-  function varBadge(r, word) {
-    if (r.prevMissing) return word ? '<span style="color:#7a7f9c">sem dado no mês anterior</span>' : '<span class="cmp-var" style="background:#f0f0f6;color:#7a7f9c">sem dado no mês anterior</span>';
-    const pct = r.prev ? ` (${r.diff > 0 ? '+' : ''}${Math.round((r.diff / r.prev) * 1000) / 10}%)` : '';
-    const [txt, bg, fg] = r.diff > 0 ? [`▲ +${r.diff}${pct}`, '#e6f4ee', '#0e7a50'] : r.diff < 0 ? [`▼ ${r.diff}${pct}`, '#fdecee', '#b5192a'] : ['= sem mudança', '#f0f0f6', '#7a7f9c'];
+  const nf = (n) => Number(n || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  const prevTxt = (r) => (r.prevMissing ? '—' : nf(r.prev));
+  // onde aumentar é ruim (alertas, falhas, vulnerabilidades…) o verde e o vermelho se invertem
+  const WORSE = /alert|chamado|requisi|backlog|em aberto|tempo m[eé]dio|falha|cr[ií]tic|vulnerab|incident|erro|desligad|parad|problem|atrasad|pendent|expirad|vencid|sem backup|custo|gasto|despesa|fatura|fora de suporte|sobreposi/i, DONE = /resolvid|corrigid|conclu[ií]d|tratad|mitigad|sem falha/i;
+  /** Pelo nome da métrica: aumentar é ruim? (só no automático) */
+  const worse = (r) => { const t = shortLabel(r) + ' ' + String(r.where || '').split(' › ').pop(); return WORSE.test(t) && !DONE.test(t); };
+  const PICK = ['up', 'down', 'flat'];
+  /** Cor escolhida nesta métrica ('' = automática). O id vem do nome, então vale também depois de sincronizar e no book do mês seguinte. */
+  const pickOf = (r, d) => { const v = r.manual ? r.tone : ((d && d.tone) || {})[r.id]; return PICK.includes(v) ? v : ''; };
+  /** good · bad · flat: o que a variação quer dizer. A escolha da métrica vem antes da opção geral (d.tones 'flat' = uma cor só). */
+  function toneOf(r, d) {
+    if (r.prevMissing || !r.diff) return 'flat';
+    const p = pickOf(r, d); if (p === 'flat' || (!p && d && d.tones === 'flat')) return 'flat';
+    return (r.diff > 0) !== (p ? p === 'down' : worse(r)) ? 'good' : 'bad';
+  }
+  const pctNum = (r) => { const p = Math.round((r.diff / Math.abs(r.prev)) * 1000) / 10; return p ? `${p > 0 ? '+' : ''}${nf(p)}%` : ''; }; // menos de 0,05%: só a diferença
+  const pctOf = (r) => (r.prevMissing || !r.diff ? '' : !r.prev ? 'novo' : !r.cur ? 'zerou' : pctNum(r));
+  const diffTxt = (r) => (r.prevMissing ? 'sem dado antes' : r.diff > 0 ? `▲ +${nf(r.diff)}` : r.diff < 0 ? `▼ ${nf(r.diff)}` : '= sem mudança');
+  const TONE = { good: ['#e6f4ee', '#0e7a50'], bad: ['#fdecee', '#b5192a'], flat: ['#f0f0f6', '#5f6788'] };
+  function varBadge(r, word, d) {
+    if (r.prevMissing) return word ? '<span style="color:#5f6788">sem dado no mês anterior</span>' : '<span class="cmp-var" style="background:#f0f0f6;color:#5f6788">sem dado no mês anterior</span>';
+    const p = pctOf(r), [bg, fg] = TONE[toneOf(r, d)], txt = diffTxt(r) + (p ? ` (${p})` : '');
     return word ? `<span style="color:${fg};font-weight:bold">${txt}</span>` : `<span class="cmp-var" style="background:${bg};color:${fg}">${txt}</span>`;
   }
 
@@ -201,7 +226,7 @@
   const shortLabel = (r) => ((r.where && r.label.startsWith(r.where) ? r.label.slice(r.where.length).replace(/^ › /, '') : r.label).replace(/ \(itens\)$/, '') || (r.where ? r.where.split(' › ').pop() : r.label));
 
   /** Linhas exibidas no book (com o nome curto) e os rótulos dos dois meses — usado pela apresentação. */
-  BT.blocks.compareRows = (d, state) => ({ rows: visibleRows(d, state).map((r) => Object.assign({ short: shortLabel(r) }, r)), prevLabel: (d.prev && d.prev.label) || 'Anterior', curLabel: curLabel(state), summary: summaryText });
+  BT.blocks.compareRows = (d, state) => ({ rows: visibleRows(d, state).map((r) => Object.assign({}, r, { short: shortLabel(r), tone: toneOf(r, d) })), prevLabel: (d.prev && d.prev.label) || 'Anterior', curLabel: curLabel(state), summary: summaryText, all: rowsOf(d, state), weight });
   function chartSvg(d, rows, state, width = 640) {
     const r = rows.filter((x) => x.prev || x.cur).slice(0, 14);
     return BT.charts.svg({ kind: d.chartKind === 'bar' ? 'bar' : 'column', labels: r.map((x) => shortLabel(x)), series: [{ name: (d.prev && d.prev.label) || 'Anterior', values: r.map((x) => (x.prevMissing ? 0 : x.prev)) }, { name: curLabel(state), values: r.map((x) => x.cur) }], width, height: Number(d.height) || 260, showValues: true, legend: true });
@@ -218,9 +243,57 @@
     return `${ch.length} de ${rows.length} ${ind} ${ch.length === 1 ? 'mudou' : 'mudaram'}: ${parts.join(' e ')}.`;
   }
 
+  // ── estilos (os mesmos dos painéis) ──
+  const DEF = { html: true, accent: 'roxo' }; // html: tem o Clássico próprio, que vale para os blocos antigos (sem look)
+  const kit = () => BT.blocks.infra && BT.blocks.infra.kit;
+  const lookOf = (d) => (kit() ? kit().lookOf(DEF, d) : 'classico');
+  const menuOf = (r) => (r.manual ? 'Linhas manuais' : String(r.where || '').split(' › ')[0] || 'Outros');
+  /** [[menu, linhas]] na ordem em que aparecem; um grupo só (sem título) quando não há o que separar. */
+  function groupsOf(d, rows) {
+    if (d.groupMenu === false || d.order === 'change') return [['', rows]];
+    const m = new Map(); rows.forEach((r) => { const k = menuOf(r); m.set(k, (m.get(k) || []).concat(r)); });
+    return m.size > 1 ? [...m] : [['', rows]];
+  }
+  function styledHtml(d, state, look) {
+    const E = BT.esc, rows = visibleRows(d, state), all = rowsOf(d, state), pl = (d.prev && d.prev.label) || 'Anterior', cl = curLabel(state);
+    const w = (v, r) => Math.max(v ? 2 : 0, Math.round((Math.abs(v) / (Math.max(Math.abs(r.prev), Math.abs(r.cur)) || 1)) * 100));
+    const bars = (r) => `<div class="cmx-b" role="img" aria-label="${E(`${pl}: ${prevTxt(r)}; ${cl}: ${nf(r.cur)}`)}">${r.prevMissing ? '' : `<i><span class="p" style="width:${w(r.prev, r)}%"></span></i>`}<i><span style="width:${w(r.cur, r)}%"></span></i></div>`;
+    const badge = (r) => `<span class="cmx-v ${toneOf(r, d)}">${diffTxt(r)}${pctOf(r) ? `<em>${pctOf(r)}</em>` : ''}</span>`;
+    const place = (r, menu) => E(r.manual ? '' : menu ? String(r.where || '').split(' › ').slice(1).join(' › ') : r.where || '');
+    const names = (l) => l.slice(0, 6).map(E).join(', ') + (l.length > 6 ? ` e mais ${l.length - 6}` : '');
+    const chips = (r) => (d.showChanges === false ? '' : [r.added && r.added.length ? `<div><b>${r.added.length} ${r.added.length === 1 ? 'novo' : 'novos'}:</b> ${names(r.added)}</div>` : '', r.removed && r.removed.length ? `<div><b>${r.removed.length} ${r.removed.length === 1 ? 'saiu' : 'saíram'}:</b> ${names(r.removed)}</div>` : ''].join(''));
+    const chg = (r) => { const c = chips(r); return c ? `<div class="cmx-c">${c}</div>` : ''; };
+    const name = (r, menu) => { const p = place(r, menu), t = shortLabel(r); return `<div class="cmx-n"><b>${E(t)}</b>${p && p !== t ? `<small>${p}</small>` : ''}</div>`; };
+    const legend = `<div class="cmx-lg"><span><i class="p"></i>${E(pl)}</span><span><i></i>${E(cl)}</span></div>`;
+    let body = '';
+    if (d.showTable !== false) {
+      if (look === 'compacto') {
+        const ch = rows.filter((r) => r.diff), rest = rows.length - ch.length;
+        body = `<div class="cmx-mini">${ch.map((r) => `<div><b>${E(shortLabel(r))}</b><span>${prevTxt(r)} → ${nf(r.cur)}</span>${badge(r)}</div>`).join('')}</div>${rest ? `<div class="pst-more">${rest} ${rest === 1 ? 'indicador' : 'indicadores'} sem mudança</div>` : ''}`;
+      } else if (look === 'mosaico') {
+        const n = rows.length, per = n <= 3 ? n : n % 4 === 0 || n === 7 ? 4 : n % 3 !== 1 ? 3 : n % 2 === 0 ? 2 : 3;
+        body = `${legend}<div class="cmx-cards" style="--n:${per}">${rows.map((r) => `<div class="cmx-card ${toneOf(r, d)}">${name(r)}<div class="cmx-big"><strong>${nf(r.cur)}</strong><span>antes ${prevTxt(r)}</span></div>${badge(r)}${bars(r)}${chg(r)}</div>`).join('')}</div>`;
+      } else if (look === 'executivo') {
+        body = groupsOf(d, rows).map(([menu, l]) => `<table class="cmx-t"><thead><tr><th>${E(menu || 'Indicador')}</th><th>${E(pl)}</th><th>${E(cl)}</th><th>Variação</th></tr></thead><tbody>${l.map((r) => `<tr><td>${name(r, menu)}${chg(r)}</td><td>${prevTxt(r)}</td><td><b>${nf(r.cur)}</b></td><td>${badge(r)}</td></tr>`).join('')}</tbody></table>`).join('');
+      } else {
+        body = legend + groupsOf(d, rows).map(([menu, l]) => `<div class="pst-box cmx-g">${menu ? `<div class="pst-h">${E(menu)}</div>` : ''}${l.map((r) => `<div class="cmx-r">${name(r, menu)}${bars(r)}<div class="cmx-x"><span>${prevTxt(r)}</span> → <b>${nf(r.cur)}</b></div>${badge(r)}${chg(r)}</div>`).join('')}</div>`).join('');
+      }
+    }
+    if (d.showChart !== false && look !== 'compacto') body += `<div class="pst-box cmx-ch">${chartSvg(d, rows, state, 640)}</div>`;
+    const ch = all.filter((r) => r.diff), up = ch.filter((r) => r.diff > 0).length, sum = (k) => all.reduce((n, r) => n + ((r[k] || []).length), 0), G = '#16a34a', R = '#e11d48';
+    const items = sum('added') + sum('removed');
+    const kpis = d.showKpis === false ? [] : [{ value: `${ch.length} de ${all.length}`, label: ch.length === 1 ? 'Indicador mudou' : 'Indicadores mudaram', icon: 'chart' }, { value: nf(up), label: up === 1 ? 'Aumentou' : 'Aumentaram', icon: 'up' }, { value: nf(ch.length - up), label: ch.length - up === 1 ? 'Diminuiu' : 'Diminuíram', icon: 'down' },
+      { value: nf(all.length - ch.length), label: 'Sem mudança', icon: 'check' }, ...(items && d.showChanges !== false ? [{ value: nf(sum('added')), label: sum('added') === 1 ? 'Item novo' : 'Itens novos', foot: 'nas planilhas', icon: 'doc' }, { value: nf(sum('removed')), label: sum('removed') === 1 ? 'Item saiu' : 'Itens saíram', foot: 'das planilhas', icon: 'doc' }] : [])];
+    return BT.blocks.panelStyles.render({ icon: 'chart', kicker: 'Comparativo', title: (d.title || '').trim() || 'Comparativo mensal', sub: d.showKpis === false ? summaryText(rows) : '', period: `${pl} → ${cl}`, kpis, body: body || ' ' }, look, d.accent || DEF.accent, kit().icon);
+  }
+
   BT.blocks.register('compare', {
     label: 'Comparativo mensal', icon: '📈', desc: 'Compara com outro mês (ex.: 10/2026 → 11/2026) — gráfico e variação', order: 47,
-    create: () => ({ title: 'Comparativo mensal', enabled: true, against: null, prev: null, selected: null, manual: [], showChart: true, chartKind: 'column', showTable: true, hideUnchanged: false, hideIfNoDiff: false, height: 260 }),
+    // estilo, cor e opções: os padrões do usuário ou da equipe (js/data/defaults.js)
+    create: () => {
+      const D = BT.data.defaults, b = D ? D.blocks() : { compare: { showChart: false, showTable: true, hideIfNoDiff: false } };
+      return Object.assign({ title: 'Comparativo mensal', enabled: true, against: null, prev: null, selected: null, manual: [], chartKind: 'column', hideUnchanged: !!b.compareHideUnchanged, height: 260 }, D ? D.lookFor('compare') : { look: 'destaque' }, b.compare);
+    },
     isEmpty(b) {
       const d = b.data;
       if (d.enabled === false) return true;
@@ -274,13 +347,27 @@
       // dois meses lado a lado: colunas ou barras (linha e pizza não servem para comparar métricas diferentes)
       const kindBox = O.group('Tipo de gráfico', O.radios([['column', '📊 Colunas'], ['bar', '📶 Barras']], d.chartKind === 'bar' ? 'bar' : 'column', (v) => { d.chartKind = v; save(); }));
       kindBox.hidden = d.showChart === false;
+      const lookBox = h('div');
+      const drawLook = () => lookBox.replaceChildren(...(kit() ? [kit().lookEditor(DEF, d, () => { drawLook(); styledOpts.hidden = lookOf(d) === 'classico'; save(); })] : []));
+      const styledOpts = h('div', { hidden: lookOf(d) === 'classico' }, O.group('No estilo escolhido', [chk('showKpis', 'Totais no topo', true), chk('groupMenu', 'Separar por menu do book', true)]));
+      drawLook();
       const opts = h('div', {}, [
-        O.group('Mostrar no book', [chk('showChart', '📊 Gráfico', true), chk('showTable', '📋 Tabela de variação'), chk('showChanges', '↕️ Listar o que entrou e saiu', true)]),
-        kindBox,
+        O.group('Mostrar no book', [chk('showChart', '📊 Gráfico', true), chk('showTable', '📋 Lista de variação', true), chk('showChanges', '↕️ Listar o que entrou e saiu', true)]),
+        kindBox, styledOpts,
+        O.group('Ordem', O.radios([['book', 'Como no book'], ['change', 'Maior mudança primeiro']], d.order === 'change' ? 'change' : 'book', (v) => { d.order = v; save(); })),
+        O.group('Cores da variação', O.radios([['auto', 'Verde = melhorou, vermelho = piorou'], ['flat', 'Uma cor só']], d.tones === 'flat' ? 'flat' : 'auto', (v) => { d.tones = v; save(); }),
+          [h('div', { class: 'cx-help' }, 'Em cada métrica, linha manual ou campo adicional abaixo dá para escolher se subir é bom, ruim ou sem cor. Essa escolha vem antes desta opção e continua depois de sincronizar.')]),
         O.group('Quando não houver mudança', [chk('hideUnchanged', 'Ocultar itens sem mudança'), chk('hideIfNoDiff', 'Não mostrar o comparativo no book')])]);
 
       // ── métricas ──
-      const metricsBox = h('div', { class: 'cmp-metrics' });
+      const metricsBox = h('div', { class: 'cmp-metrics' }); let metricQ = '';
+      /** Cor da variação de uma métrica. Grava sem redesenhar a lista (não perde a rolagem nem a busca). */
+      const toneSel = (r, set, after) => {
+        const el = h('select', { class: 'inp inp-sm cmp-tone', title: 'Cor quando este número muda', 'aria-label': 'Cor da variação de ' + (r.label || 'linha manual'), onchange: (e) => { set(e.target.value); el.classList.toggle('on', !!e.target.value); if (after) after(); ctx.save(); drawPreview(); } },
+          [['', 'Automático'], ['up', '🟢 Subir é bom'], ['down', '🔴 Subir é ruim'], ['flat', '⚪ Sem cor']].map(([v, l]) => h('option', { value: v, selected: pickOf(r, d) === v }, l)));
+        el.classList.toggle('on', !!pickOf(r, d)); return el;
+      };
+      const setTone = (id) => (v) => { d.tone = Object.assign({}, d.tone); if (v) d.tone[id] = v; else delete d.tone[id]; };
       const customBox = h('div', { class: 'cmp-manual cmp-custom' });
       const manualBox = h('div', { class: 'cmp-manual' });
       d.custom = d.custom || [];
@@ -303,8 +390,9 @@
             c.op && c.op !== 'count' ? h('select', { class: 'inp inp-sm', title: 'Coluna', onchange: ch((x) => (c.col = x)) }, [h('option', { value: '' }, '— coluna —'), ...((t && t.cols) || []).map((x) => h('option', { value: x, selected: norm(x) === norm(c.col) }, x))]) : null,
             c.op === 'countIf' ? h('select', { class: 'inp inp-sm', onchange: ch((x) => (c.match = x)) }, [['eq', '='], ['contains', 'contém']].map(([k, l]) => h('option', { value: k, selected: (c.match || 'eq') === k }, l))) : null,
             c.op === 'countIf' ? h('input', { class: 'inp inp-sm', placeholder: 'valor (ex.: Desligado)', value: c.value || '', oninput: (e) => { c.value = e.target.value; ctx.save(); drawPreview(); reloadPrev(); } }) : null,
-            h('span', { class: 'cmp-mv', title: 'Valor neste book' }, v ? `= ${v.value}` : '—'),
-            h('button', { class: 'mini-btn', title: 'Remover', onclick: () => { d.custom.splice(i, 1); ctx.save(); drawCustom(); drawPreview(); } }, '✕')
+            toneSel({ id: 'cus:' + c.id, label: customLabel(c), where: (v && v.where) || '' }, setTone('cus:' + c.id)),
+            h('span', { class: 'cmp-mv', title: 'Valor neste book' }, v ? `= ${nf(v.value)}` : '—'),
+            h('button', { class: 'mini-btn', title: 'Remover', onclick: () => { setTone('cus:' + c.id)(''); d.custom.splice(i, 1); ctx.save(); drawCustom(); drawPreview(); } }, '✕')
           ]));
         });
         customBox.appendChild(h('button', { class: 'btn-dashed', disabled: !withData.length, title: withData.length ? '' : 'Este book não tem planilhas com dados', onclick: () => {
@@ -317,14 +405,30 @@
         status.innerHTML = d.prev ? (d.prev.missing ? `⚠ sem book em <b>${BT.esc(d.prev.label)}</b>` : `comparando <b>${BT.esc(d.prev.label)}</b> → <b>${BT.esc(curLabel(ctx.state))}</b> · atualizado ${new Date(d.prev.fetchedAt).toLocaleString('pt-BR')}`) : 'ainda não carregado';
         const all = rowsOf(Object.assign({}, d, { selected: null, manual: [], custom: [] }), ctx.state).filter((r) => !r.id.startsWith('cus:'));
         drawCustom();
+        const at = (metricsBox.querySelector('.cmp-mlist') || {}).scrollTop || 0;
         metricsBox.innerHTML = '';
         if (!all.length) metricsBox.appendChild(h('div', { class: 'set-help' }, 'Nenhuma métrica automática (planilhas, indicadores ou Zabbix) nos dois books.'));
         else {
-          metricsBox.appendChild(h('div', { class: 'cmp-mhead' }, [h('span', {}, 'Métricas'), h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { d.selected = null; save(); } }, '☑ Tudo'), h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { d.selected = []; save(); } }, '☐ Nenhum'), h('button', { class: 'btn btn-ghost btn-xs', title: 'Só as que mudaram', onclick: () => { d.selected = all.filter((r) => r.diff !== 0).map((r) => r.id); save(); } }, 'Só as que mudaram')]));
-          all.forEach((r) => metricsBox.appendChild(h('label', { class: 'chk cmp-m' }, [
-            h('input', { type: 'checkbox', checked: !d.selected || d.selected.includes(r.id), onchange: (e) => { const sel = new Set(d.selected || all.map((x) => x.id)); e.target.checked ? sel.add(r.id) : sel.delete(r.id); d.selected = [...sel]; save(); } }),
-            h('span', { class: 'cmp-ml' }, [h('b', {}, shortLabel(r)), r.where ? h('small', { style: { display: 'block', color: 'var(--tx3)' } }, r.where + (r.what ? ' · ' + r.what : '')) : null, changesText(r) ? h('small', { style: { display: 'block', color: 'var(--tx3)' } }, changesText(r)) : null]), h('span', { class: 'cmp-mv' }, `${prevTxt(r)} → ${r.cur}`), h('span', { html: varBadge(r) })
-          ])));
+          metricsBox.appendChild(h('div', { class: 'cmp-mhead' }, [h('span', {}, 'Métricas'), h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { d.selected = null; save(); } }, '☑ Tudo'), h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { d.selected = []; save(); } }, '☐ Nenhum'), h('button', { class: 'btn btn-ghost btn-xs', title: 'Só as que mudaram', onclick: () => { d.selected = all.filter((r) => r.diff !== 0).map((r) => r.id); save(); } }, 'Só as que mudaram'),
+            all.some((r) => pickOf(r, d)) ? h('button', { class: 'btn btn-ghost btn-xs', title: 'Tirar as cores escolhidas nas métricas', onclick: () => { all.forEach((r) => setTone(r.id)('')); save(); } }, '↺ Cores automáticas') : null].filter(Boolean)));
+          // muitas métricas: busca (o texto fica entre um redesenho e outro)
+          const list = h('div', { class: 'cmp-mlist' }), plain = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+          const find = () => { const w = plain(metricQ).split(/\s+/).filter(Boolean); [...list.children].forEach((el) => { el.hidden = !w.every((x) => el.dataset.t.includes(x)); }); };
+          if (all.length > 8) metricsBox.appendChild(h('input', { class: 'inp inp-sm', type: 'search', placeholder: '🔎 Buscar métrica ou seção', 'aria-label': 'Buscar métrica', style: { marginBottom: '6px' }, value: metricQ, oninput: (e) => { metricQ = e.target.value; find(); } }));
+          metricsBox.appendChild(list);
+          all.forEach((r) => {
+            const badge = h('span', { html: varBadge(r, false, d) });
+            // a caixa e o nome formam o rótulo; a cor fica fora dele para o clique não marcar/desmarcar a métrica
+            list.appendChild(h('div', { class: 'cmp-m', 'data-t': plain(`${r.label} ${r.where} ${r.what}`) }, [
+              h('label', { class: 'chk cmp-mk' }, [
+                h('input', { type: 'checkbox', checked: !d.selected || d.selected.includes(r.id), onchange: (e) => { const sel = new Set(d.selected || all.map((x) => x.id)); e.target.checked ? sel.add(r.id) : sel.delete(r.id); d.selected = [...sel]; save(); } }),
+                h('span', { class: 'cmp-ml' }, [h('b', {}, shortLabel(r)), r.where ? h('small', {}, r.where + (r.what ? ' · ' + r.what : '')) : null, changesText(r) ? h('small', {}, changesText(r)) : null])]),
+              h('span', { class: 'cmp-mv' }, `${prevTxt(r)} → ${nf(r.cur)}`), badge,
+              toneSel(r, setTone(r.id), () => { badge.innerHTML = varBadge(r, false, d); })
+            ]));
+          });
+          list.scrollTop = at;
+          if (metricQ) find();
         }
         manualBox.innerHTML = '';
         manualBox.appendChild(h('div', { class: 'cmp-mhead' }, [h('span', {}, 'Linhas manuais'), h('small', {}, 'para números que não estão nas planilhas (ex.: custo, VMs de outra cloud)')]));
@@ -332,7 +436,8 @@
           h('input', { class: 'inp inp-sm', placeholder: 'Métrica', value: m.label, oninput: (e) => { m.label = e.target.value; ctx.save(); drawPreview(); } }),
           h('input', { class: 'inp inp-sm', placeholder: (d.prev && d.prev.label) || 'Anterior', value: m.prev, oninput: (e) => { m.prev = e.target.value; ctx.save(); drawPreview(); } }),
           h('input', { class: 'inp inp-sm', placeholder: curLabel(ctx.state), value: m.cur, oninput: (e) => { m.cur = e.target.value; ctx.save(); drawPreview(); } }),
-          h('button', { class: 'mini-btn', onclick: () => { d.manual.splice(i, 1); save(); } }, '✕')
+          toneSel({ manual: true, label: m.label, tone: m.tone }, (v) => { if (v) m.tone = v; else delete m.tone; }),
+          h('button', { class: 'mini-btn', title: 'Remover', onclick: () => { d.manual.splice(i, 1); save(); } }, '✕')
         ])));
         manualBox.appendChild(h('button', { class: 'btn-dashed', onclick: () => { d.manual.push({ label: '', prev: '', cur: '' }); save(); } }, '＋ Linha manual'));
         drawPreview();
@@ -342,7 +447,7 @@
       const body = h('div', { class: 'cmp-body', style: { display: d.enabled === false ? 'none' : '' } }, [
         BT.blocks.titleInput(block, ctx),
         BT.ui.opt.group('Comparar com', [auto, monthSel, yearIn, btn], [h('div', { class: 'cmp-st' }, status)]),
-        opts, metricsBox, customBox, manualBox, h('div', { class: 'lbl', style: { marginTop: '12px' } }, 'Prévia'), preview
+        lookBox, opts, metricsBox, customBox, manualBox, h('div', { class: 'lbl', style: { marginTop: '12px' } }, 'Prévia'), preview
       ]);
       fillMonth();
       if (d.enabled !== false) load(false); else redraw();
@@ -354,13 +459,14 @@
       const d = b.data;
       const rows = visibleRows(d, ctx.state);
       if (!rows.length) return ctx.editing ? '<div class="cmp-empty">Nada para comparar ainda.</div>' : '';
+      const look = lookOf(d); if (look !== 'classico') return styledHtml(d, ctx.state, look);
       const pl = BT.esc((d.prev && d.prev.label) || 'Anterior'), cl = BT.esc(curLabel(ctx.state));
       let out = BT.blocks.titleHtml(b, ctx);
       out += `<div class="cmp-sum">📈 <b>${pl} → ${cl}</b> · ${BT.esc(summaryText(rows))}</div>`;
       if (d.showChart !== false) out += `<div class="bchart">${chartSvg(d, rows, ctx.state, 640)}</div>`;
       if (d.showTable !== false) out += `<table class="btbl compact cmp-tbl"><thead><tr><th>Métrica</th><th>Onde / o que compara</th><th>${pl}</th><th>${cl}</th><th>Variação</th></tr></thead><tbody>${rows.map((r) => {
         const ch = d.showChanges !== false ? changesText(r) : '';
-        return `<tr><td><b>${BT.esc(shortLabel(r))}</b></td><td><span class="cmp-where">${BT.esc(r.where || (r.manual ? 'Linha manual' : '—'))}</span>${r.what ? `<br><small class="cmp-what">${BT.esc(r.what)}</small>` : ''}${ch ? `<br><small class="cmp-ch">${BT.esc(ch)}</small>` : ''}</td><td>${prevTxt(r)}</td><td>${r.cur}</td><td>${varBadge(r)}</td></tr>`;
+        return `<tr><td><b>${BT.esc(shortLabel(r))}</b></td><td><span class="cmp-where">${BT.esc(r.where || (r.manual ? 'Linha manual' : '—'))}</span>${r.what ? `<br><small class="cmp-what">${BT.esc(r.what)}</small>` : ''}${ch ? `<br><small class="cmp-ch">${BT.esc(ch)}</small>` : ''}</td><td>${prevTxt(r)}</td><td>${nf(r.cur)}</td><td>${varBadge(r, false, d)}</td></tr>`;
       }).join('')}</tbody></table>`;
       return out;
     },
@@ -375,9 +481,10 @@
       if (d.showChart !== false) out += `<p style="margin:4pt 0 8pt"><img src="${BT.charts.dataUri(chartSvg(d, rows, ctx.state, 640))}" width="600"></p>`;
       if (d.showTable !== false) out += `<table width="100%" cellspacing="0" style="border-collapse:collapse"><tr><td ${th}>Métrica</td><td ${th}>Onde / o que compara</td><td ${th}>${pl}</td><td ${th}>${cl}</td><td ${th}>Variação</td></tr>${rows.map((r) => {
         const ch = d.showChanges !== false ? changesText(r) : '';
-        return `<tr><td ${td}><b>${BT.esc(shortLabel(r))}</b></td><td ${td}>${BT.esc(r.where || (r.manual ? 'Linha manual' : '—'))}${r.what ? `<br><span style="color:#7a7f9c;font-size:7.5pt">${BT.esc(r.what)}</span>` : ''}${ch ? `<br><span style="color:#5E3FE1;font-size:7.5pt">${BT.esc(ch)}</span>` : ''}</td><td ${td}>${prevTxt(r)}</td><td ${td}>${r.cur}</td><td ${td}>${varBadge(r, true)}</td></tr>`;
+        return `<tr><td ${td}><b>${BT.esc(shortLabel(r))}</b></td><td ${td}>${BT.esc(r.where || (r.manual ? 'Linha manual' : '—'))}${r.what ? `<br><span style="color:#7a7f9c;font-size:7.5pt">${BT.esc(r.what)}</span>` : ''}${ch ? `<br><span style="color:#5E3FE1;font-size:7.5pt">${BT.esc(ch)}</span>` : ''}</td><td ${td}>${prevTxt(r)}</td><td ${td}>${nf(r.cur)}</td><td ${td}>${varBadge(r, true, d)}</td></tr>`;
       }).join('')}</table>`;
       return out;
     }
   });
+  BT.blocks.compareStyle = DEF; // infra-panel.js: "Usar este estilo em todos os painéis"
 })(window.BT);

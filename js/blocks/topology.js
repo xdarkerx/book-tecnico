@@ -973,7 +973,7 @@
 
   /** Estilo em uso: o escolhido no editor; sem escolha, o padrão da equipe. Dois estilos: detalhado (árvore) e compacto.
    *  "detailed" e "tree" gravados por versões anteriores são o detalhado de hoje. */
-  const styleOf = (d) => { if (d.kind === 'diagram') return 'free'; const s = (d.styleByUser && d.style) || (BT.data && BT.data.defaults && BT.data.defaults.blocks().topologyStyle) || d.style; return s === 'compact' || s === 'free' ? s : 'tree'; };
+  const styleOf = (d) => { if (d.kind === 'diagram') return 'free'; const s = (d.styleByUser && d.style) || (BT.data && BT.data.defaults && BT.data.defaults.team.blocks.topologyStyle) || d.style; return s === 'compact' || s === 'free' ? s : 'tree'; };
   /** Livre, ou Detalhado/Compacto já editados: posições livres. Senão, o desenho automático do estilo. */
   const custom = (d, st) => st === 'free' || edited(d, st) || anyHidden(d) || Object.keys(nodeIconsOf(d)).length > 0 || hiddenNodesOf(d).size > 0 || !!d.showPeering;
   const svg = (d, width = W, opt = {}) => { const st = styleOf(d); return custom(d, st) ? free(d, width, Object.assign({}, opt, { style: st })) : compose(d, width, opt); };
@@ -982,7 +982,7 @@
 
   const TOPO = {
     label: 'Topologia de rede', icon: '🗺️', desc: 'Desenho das redes da cloud (pela sincronização), com equipamentos, ícones próprios e ligações manuais', order: 47,
-    create: () => ({ title: 'Topologia de rede', provider: '', style: 'free', hidden: [], model: { networks: [], hubs: [], links: [] } }),
+    create: () => Object.assign({ title: 'Topologia de rede', provider: '', style: 'free', hidden: [], model: { networks: [], hubs: [], links: [] } }, BT.data.defaults ? BT.data.defaults.topologyFor() : {}),
     isEmpty: (b) => !count(b.data) && !extraOf(b.data).items.length && !areasOf(viewRead(b.data, styleOf(b.data))).length,
     svg,
     editor(block, ctx) {
@@ -1498,7 +1498,7 @@
       const pathChecks = Object.entries(PATH).map(([k, [t, fg, bg]]) => { const el = BT.ui.opt.check(!pathOffOf(d).has(k), h('span', { class: 'tp-chip-tx' }, [h('span', { class: 'tp-dot', style: { background: fg, boxShadow: `0 0 0 3px ${bg}55` } }), h('b', {}, k === 'none' ? 'Isolada' : t), h('small', {}, PDESC[k] || '')]), (on) => {
         const o = pathOffOf(d); if (on) o.delete(k); else o.add(k);
         if (o.size) d.pathOff = [...o]; else delete d.pathOff; save();
-      }); el.classList.add('tp-chip'); return el; });
+      }); el.classList.add('tp-chip'); el.title = (k === 'none' ? 'Isolada' : t) + ': ' + (PDESC[k] || ''); return el; });
       const card = (ic, title, desc, body, extra) => h('div', { class: 'tp-card' + (extra ? ' ' + extra : '') }, [h('div', { class: 'tp-card-hd' }, [h('span', { class: 'tp-card-ic', 'aria-hidden': 'true' }, ic), h('div', {}, [h('b', {}, title), h('small', {}, desc)])]), h('div', { class: 'tp-card-bd' }, body)]);
       const allPaths = (on) => { if (on) delete d.pathOff; else d.pathOff = Object.keys(PATH); pathChecks.forEach((c) => { c.input.checked = on; }); save(); };
       const pathRow = card('🧭', 'Caminhos da subnet', 'Quais tipos de saída aparecem: desmarcar esconde as etiquetas, as linhas e a saída daquele tipo', [h('div', { class: 'tp-chips' }, pathChecks),
@@ -1521,7 +1521,7 @@
       // só Detalhado e Compacto (os dois já se editam arrastando); "Livre" só aparece no bloco que já estava nele, até trocar
       // Livre (padrão): tudo, com curvas e arrastar · Detalhado: linhas retas e só os caminhos principais · Compacto: cartões por tipo
       const STYLES = [['free', '✋ Livre'], ['tree', '🗺️ Detalhado'], ['compact', '▦ Compacto']];
-      const radios = BT.ui.opt.radios(STYLES, styleOf(d), (k) => { d.style = k; d.styleByUser = true; if (k !== 'free') { const v = viewOf(d, k); v.layout = {}; v.bends = {}; } if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); });
+      const radios = BT.ui.opt.radios(STYLES, styleOf(d), (k) => { d.style = k; d.styleByUser = true; let redone = false; if (k !== 'free') { const v = viewOf(d, k); redone = !!(Object.keys(v.layout || {}).length || Object.keys(v.bends || {}).length); v.layout = {}; v.bends = {}; } if (k === 'free' && (!d.layout || !Object.keys(d.layout).length)) freeze(d); sel.clear(); selLink = null; linking = false; closePop(); showSub(); save(); if (redone) BT.ui.toast('Desenho reorganizado: as posições que você tinha mudado neste estilo voltaram ao automático.', { action: undo, ms: 7000 }); });
       // com "Resumir linhas" marcada: em que ela se baseia e que é uma simplificação (menos precisa)
       const sumNote = h('div', { class: 'muted topo-sum-note' }, [h('b', {}, 'Como o resumo funciona: '),
         'túneis do mesmo tipo entre o mesmo hub (DRG/TGW) e o on-premises viram uma linha só, com o nome do 1º e "+N"; ',
@@ -1554,7 +1554,7 @@
         tools, wrap,
         h('div', { class: 'tp-panel' }, [h('div', { class: 'tp-panel-hd' }, [h('b', {}, '🎛️ Opções do desenho'), h('small', {}, 'valem no book, na apresentação e no Word')]),
           h('div', { class: 'tp-cards' }, [
-            card('🚪', 'Mostrar no desenho', 'Peças extras junto de cada rede', [subLbl, (() => { const t = BT.ui.opt.toggle(d.showGateways !== false, h('span', { class: 'tp-opt-tx' }, [h('span', {}, [h('b', {}, 'Gateways'), h('small', {}, 'Internet, NAT, Service Gateway, DRG/TGW e VPN de cada rede')])]), (on) => { d.showGateways = on; save(); }); t.classList.add('tp-switch'); return t; })()]),
+            card('🚪', 'Mostrar no desenho', 'Peças extras junto de cada rede', [subLbl, (() => { const t = BT.ui.opt.toggle(d.showGateways !== false, h('span', { class: 'tp-opt-tx' }, [h('span', {}, [h('b', {}, 'Gateways'), h('small', {}, 'Internet, NAT, Service Gateway, DRG/TGW e VPN de cada rede')])]), (on) => { d.showGateways = on; save(); }); t.classList.add('tp-switch'); return t; })()], 'tp-gw'),
             linesRow, pathRow])]),
         nets.length ? list : null,
         BT.ui.opt.section('Itens e ligações manuais', [(extraBox = extraEditor(d, () => save(true)))])

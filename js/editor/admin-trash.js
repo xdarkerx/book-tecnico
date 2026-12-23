@@ -21,7 +21,7 @@
       if (!items.length) { list.appendChild(h('div', { class: 'st-empty' }, data.items.length ? 'Nada encontrado com esse filtro.' : '🗑️ A lixeira está vazia.')); return; }
       items.forEach((i) => list.appendChild(row(i)));
     };
-    const days = h('input', { class: 'inp inp-sm', type: 'number', min: 1, max: 365, value: data.days, style: { width: '80px' } });
+    const days = h('input', { 'aria-label': 'Dias até apagar sozinho', class: 'inp inp-sm', type: 'number', min: 1, max: 365, value: data.days, style: { width: '80px' } });
     box.appendChild(h('div', { class: 'card set-card' }, [
       h('div', { class: 'subt', style: { marginTop: 0 } }, '🗑️ Lixeira'),
       h('div', { class: 'set-help' }, 'Books, anos, clientes e templates excluídos ficam aqui. Ao restaurar algo que já existe de novo, você escolhe substituir o atual ou restaurar como cópia.'),

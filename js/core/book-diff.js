@@ -8,7 +8,8 @@
 (function (BT) {
   const TYPES = { heading: 'Título', text: 'Texto', table: 'Planilha', image: 'Imagens', kpi: 'Indicadores', score: 'Security Score', chart: 'Gráfico', topology: 'Topologia',
     compare: 'Comparativo', monitor: 'Monitoramento', callout: 'Destaque', divider: 'Divisor', pagebreak: 'Quebra de página',
-    'vm-panel': 'Painel de servidores', 'object-storage': 'Painel de object storage', 'backup-panel': 'Painel de backup', 'storage-health': 'Painel de storage' };
+    'vm-panel': 'Painel de servidores', 'object-storage': 'Painel de object storage', 'backup-panel': 'Painel de backup', 'storage-health': 'Painel de storage',
+    'security-panel': 'Painel de segurança', 'network-panel': 'Painel de redes', 'indicator-panel': 'Painel de indicadores' };
   const META = { cliente: 'Cliente', subtitulo: 'Subtítulo', area: 'Time', mes: 'Mês', ano: 'Ano', responsavel: 'Responsável', time: 'Equipe', ambientes: 'Ambientes', objetivo: 'Objetivo', logoCliente: 'Logo do cliente', mostrarSumario: 'Mostrar sumário' };
   const J = (x) => JSON.stringify(x === undefined ? null : x);
   // versões antigas ou importadas podem ter um campo fora do formato: a comparação não pode quebrar por isso
@@ -161,5 +162,5 @@
     return { meta, items, total: meta.length + items.length };
   }
 
-  BT.bookDiff = { diff, words, plain };
+  BT.bookDiff = { diff, words, plain, blockName, blockChanges };
 })(window.BT);

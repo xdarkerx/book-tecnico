@@ -61,7 +61,7 @@
     const cmpBtn = h('button', { class: 'btn btn-sec btn-sm', disabled: true, onclick: () => compareTwo() }, '⇄ Comparar as 2 marcadas');
     const nameIn = h('input', { class: 'inp inp-sm', placeholder: 'Nome da versão (ex.: Enviado ao cliente)', maxlength: 120, onkeydown: (e) => { if (e.key === 'Enter') saveBtn.click(); } });
     const saveBtn = h('button', { class: 'btn btn-primary btn-sm', onclick: async () => { saveBtn.disabled = true; if (await saveNamed(nameIn.value || 'Versão salva')) { nameIn.value = ''; await load(); } saveBtn.disabled = false; } }, '📌 Salvar versão agora');
-    const intro = h('p', { class: 'muted', style: { margin: '0 0 10px', lineHeight: '1.55' } }, 'Uma cópia do book é guardada sozinha antes de cada rodada de edição (no máximo a cada 10 minutos). Salve uma versão com nome em momentos importantes, como ao enviar ao cliente. Ficam as 30 automáticas mais recentes (de até 90 dias) e as 30 com nome mais recentes.');
+    const intro = h('p', { class: 'muted', style: { margin: '0 0 10px', lineHeight: '1.55' } }, '');
     const saveRow = h('div', { class: 'vh-save' }, [nameIn, saveBtn]);
     const offBox = h('div', { class: 'vh-off', hidden: true });
     const m = BT.ui.modal.open({
@@ -72,6 +72,8 @@
     let data = { versions: [], current: null, enabled: true };
     function drawOff() {
       const off = data.enabled === false;
+      const c0 = data.cfg || BT.bookHistory.HIST_DEF;
+      intro.textContent = `Uma cópia do book é guardada sozinha antes de cada rodada de edição (no máximo a cada ${c0.every} minutos). Ficam as ${c0.auto} automáticas mais recentes, de até ${c0.days} dias, e as ${c0.named} com nome mais recentes. Para voltar só uma parte do book, use 🧩 Recuperar itens.`;
       offBox.hidden = !off; intro.hidden = off; saveRow.hidden = off;
       if (!off) return;
       const c = client(), can = BT.editor.client.canToggle();
@@ -100,7 +102,7 @@
         h('span', { class: 'vk vk-cur' }, 'Aberto agora')
       ]));
       if (!data.versions.length && data.enabled === false) return;
-      if (!data.versions.length) { listEl.append(h('div', { class: 'vh-empty' }, 'Nenhuma versão guardada ainda. A primeira cópia automática aparece quando o book for editado de novo depois de 10 minutos — ou salve uma versão com nome acima.')); return; }
+      if (!data.versions.length) { listEl.append(h('div', { class: 'vh-empty' }, 'Nenhuma versão guardada ainda. A primeira cópia automática aparece quando o book for editado de novo. Você também pode salvar uma versão com nome acima.')); return; }
       const ro = S().readOnly;
       for (const v of data.versions) {
         const [kl, kc] = KIND[v.kind] || KIND.auto;
@@ -116,6 +118,7 @@
           h('div', { class: 'vh-act' }, [
             h('button', { class: 'btn btn-ghost btn-xs', disabled: same, title: same ? 'Igual ao book atual' : 'O que mudou desta versão até o book atual', onclick: () => compareWithCurrent(v) }, '⇄ Comparar com o atual'),
             h('button', { class: 'btn btn-ghost btn-xs', disabled: ro || same, title: ro ? 'Book aberto só para leitura' : 'Voltar o book para esta versão', onclick: () => restore(v, m, data.enabled !== false) }, '↺ Restaurar'),
+            h('button', { class: 'btn btn-sec btn-xs', disabled: ro || same, title: ro ? 'Book aberto só para leitura' : 'Trazer só alguns itens desta versão, sem mexer no resto', onclick: () => recover(v, m, data.enabled !== false) }, '🧩 Recuperar itens…'),
             h('button', { class: 'mini-btn', title: 'Excluir esta versão do histórico', disabled: ro, onclick: async () => {
               if (!(await BT.ui.modal.confirm(`Excluir a versão ${nameOf(v)} do histórico?`, { okText: 'Excluir', danger: true }))) return;
               try { await BT.api.deleteVersion(key(), v.vid); await load(); } catch (e) { BT.ui.toast(e.message, { type: 'err' }); }
@@ -177,6 +180,53 @@
     } catch (e) { BT.ui.toast('Não foi possível restaurar: ' + e.message, { type: 'err' }); }
   }
 
+  /** 🧩 Recuperar itens: escolhe o que volta da versão (excluído ou alterado); o resto do book fica como está. */
+  async function recover(v, listModal, keeps = true) {
+    if (S().readOnly) return;
+    let old;
+    try { await S().saveNow(); old = current((await BT.api.getVersion(key(), v.vid)).state); } catch (e) { BT.ui.toast(e.message, { type: 'err' }); return; }
+    const book = key(), items = BT.bookRecover.plan(old, S().state), sel = new Set();
+    let q = '', only = '', copy = false;
+    const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const shown = () => items.filter((x) => (!only || x.state === only) && (!q || norm([x.where, x.what, ...x.details].join(' ')).includes(norm(q))));
+    const list = h('div', { class: 'vr-list' });
+    const btn = h('button', { class: 'btn btn-primary btn-sm', onclick: () => go() }, 'Recuperar');
+    const upd = () => { btn.disabled = !sel.size; btn.textContent = sel.size ? `Recuperar ${sel.size} ${sel.size === 1 ? 'item' : 'itens'}` : 'Recuperar'; allBtn.textContent = shown().length && shown().every((x) => sel.has(x.id)) ? 'Desmarcar todos' : 'Marcar todos'; copyBox.hidden = ![...sel].some((id) => items.some((x) => x.id === id && x.kind === 'block' && x.state === 'changed')); };
+    const TAG = { deleted: ['Excluído', 'vr-del'], changed: ['Alterado', 'vr-chg'] };
+    const draw = () => {
+      const by = new Map(); shown().forEach((x) => { if (!by.has(x.where)) by.set(x.where, []); by.get(x.where).push(x); });
+      list.replaceChildren(...(by.size ? [...by].map(([where, l]) => h('div', { class: 'vd-sec' }, [h('div', { class: 'vd-where' }, where), ...l.map((x) => h('label', { class: 'vr-item' }, [
+        h('input', { type: 'checkbox', checked: sel.has(x.id), onchange: (e) => { e.target.checked ? sel.add(x.id) : sel.delete(x.id); upd(); } }),
+        h('div', { class: 'vd' }, [h('div', {}, [h('span', { class: 'vk ' + TAG[x.state][1] }, TAG[x.state][0]), ' ', h('b', {}, x.what)]),
+          x.details.length ? h('ul', { class: 'vd-det' }, x.details.map((t) => h('li', {}, t))) : null,
+          x.words ? h('div', { class: 'vd-words' }, x.words.map((w) => (w.t === '=' ? document.createTextNode(w.s) : h(w.t === '+' ? 'ins' : 'del', {}, w.s)))) : null])]))]))
+        : [h('div', { class: 'vh-empty' }, items.length ? 'Nenhum item com esse filtro.' : 'O book atual não perdeu nem mudou nada que esteja nesta versão.')]));
+      upd();
+    };
+    const allBtn = h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => { const l = shown(), on = !l.every((x) => sel.has(x.id)); l.forEach((x) => (on ? sel.add(x.id) : sel.delete(x.id))); draw(); } }, 'Marcar todos');
+    const cnt = (s) => items.filter((x) => x.state === s).length;
+    const copyBox = h('div', { class: 'vr-copy', hidden: true }, [h('span', {}, 'Blocos alterados:'), h('div', { class: 'cprow' }, BT.ui.opt.radios([[false, 'Trocar o atual pelo da versão'], [true, 'Manter o atual e trazer o da versão logo abaixo']], copy, (x) => { copy = x; }, 'vr-copy'))]);
+    const m = BT.ui.modal.open({ title: `🧩 Recuperar itens: ${v.label || when(v.at)}`, size: 'lg', body: [
+      h('p', { class: 'muted', style: { margin: '0 0 10px', lineHeight: '1.55' } }, 'Marque o que volta desta versão. O que você não marcar fica como está hoje. No texto, em verde o que volta e riscado o que sai.'),
+      h('div', { class: 'vr-bar' }, [h('input', { class: 'inp', type: 'search', placeholder: '🔎 Buscar por seção, bloco ou texto', 'aria-label': 'Buscar item', oninput: (e) => { q = e.target.value; draw(); } }),
+        h('select', { class: 'inp', 'aria-label': 'Mostrar', onchange: (e) => { only = e.target.value; draw(); } }, [['', `Tudo (${items.length})`], ['deleted', `Só excluídos (${cnt('deleted')})`], ['changed', `Só alterados (${cnt('changed')})`]].map(([k, l]) => h('option', { value: k }, l))), allBtn]),
+      list, copyBox],
+      footer: [h('span', { class: 'spacer' }), h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Cancelar'), btn] });
+    draw();
+    async function go() {
+      if (key() !== book || S().readOnly) return BT.ui.toast('O book aberto mudou ou está só para leitura. Abra a versão de novo.', { type: 'err' });
+      btn.disabled = true;
+      try {
+        await BT.api.saveVersion(book, { kind: 'restore', label: `Antes de recuperar ${sel.size} ${sel.size === 1 ? 'item' : 'itens'} de ${nameOf(v)}`.slice(0, 120), author: author() });
+        let done = 0;
+        S().commit((st) => { done = BT.bookRecover.apply(st, old, sel, { copy }); }, 'version');
+        await S().saveNow();
+        m.close(); if (listModal) listModal.close();
+        BT.ui.toast(`${done} ${done === 1 ? 'item recuperado' : 'itens recuperados'} ✓${keeps ? '' : ' (o histórico está desligado: só o Desfazer volta atrás)'}`, { type: 'ok', ms: 8000, action: () => BT.history.undo() });
+      } catch (e) { BT.ui.toast('Não foi possível recuperar: ' + e.message, { type: 'err' }); upd(); }
+    }
+  }
+
   /** Troca o conteúdo do book aberto (a tela aberta, o GUID e a data de criação continuam). */
   function applyState(src) {
     const fresh = current(src);
@@ -190,5 +240,5 @@
     if (r && r !== 'cover' && !S().findSection(r)) BT.editor.router.go('cover');
   }
 
-  BT.editor.versions = { open, saveNamed, showDiff, applyState };
+  BT.editor.versions = { open, saveNamed, showDiff, applyState, recover };
 })(window.BT);

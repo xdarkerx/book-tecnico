@@ -105,6 +105,7 @@
     const go = async () => {
       if (!sel.size) return BT.ui.toast('Selecione ao menos uma seção com conteúdo.', { type: 'err' });
       if (isDeck(format) && !DECK_PARTS.some(([k]) => deckOpts[k])) return BT.ui.toast('Marque ao menos um tipo de conteúdo da apresentação.', { type: 'err' });
+      if (BT.editor.review && !(await BT.editor.review.exportAllowed())) return;
       m.close();
       try {
         if (format === 'pdf') BT.exporters.pdf(st, sel);

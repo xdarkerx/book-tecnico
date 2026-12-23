@@ -49,6 +49,20 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
   const html = C.render({ data: { prev: { label: '10/2026', metrics: prev }, showChart: false } }, { state: book(['srv-a', 'srv-c', 'srv-d', 'srv-e']) });
   assert.ok(/Onde \/ o que compara/.test(html) && /Entraram \(2\): srv-d, srv-e/.test(html) && /Saíram \(1\): srv-b/.test(html)); ok('comparativo mensal: tabela do book com "Onde / o que compara" e a lista do que entrou e saiu');
 
+  { // verde/vermelho: aumentar alerta, falha ou custo é ruim; aumentar o que foi corrigido é bom
+    const row = (label, a, b) => ({ label, prev: a, cur: b }), rowsM = [row('Alertas', 5, 9), row('Servidores', 5, 9), row('Falhas de backup', 9, 5), row('Vulnerabilidades corrigidas', 1, 2), row('Custo', 1, 2), row('Zero', 0, 4), row('Igual', 3, 3)];
+    const cr = BT.blocks.compareRows({ prev: { label: '10/2026', metrics: {} }, manual: rowsM }, { groups: [], meta: {} });
+    assert.deepStrictEqual(J(cr.rows.map((r) => r.tone)), ['bad', 'good', 'good', 'good', 'bad', 'good', 'flat']);
+    const by = BT.blocks.compareRows({ order: 'change', tones: 'flat', prev: { label: 'x', metrics: {} }, manual: rowsM }, { groups: [], meta: {} }).rows;
+    assert.deepStrictEqual(J([by[0].label, by[by.length - 1].label, by.every((r) => r.tone === 'flat')]), ['Zero', 'Igual', true]);
+    const pk = { tone: { 'tbl:x': 'down' }, tones: 'flat', prev: { label: 'x', metrics: {} }, manual: [Object.assign(row('Alertas', 5, 9), { tone: 'up' }), Object.assign(row('Servidores', 5, 9), { tone: 'down' }), Object.assign(row('Hosts', 5, 9), { tone: 'flat' }), row('Links', 5, 9)] };
+    assert.deepStrictEqual(J(BT.blocks.compareRows(pk, { groups: [], meta: {} }).rows.map((r) => r.tone)), ['good', 'bad', 'flat', 'flat']); ok('comparativo mensal: a cor escolhida na linha vem antes do automático e de "uma cor só"');
+    const tb = (n) => ({ meta: { mes: '11', ano: '2026' }, groups: [{ title: 'OCI', sections: [{ title: 'Srv', blocks: [{ type: 'table', data: { title: 'VMs', columns: ['Host'], rows: Array.from({ length: n }, (_, i) => ['h' + i]) } }] }] }] });
+    const sy = { tone: { 'tbl:OCI/Srv/VMs': 'down' }, prev: { label: '10/2026', metrics: J(C.metricsOf(tb(2))) } };
+    assert.deepStrictEqual([3, 9, 1].map((n) => BT.blocks.compareRows(sy, tb(n)).rows[0].tone), ['bad', 'bad', 'good']); ok('comparativo mensal: a cor escolhida na métrica continua valendo quando a sincronização troca os dados');
+    assert.ok(/1\.464/.test(C.render({ data: { prev: { label: 'x', metrics: {} }, showChart: false, manual: [row('Hosts', 1420, 1464)] } }, { state: { groups: [], meta: {} } }))); ok('comparativo mensal: cor pelo sentido da mudança, maior mudança primeiro e milhar com ponto');
+  }
+
   // campos adicionais: contas sobre as planilhas, calculadas nos dois books
   assert.deepStrictEqual(J(['100 GB', '2 TB', '1,5 TB', '512 MB', '42', '', 'abc'].map((x) => C.numOf(x))), [100, 2000, 1500, 0.512, 42, null, null]);
   const vms = (list) => ({ groups: [{ title: 'OCI', sections: [{ title: 'Servidores', blocks: [{ type: 'table', data: { title: 'VMs', columns: [{ name: 'Hostname' }, { name: 'Status' }, { name: 'SO' }, { name: 'Disco' }, { name: 'Compartimento' }],
@@ -188,7 +202,7 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
 
 // ── Painéis de storage e backup (js/blocks/infra-panel.js) ──
 {
-  load('providers.js', 'data'); load('badges.js', 'data'); load('table.js'); load('infra-panel.js');
+  load('providers.js', 'data'); load('badges.js', 'data'); load('table.js'); load('panel-styles.js'); load('infra-panel.js'); load('panels-extra.js');
   const I = B.infra;
   assert.deepStrictEqual([I.toGB('24,16 TB'), I.toGB('797,8 GB'), I.toGB('1.234,5 GB'), I.toGB('512 MB'), I.toGB('120 GB'), I.toGB('')], [24160, 797.8, 1234.5, 0.512, 120, 0]); ok('painéis: tamanhos "24,16 TB" / "1.234,5 GB" / "512 MB" em GB');
   // Object Storage: só os buckets entram (volumes não), agrupados por compartimento
@@ -207,6 +221,7 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
     { Item: 'pol-a', 'Situação': 'Política ativa', 'Frequência': 'Diário 22h (incremental); Mensal 01h (completo)', 'Região': 'sa-saopaulo-1', Compartimento: 'PRD' },
     { Item: 'pol-b', 'Situação': 'Política ativa', 'Frequência': 'Diário 23h (incremental)', 'Região': 'sa-saopaulo-1', Compartimento: 'PRD' },
     { Item: 'pol-c', 'Situação': 'Política ativa', 'Frequência': 'Semanal 02h (incremental)', 'Região': 'sa-saopaulo-1', Compartimento: 'HML' }], 'oci', { mes: '10', ano: '2026' });
+  bk.look = 'classico';
   const bkHtml = defs['backup-panel'].render({ data: bk }, { target: 'preview' });
   assert.ok(/BACKUP — OCI/.test(bkHtml) && /OUTUBRO\/2026/.test(bkHtml) && /<b>3 políticas personalizadas<\/b> em <b>2 compartimentos<\/b>, com <b>4 agendamentos<\/b>: <b>3 incrementais<\/b> e <b>1 Full<\/b>/.test(bkHtml) && /Gold, Silver e Bronze/.test(bkHtml), 'backup');
   ok('painéis: Backup por compartimento (políticas, incrementais, full e resumo)');
@@ -283,7 +298,7 @@ vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'editor', 't
     BT.store = { state }; // isEmpty (book) não recebe ctx: usa o book aberto
     const mapB = FT.autoMap(FT.FROM['backup-panel'].fields, bkT.data.columns);
     assert.deepStrictEqual([mapB.item, mapB.group, mapB.status, mapB.freq], [0, 2, 1, 3]); ok('painel pela planilha: reconhece as colunas (Item, Ferramenta como grupo, Situação, Frequência)');
-    const bkB = { type: 'backup-panel', data: { show: {}, policies: [], jobs: [], fromTable: { block: 'tb1', map: mapB, provider: '' } } };
+    const bkB = { type: 'backup-panel', data: { look: 'classico', show: {}, policies: [], jobs: [], fromTable: { block: 'tb1', map: mapB, provider: '' } } };
     const txt = (x) => x.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ');
     const bh = defs['backup-panel'].render(bkB, ctx);
     assert.ok(/Backups no período 3 /.test(txt(bh)) && /Veeam/.test(bh) && /outubro.2026/i.test(bh) && !B.isEmpty(bkB), 'backup da planilha: ' + txt(bh).slice(0, 200));
@@ -620,7 +635,7 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
 
 // padrões da equipe: book novo recebe as opções; bloco com opção gravada (book copiado/antigo) fica como estava
 {
-  BT.data = BT.data || {}; load('defaults.js', 'data');
+  BT.data = BT.data || {}; load('block-defaults.js', 'data'); load('defaults.js', 'data');
   const D = BT.data.defaults;
   assert.deepStrictEqual(JSON.parse(JSON.stringify([D.import().zabbixSeverities, D.import().zabbixAllHosts, D.import().risks, D.import().backupMode])), [[5, 4], false, ['critica', 'alta'], 'policies']); ok('padrões de fábrica: Zabbix só Desastre e Alta, sem servidores sem alerta, riscos Crítica e Alta, backup só políticas');
   const st = { groups: [{ sections: [{ blocks: [{ type: 'compare', data: { hideUnchanged: false } }, { type: 'score', data: {} }, { type: 'score', data: { show: { alerts: true } } }, { type: 'topology', data: { style: 'detailed' } }] }] }] };
@@ -630,6 +645,20 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   ok('book novo: comparativo oculta itens sem mudança, Cloud Security só com recomendações (alertas desligados), topologia hierárquica');
   D.load({ blockDefaults: { topologyStyle: 'detailed', scoreShow: { alerts: true } }, importDefaults: { backupMode: 'both' } });
   assert.deepStrictEqual([D.blocks().topologyStyle, D.blocks().scoreShow.alerts, D.blocks().scoreShow.recs, D.import().backupMode, D.import().zabbixSeverities.length], ['detailed', true, true, 'both', 2]); ok('padrão da equipe salvo nas configurações substitui o de fábrica (o resto continua)');
+  // indicadores, comparativo e governança: usuário > equipe > fábrica
+  const J2 = (x) => JSON.parse(JSON.stringify(x)), B = BT.data.blockDefaults, PS = BT.blocks.panelStyles;
+  assert.deepStrictEqual(J2([B.LOOKS, B.ACCENTS]), J2([PS.LOOKS.map((x) => x[0]), PS.ACCENTS.map((x) => x[0])])); ok('padrões: a lista de estilos e cores é a mesma dos painéis');
+  D.load({ blockDefaults: { panelLook: 'mosaico', panelOwn: { 'vm-panel': { look: 'noturno', accent: 'verde' }, xpto: { look: 'noturno' } }, compare: { showChart: true }, cover: { governanca: { codigo: 'EQ-1' } } } });
+  const vm = BT.blocks.get('vm-panel').create(), bk = BT.blocks.get('backup-panel').create(), cp = BT.blocks.get('compare').create();
+  assert.deepStrictEqual(J2([vm.look, vm.accent, bk.look, bk.accent, cp.look, cp.showChart, cp.showTable, cp.hideUnchanged, D.blocks().panelOwn.xpto]), J2(['noturno', 'verde', 'mosaico', undefined, 'mosaico', true, true, true, undefined])); ok('painel novo entra com o estilo e a cor do padrão da equipe (geral ou o do painel)');
+  const auth = BT.auth; BT.auth = Object.assign({}, auth, { myBookDefaults: () => ({ panelLook: 'executivo', topologyStyle: 'compact' }) });
+  assert.deepStrictEqual(J2([D.lookFor('backup-panel'), D.lookFor('vm-panel').look, D.blocks().compare.showChart, D.topologyFor()]), [{ look: 'executivo' }, 'noturno', true, { style: 'compact', styleByUser: true }]); ok('padrão do usuário vem antes do da equipe; o que ele não escolheu segue a equipe');
+  BT.auth = auth;
+  const gv = D.applyToNewBook({ meta: { governanca: {} }, groups: [] }).meta;
+  assert.deepStrictEqual([gv.governanca.codigo, gv.governanca.area, gv.governanca.versao, 'paginas' in gv.governanca], ['EQ-1', 'Governança', '1.0', false]);
+  assert.deepStrictEqual([D.coverGov({ governanca: { codigo: 'X' } }).governanca.area, D.coverGov({ govVazia: true, governanca: {} }).governanca.codigo, D.coverGov({}).governanca.codigo], [undefined, undefined, 'EQ-1']); ok('governança: já vem preenchida; a do book não é trocada e a apagada de propósito continua vazia');
+  const cl = J2(B.clean({ panelLook: 'x', panelAccent: 'azul', topologyStyle: 'zz', compare: { order: 'change', showChart: 'sim' }, cover: { governanca: { codigo: ' A ', paginas: '9', area: 5 } }, extra: 1 }));
+  assert.deepStrictEqual(cl, { panelAccent: 'azul', compare: { order: 'change' }, cover: { governanca: { codigo: 'A' } } }); ok('padrões recebidos: só chaves e valores conhecidos');
   D.load({});
 }
 // imagens e logo: um book importado não consegue injetar script pelo src (x" onerror="…)
@@ -902,7 +931,7 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
   const all = JSON.stringify(cv.items.map((i) => Object.assign({}, i, { parsed: undefined })));
   assert.ok(!all.includes('tok-secreto') && !all.includes('zbx.exemplo')); ok('sessão do original: token e URL do Zabbix nunca entram no book');
   const rp = cv.report;
-  assert.ok(rp.missing.some((x) => /Incidentes/.test(x)) && rp.missing.some((x) => /nº de páginas/.test(x)) && rp.errors.some((x) => /r-zz/.test(x)) && rp.errors.some((x) => /obs-xyz/.test(x)) && !rp.errors.some((x) => /tt-ferramentas/.test(x)));
+  assert.ok(rp.missing.some((x) => /Incidentes/.test(x)) && rp.missing.some((x) => /^Governança: .*vigência/.test(x)) && !rp.missing.some((x) => /páginas/.test(x)) && rp.errors.some((x) => /r-zz/.test(x)) && rp.errors.some((x) => /obs-xyz/.test(x)) && !rp.errors.some((x) => /tt-ferramentas/.test(x)));
   ok('sessão do original: relatório lista o que falta (incidentes, governança) e o que não foi importado (planilha/campo desconhecidos)');
   // ── escala do Security Score ──
   {
@@ -981,7 +1010,7 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     assert.strictEqual(sh.kpis.length, 5);
     assert.strictEqual(D.summarize({ title: 'x' }, [{ type: 'vm-panel', data: { show: {}, vms: [] } }], ctx0).kpis.length, 0, 'painel vazio não vira indicadores zerados'); assert.ok(sh.insights.some((i) => i.tone === 'risk' && /nas1/.test(i.title)));
     const two = D.summarize({ title: 'Storage' }, [bkp, { type: 'storage-health', data: { show: {}, devices: [{ name: 'nas1', pct: 50 }] } }], ctx0);
-    assert.deepStrictEqual(J([two.kpis.map((k) => k.label), two.extra.length, two.extra[0].title, two.extra[0].kpis.length]), [['Políticas configuradas', 'Agendamentos'], 1, 'NAS / SAN — Resumo', 5]);
+    assert.deepStrictEqual(J([two.kpis.map((k) => k.label), two.extra.length, two.extra[0].title, two.extra[0].kpis.length]), [['Políticas configuradas', 'Agendamentos'], 1, 'NAS / SAN — Resumo', 4]);
     ok('apresentação: painéis (backup, NAS…) mostram os mesmos indicadores, distribuição e resumo do book');
     // operações: os itens de Incidentes / Melhorias / Próximos passos são listados (com selo de status)
     const ops = (title, cols, rows) => D.summarize({ title }, [{ type: 'table', data: { columns: cols.map((name) => ({ name })), rows } }], ctx0);
@@ -1093,7 +1122,7 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     W.blocks = { get: () => null };
     W.core = { utils: { clone: (x) => JSON.parse(JSON.stringify(x)), remapBlockRefs: () => {} } };
     const run = (f) => vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'core', f), 'utf8'), ctx);
-    run('book-history.js'); run('book-diff.js'); run('store.js'); run('history.js');
+    run('book-history.js'); run('book-diff.js'); run('book-recover.js'); run('store.js'); run('history.js');
     const D = W.bookDiff;
     const v1 = { meta: { cliente: 'Acme', subtitulo: 'Mensal' }, groups: [{ id: 'g1', title: 'OCI', icon: '☁️', sections: [
       { id: 's1', title: 'Servidores', icon: '🖥', blocks: [{ id: 'b1', type: 'text', data: { title: '', html: '<p>O ambiente teve 3 incidentes no mês.</p>' } },
@@ -1156,6 +1185,37 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     const a1 = H._snap(null); const a2 = H._snap(a1);
     assert.ok(a1.blocks.every((x, i) => x === a2.blocks[i]) && H._same(a1, a2)); ok('desfazer: blocos iguais são guardados uma vez só');
 
+    { // recuperar itens escolhidos de uma versão
+      const P = W.bookRecover, cl = (x) => JSON.parse(JSON.stringify(x)), T = (id, t) => ({ id, type: 'text', data: { title: '', html: '<p>' + t + '</p>' } });
+      const old = { meta: { cliente: 'A', mes: '11', subtitulo: 'Velho' }, groups: [
+        { id: 'g1', title: 'Um', sections: [{ id: 's1', title: 'S1', blocks: [T('a', 'aa'), T('b', 'bb'), T('c', 'cc')] }, { id: 's2', title: 'S2', blocks: [T('d', 'dd')] }] },
+        { id: 'g2', title: 'Dois', sections: [{ id: 's3', title: 'S3', blocks: [T('e', 'ee'), { id: 'gr', type: 'grid', data: { cells: [[T('x', 'xx')], [T('y', 'yy')]] } }] }] }] };
+      const now = cl(old); now.meta = { cliente: 'A', mes: '12', subtitulo: 'Novo' };
+      const s1 = now.groups[0].sections[0]; s1.blocks = [cl(old.groups[0].sections[0].blocks[0]), T('c', 'mudou'), T('n', 'novo')]; // b excluído, c alterado, n novo
+      now.groups[0].sections.pop();   // S2 excluída
+      s1.blocks.push(now.groups[1].sections[0].blocks[0]); now.groups.pop(); // menu Dois excluído, mas o bloco "e" foi movido antes
+      const before = cl(now), items = P.plan(old, now);
+      assert.deepStrictEqual(cl(items.map((x) => x.id + ':' + x.state).sort()), ['block:b:deleted', 'block:c:changed', 'group:g2:deleted', 'meta:subtitulo:changed', 'section:s2:deleted']);
+      assert.deepStrictEqual(cl(now), before); ok('recuperar itens: lista o excluído e o alterado (mês, cliente e o que é novo ficam de fora)');
+      const r1 = cl(now); assert.strictEqual(P.apply(r1, old, ['block:b'], {}), 1);
+      assert.deepStrictEqual([cl(r1.groups[0].sections[0].blocks.map((b) => b.id)), r1.groups.length, r1.meta.subtitulo], [['a', 'b', 'c', 'n', 'e'], 1, 'Novo']); ok('recuperar itens: o bloco volta para o lugar de antes e o resto não muda');
+      const r2 = cl(now); P.apply(r2, old, ['block:c'], { copy: true });
+      const l2 = r2.groups[0].sections[0].blocks; assert.deepStrictEqual([l2.length, l2[1].data.html, l2[2].data.html, l2[2].id !== 'c'], [5, '<p>mudou</p>', '<p>cc</p>', true]); ok('recuperar itens: manter o atual e trazer o da versão como bloco novo');
+      const r3 = cl(now); assert.strictEqual(P.apply(r3, old, items.map((x) => x.id), {}), 5);
+      const ids = []; const each = (l) => l.forEach((b) => { ids.push(b.id); if (b.type === 'grid') b.data.cells.forEach(each); }); r3.groups.forEach((g) => g.sections.forEach((s) => each(s.blocks)));
+      assert.deepStrictEqual([ids.length, new Set(ids).size, r3.groups.map((g) => g.id), r3.groups[0].sections.map((s) => s.id), r3.meta], [9, 9, ['g1', 'g2'], ['s1', 's2'], { cliente: 'A', mes: '12', subtitulo: 'Velho' }]); ok('recuperar itens: menu e seção inteiros voltam sem repetir bloco que foi movido');
+      assert.strictEqual(P.plan(old, old).length, 0); assert.ok(P.plan({ meta: null, groups: [null, { id: 'q' }] }, now).length === 1); ok('recuperar itens: versões iguais ou incompletas não quebram');
+    }
+    { // limites por cliente
+      const Rr = W.bookHistory, D1 = 86400000;
+      assert.deepStrictEqual([Rr.due([{ kind: 'auto', at: 0 }], 60 * 60000 - 1, 0, { every: 60 }), Rr.due([{ kind: 'auto', at: 0 }], 60 * 60000, 0, { every: 60 }), Rr.prune([{ kind: 'auto', at: 0 }], 100 * D1, { days: 180 }).drop.length], [false, true, 0]); ok('versões: intervalo e validade escolhidos por cliente');
+    }
+
+    { // aprovado e editado depois: só conta o que a pessoa escreve
+      const Rr = W.bookHistory, bk = (x, o) => Object.assign({ meta: { cliente: 'A' }, groups: [Object.assign({ id: 'g', sections: [{ id: 's', blocks: [{ id: 'c', type: 'compare', data: { t: x, prev: { fetchedAt: o ? 2 : 1 } } }] }] }, o ? { collapsed: true } : {})] }, o ? { createdAt: 5, guid: 'z' } : {});
+      assert.deepStrictEqual([Rr.editFp(bk('a')) === Rr.editFp(bk('a', true)), Rr.editFp(bk('a')) === Rr.editFp(bk('b'))], [true, false]); ok('revisão: recolher menu e reabrir o book não contam como edição depois de aprovado');
+    }
+
     // regras da revisão com login: autor x administrador
     const R = W.bookHistory;
     let rd = R.applyReview(null, { op: 'add', sec: 's1', text: 'oi' }, { id: 'u1', name: 'Ana' });
@@ -1165,6 +1225,11 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     rd = R.applyReview(rd, { op: 'reply', id, text: 'ok' }, { id: 'u2', name: 'Bia' });
     rd = R.applyReview(rd, { op: 'delete', id }, { id: 'u3', name: 'Adm', admin: true });
     assert.strictEqual(R.openCount(rd), 0); ok('revisão: com login, mesmo nome não basta para editar/excluir; administrador exclui');
+  }
+  {
+    const U = {}; vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'core', 'utils.js'), 'utf8').match(/  U\.csvCell = [\s\S]*?\n  \};/)[0], { U });
+    assert.deepStrictEqual(['=1+1', '@x', '+cmd', '-abc', '-12,5', '+55 (11) 99999-0000', 'a"b', null, 0].map((x) => U.csvCell(x)),
+      ['"\'=1+1"', '"\'@x"', '"\'+cmd"', '"\'-abc"', '"-12,5"', '"+55 (11) 99999-0000"', '"a""b"', '""', '"0"']); ok('CSV: texto que viraria fórmula no Excel sai como texto; números e telefones ficam como estão');
   }
   console.log(`\n${passed} testes do front ok`);
 })().catch((e) => { console.error(e); process.exit(1); });

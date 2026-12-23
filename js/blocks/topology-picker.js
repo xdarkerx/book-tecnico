@@ -29,17 +29,12 @@
   async function fromLink(d, url) {
     url = String(url || '').trim(); if (!url) return null;
     try {
-      let src;
-      if (BT.api && BT.api.fetchImage) src = (await BT.api.fetchImage(url)).src;
-      else { // sem servidor: o navegador tenta baixar (só funciona se o site permitir — CORS)
-        const r = await fetch(url); if (!r.ok) throw new Error('O site respondeu ' + r.status);
-        src = await BT.core.utils.readAsDataURL(await r.blob());
-      }
+      const src = await BT.core.utils.imageFromUrl(url);
       const ic = await addIcon(d, src, decodeURIComponent(url.split(/[?#]/)[0].split('/').pop() || 'Ícone'));
       if (ic) BT.ui.toast('Ícone importado e guardado no book ✓', { type: 'ok' });
       return ic;
     } catch (err) {
-      BT.ui.toast('Não consegui baixar a imagem: ' + (err.message || err) + (BT.api && BT.api.fetchImage ? '' : ' — baixe o arquivo e use "Enviar imagem".'));
+      BT.ui.toast('Não consegui baixar a imagem: ' + (err.message || err));
       return null;
     }
   }
@@ -114,32 +109,49 @@
     return m;
   }
 
-  /** Lista de marcar com busca: items [{ id, label, sub, on }] · onToggle(id, ligado) · onAll(ligado). */
-  function checklist({ title, items, onToggle, onAll, empty = 'Nada para mostrar.' }) {
+  /** Lista de marcar com busca: items [{ id, label, sub, on }] · onToggle(id, ligado) · onAll(ligado) ·
+   *  onMany(ids, ligado): vários de uma vez (sem ele, chama onToggle em cada) · visible(item): esconde itens da lista sem mudar a marcação.
+   *  Devolve o elemento; .refresh() redesenha (ex.: quando a regra de visible muda). */
+  function checklist({ title, items, onToggle, onAll, onMany, visible = () => true, where = 'no desenho', all = 'Todas', none = 'Nenhuma', placeholder = '🔎 Filtrar…', empty = 'Nada para mostrar.' }) {
+    const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const tip = (on) => (on ? `Clique para esconder ${where}` : `Clique para mostrar ${where}`);
     const box = h('div', { class: 'tchk' });
     let q = '';
     const head = h('div', { class: 'tchk-hd' });
     const list = h('div', { class: 'tchk-list' });
-    const search = h('input', { class: 'inp inp-sm', type: 'search', placeholder: '🔎 Filtrar…', oninput: (e) => { q = e.target.value.trim().toLowerCase(); drawList(); } });
+    const search = h('input', { class: 'inp inp-sm', type: 'search', placeholder, 'aria-label': `Filtrar: ${title}`, oninput: (e) => { q = norm(e.target.value); drawList(); } });
     function drawHead() {
-      const on = items.filter((i) => i.on).length;
+      const seen = items.filter(visible), on = seen.filter((i) => i.on).length;
       head.replaceChildren(...[ // replaceChildren escreve "null": tira os vazios antes
-        h('b', {}, title), h('span', { class: 'tchk-count' + (on < items.length ? ' part' : '') }, `${on} de ${items.length} no desenho`),
+        h('b', {}, title), h('span', { class: 'tchk-count' + (on < seen.length ? ' part' : '') }, `${on} de ${seen.length} ${where}`),
         h('span', { class: 'grow' }),
         items.length > 6 ? search : null,
-        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { items.forEach((i) => (i.on = true)); onAll(true); drawHead(); drawList(); } }, 'Todas'),
-        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { items.forEach((i) => (i.on = false)); onAll(false); drawHead(); drawList(); } }, 'Nenhuma')].filter(Boolean));
+        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', title: 'Com um filtro digitado, vale só para as que aparecem na lista', onclick: () => setAll(true) }, all),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', title: 'Com um filtro digitado, vale só para as que aparecem na lista', onclick: () => setAll(false) }, none)].filter(Boolean));
+    }
+    const match = (i) => visible(i) && (!q || norm(i.label + ' ' + (i.sub || '')).includes(q));
+    function setAll(on) {
+      if (q) {
+        const ch = items.filter((i) => match(i) && !!i.on !== on); ch.forEach((i) => { i.on = on; });
+        if (onMany) onMany(ch.map((i) => i.id), on); else ch.forEach((i) => onToggle(i.id, on));
+      }
+      else { items.forEach((i) => (i.on = on)); onAll(on); }
+      drawHead(); drawList();
     }
     function drawList() {
-      const shown = items.filter((i) => !q || (i.label + ' ' + (i.sub || '')).toLowerCase().includes(q));
+      const shown = items.filter(match);
       list.replaceChildren(...(shown.length ? shown.map((i) => h('button', {
-        type: 'button', class: 'tchk-it' + (i.on ? ' on' : ''), 'aria-pressed': String(!!i.on), title: i.on ? 'Clique para esconder do desenho' : 'Clique para mostrar no desenho',
-        onclick: () => { i.on = !i.on; onToggle(i.id, i.on); drawHead(); drawList(); }
+        type: 'button', class: 'tchk-it' + (i.on ? ' on' : ''), 'aria-pressed': String(!!i.on), title: `${i.label}\n${tip(i.on)}`,
+        onclick: (e) => { // muda só este item: redesenhar a lista perderia o foco do teclado e a rolagem
+          const el = e.currentTarget; i.on = !i.on; onToggle(i.id, i.on); drawHead();
+          el.classList.toggle('on', i.on); el.setAttribute('aria-pressed', String(i.on)); el.title = `${i.label}\n${tip(i.on)}`; el.firstElementChild.textContent = i.on ? '✓' : '';
+        }
       }, [h('span', { class: 'tchk-box' }, i.on ? '✓' : ''), h('span', { class: 'tchk-l' }, i.label), i.sub ? h('span', { class: 'tchk-sub' }, i.sub) : null]))
         : [h('div', { class: 'muted', style: { fontSize: '12px', padding: '6px' } }, q ? 'Nada com esse filtro.' : empty)]));
     }
     drawHead(); drawList();
     box.append(head, list);
+    box.refresh = () => { drawHead(); drawList(); };
     return box;
   }
 

@@ -57,7 +57,7 @@
       setTimeout(() => { const el = root.querySelector(`.grid-child[data-bid="${child.id}"] input, .grid-child[data-bid="${child.id}"] .rt`); if (el) el.focus(); }, 40);
     }
     function typeMenu(e, col) {
-      BT.ui.contextMenu(e.clientX, e.clientY, BT.blocks.list().filter((x) => !NOT_INSIDE.has(x.type)).map((x) => ({ label: `${x.icon}  ${x.label}`, onClick: () => addChild(col, x.type) })));
+      BT.editor.palette.pick((type) => addChild(col, type), { title: '＋ Adicionar bloco nesta coluna', skip: NOT_INSIDE });
     }
     function move(col, i, toCol, toI) {
       const [b] = d.cells[col].splice(i, 1);

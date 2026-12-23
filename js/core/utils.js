@@ -55,6 +55,13 @@
 
   U.slug = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'book';
 
+  /** Célula de CSV para o Excel: entre aspas e sem virar fórmula (texto vindo de fora que começa com = @ + -). Números ficam como estão. */
+  U.csvCell = (v) => {
+    let s = v == null ? '' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+    if (/^[=@\t\r]/.test(s) || (/^[+-]./.test(s) && !/^[+-][\d\s.,%()-]+$/.test(s))) s = "'" + s;
+    return '"' + s.replace(/"/g, '""') + '"';
+  };
+
   /** Baixa um Blob/string como arquivo. */
   U.download = (content, filename, mime = 'application/octet-stream') => {
     const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
@@ -87,6 +94,19 @@
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
   });
+
+  /** Baixa a imagem de um link e devolve um data: URL (fica guardada no book). Quem baixa é o servidor; sem servidor, o
+   *  navegador tenta (só funciona se o site permitir). */
+  U.imageFromUrl = async (url) => {
+    url = String(url || '').trim();
+    if (!/^https?:\/\//i.test(url)) throw new Error('Use um link http:// ou https://.');
+    if (BT.api && BT.api.fetchImage) return (await BT.api.fetchImage(url)).src;
+    let blob;
+    try { const r = await fetch(url); if (!r.ok) throw new Error('O site respondeu ' + r.status + '.'); blob = await r.blob(); }
+    catch (e) { throw new Error((/^O site/.test(e.message) ? e.message : 'O site não deixa o navegador baixar esta imagem.') + ' Baixe o arquivo e envie do computador.'); }
+    if (!/^image\//i.test(blob.type)) throw new Error('O link não é uma imagem.');
+    return U.readAsDataURL(blob);
+  };
 
   /** Blocos copiados com ids novos: gráficos, painéis e indicadores continuam ligados à planilha copiada. map: { idAntigo: idNovo } */
   U.remapBlockRefs = (blocks, map) => blocks.forEach((b) => {

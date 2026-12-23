@@ -36,7 +36,7 @@
 :root[data-theme="light"]{
   --bg:#f3f4fa; --sf:#ffffff; --sf2:#f6f7fc; --sf3:#eceef9; --sf4:#e1e4f4;
   --bd:#e0e3ef; --bd2:#cdd2e6; --tx:#171c37; --tx2:#3f4566; --mt:#5f6788;
-  --sky:#1a6f9a; --ok:#008a68; --warn:#9a6c00; --pink:#b8305f;
+  --sky:#1a6f9a; --ok:#00775a; --warn:#9a6c00; --pink:#b8305f;
   --shadow:0 18px 50px rgba(23,28,55,.16);
   --shadow-sm:0 8px 24px rgba(23,28,55,.10);
   --p-tx:#5E3FE1; --tx-strong:#171c37; --label:#1a6f9a;

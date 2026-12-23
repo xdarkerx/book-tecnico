@@ -55,7 +55,7 @@
     }
   };
 
-  const PANEL_DATA = { 'vm-panel': ['vms'], 'object-storage': ['buckets'], 'backup-panel': ['policies', 'jobs'], 'storage-health': ['devices'] };
+  const PANEL_DATA = { 'vm-panel': ['vms'], 'object-storage': ['buckets'], 'backup-panel': ['policies', 'jobs'], 'storage-health': ['devices'], 'security-panel': ['items'], 'network-panel': ['nets'], 'indicator-panel': ['rows'] };
   /** Tira do bloco os números do mês (o título, as opções e o texto escrito à mão ficam). */
   function clearData(b, s) {
     const d = b.data || {};
@@ -91,7 +91,8 @@
     },
     async save(id, st) {
       st.savedAt = Date.now();
-      await BT.api.saveBook(id, st);
+      const r = await BT.api.saveBook(id, st);
+      if (r && r.reviewReopened) BT.emit('review:reopened', id); // aprovado e editado depois (regra do cliente)
       try { const bk = JSON.parse(localStorage.getItem(BACKUP) || 'null'); if (bk && bk.id === id) localStorage.removeItem(BACKUP); } catch (e) {}
     },
     backupNow(id, st) {
@@ -130,6 +131,7 @@
         clearData(b, s);
       }); }); });
       BT.core.utils.remapBlockRefs(st.groups.flatMap((g) => g.sections.flatMap((s) => BT.blocks.deep(s.blocks))), ids);
+      if (st.meta && BT.data.defaults) BT.data.defaults.coverGov(st.meta); // original sem governança: a cópia já vem preenchida
       st.ui = { route: 'cover' };
       return st;
     }

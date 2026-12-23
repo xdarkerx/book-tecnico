@@ -14,7 +14,7 @@
   .sb{transition:width .18s ease,min-width .18s ease}
   .app.sb-mini .sb{width:58px;min-width:58px;overflow:hidden}
   .app.sb-mini .sb-top{flex-direction:column;padding:14px 0 10px;gap:10px}
-  .app.sb-mini .sb-brand{display:none}
+  .app.sb-mini .sb-brand,.app.sb-mini:not(.sb-peek) .sb-find{display:none}
   .app.sb-mini .sb-mark{display:block}
   .app.sb-mini .ni{padding:8px 0;justify-content:center;gap:0}
   .app.sb-mini .ni .ic{font-size:15px;width:auto}

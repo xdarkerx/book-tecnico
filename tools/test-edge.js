@@ -203,6 +203,22 @@ async function main() {
   const td = (await call('GET', '/api/settings', undefined, { cookie: adm })).data.defaults;
   assert.deepStrictEqual([td.importDefaults.backupMode, td.blockDefaults.topologyStyle, td.comparativo], ['jobs', 'detailed', false]); ok('padrões da equipe: só o administrador altera (o usuário comum não sobrescreve)');
 
+  // indicadores e capa: do usuário, só valores válidos; "voltar ao padrão" apaga
+  const bd = (await call('PUT', '/api/auth/prefs', { bookDefaults: { panelLook: 'noturno', panelAccent: 'rosa', cover: { governanca: { codigo: 'B-1', paginas: '3' } }, lixo: 1 } }, { cookie: bia })).data.prefs;
+  assert.deepStrictEqual(bd.bookDefaults, { panelLook: 'noturno', cover: { governanca: { codigo: 'B-1' } } });
+  assert.ok(bd.bookDefaults && !(await call('GET', '/api/auth/me', undefined, { cookie: adm })).data.user.prefs.bookDefaults);
+  await call('PUT', '/api/auth/prefs', { bookDefaults: null }, { cookie: bia });
+  assert.ok(!(await call('GET', '/api/auth/me', undefined, { cookie: bia })).data.user.prefs.bookDefaults); ok('indicadores e capa: padrão de cada usuário, só valores válidos, e dá para voltar ao da equipe');
+  // histórico e revisão da equipe: valem para quem não tem escolha própria; só o administrador muda
+  await call('PUT', '/api/settings', { defaults: { clientDefaults: { versions: true, versionsCfg: { auto: 60, days: 99999 }, reviewCfg: { approve: 'admin', exporting: 'xx' } } } }, { cookie: adm });
+  await call('PUT', '/api/settings', { defaults: { clientDefaults: { versions: false } } }, { cookie: bia });
+  const co = async (c) => (await call('GET', '/api/client/options?cliente=' + c, undefined, { cookie: adm })).data;
+  let o1 = await co('novo-xyz'); assert.deepStrictEqual([o1.versions, o1.review, o1.versionsCfg.auto, o1.versionsCfg.days, o1.reviewCfg.approve, o1.reviewCfg.exporting], [true, false, 60, 730, 'admin', 'warn']);
+  await call('PUT', '/api/client/options?cliente=novo-xyz', { versions: false }, { cookie: adm }); o1 = await co('novo-xyz');
+  assert.deepStrictEqual([o1.versions, o1.versionsCfg.auto], [false, 60]); ok('histórico e revisão: cliente sem escolha própria segue a equipe; a escolha do cliente vence');
+  await call('PUT', '/api/settings', { defaults: { clientDefaults: {} } }, { cookie: adm });
+  assert.strictEqual((await co('outro-xyz')).versions, false);
+
   // ── e-mail e book automático ────────────────────────────
   assert.strictEqual((await call('PUT', '/api/mail/config', { method: 'smtp', from: 'nao-e-email' }, { cookie: adm })).status, 400); ok('e-mail: remetente inválido → 400');
   assert.strictEqual((await call('PUT', '/api/mail/config', { method: 'smtp', from: 'x@y.com' }, { cookie: bia })).status, 403); ok('e-mail: só administrador configura');
@@ -263,6 +279,17 @@ async function main() {
   assert.ok(!(await A.tick(new Date(2026, 10, 20, 9, 0), { dry: true })).includes('auto')); ok('agendamento: já gerado no mês → não repete');
   await storage.api.kvSet('automation', 'auto', Object.assign(await A.get('auto'), { last: { month: '2026-10', ok: false, tries: 3, at: Date.now() - 7200000 } }));
   assert.ok(!(await A.tick(new Date(2026, 10, 20, 9, 0), { dry: true })).includes('auto')); ok('agendamento: depois de 3 falhas para de tentar (fica o erro na tela)');
+  // próxima geração mostrada na tela: mesma regra do agendador
+  const nx = async (now, extra) => A.nextRun(Object.assign(await A.get('auto'), { last: null }, extra), await storage.api.listBooks({ cliente: 'auto' }), now);
+  const n1 = await nx(new Date(2026, 10, 2, 9, 0)); assert.deepStrictEqual([n1.at, n1.month, n1.soon], [new Date(2026, 10, 3, 7).getTime(), '2026-10', false]); ok('próxima geração: antes do dia mostra este mês');
+  const n2 = await nx(new Date(2026, 10, 20, 9, 0)); assert.deepStrictEqual([n2.month, n2.soon], ['2026-10', true]); ok('próxima geração: dia já passou e o book não saiu → avisa que sai em minutos');
+  const n3 = await nx(new Date(2026, 11, 20, 9, 0), { last: { month: '2026-11', ok: true, at: 1 } }); assert.deepStrictEqual([n3.at, n3.month], [new Date(2027, 0, 3, 7).getTime(), '2026-12']); ok('próxima geração: já gerado → mês que vem (vira o ano)');
+  assert.strictEqual((await nx(new Date(2026, 10, 2, 9, 0), { last: { month: '2026-10', ok: true, at: 1 } })).month, '2026-11'); ok('próxima geração: gerado à mão antes do dia → não promete o mesmo mês de novo');
+  assert.strictEqual(await nx(new Date(), { enabled: false }), null); assert.strictEqual((await nx(new Date(2026, 10, 2), { area: 'nao-existe' })).noBook, true); ok('próxima geração: desligada → nenhuma; área sem book → avisa');
+  const dv = (await call('GET', '/api/automation?cliente=auto&draft=1&enabled=0&day=28&hour=5&folder=/tmp/rascunho', undefined, { cookie: adm })).data, sv = await A.get('auto');
+  assert.deepStrictEqual([dv.next, dv.target, sv.enabled, sv.day, sv.folder], [null, '/tmp/rascunho', true, 3, '']); assert.ok(dv.areas.some((a) => a.slug === 'infra')); ok('book automático: a tela calcula com o rascunho sem gravar nada');
+  await A.save('auto', { area: '' }); await A.saveProfile('auto', { area: 'infra' }); await A.save('auto', { area: '' }); await A.saveProfile('auto', { area: 'infra' });
+  assert.strictEqual((await A.get('auto')).area, ''); ok('book automático: área vazia continua vazia depois de sincronizar de novo');
   await call('PUT', '/api/book' + bk('novato', 2026, 11, 'infra'), st('Novato SA', 'infra'), { cookie: adm });
   await call('PUT', '/api/automation?cliente=novato', { enabled: true, day: 3, hour: 7 }, { cookie: adm });
   assert.ok(!(await A.tick(new Date(2026, 10, 26, 9, 0), { dry: true })).includes('novato')); ok('agendamento: cliente que começou depois do mês alvo (só tem novembro) não gera outubro nem acusa falha');
@@ -285,6 +312,12 @@ async function main() {
   assert.ok(Array.isArray(lg) && lg.length <= 5000); ok('limite de registros por consulta é respeitado');
   const fl = (await call('GET', '/api/logs?kind=audit&from=' + (Date.now() + 86400000), undefined, { cookie: adm })).data;
   assert.strictEqual(fl.length, 0); ok('período no futuro → lista vazia (sem erro)');
+  { // filtros feitos antes do limite: erro antigo aparece mesmo com muitas linhas boas depois dele
+    const L = require('../server/logs');
+    await call('GET', '/api/logs?kind=inventado', undefined, { cookie: adm }); await call('GET', '/api/auth/me', undefined, { cookie: adm }); await call('GET', '/api/auth/me', undefined, { cookie: adm }); await L.flush();
+    const e1 = (await call('GET', '/api/logs?kind=http&err=1&limit=5', undefined, { cookie: adm })).data;
+    assert.ok(e1.length && e1.every((r) => Number(r.status) >= 400)); ok('logs: “só erros” filtra no servidor, antes do limite');
+  }
   const files = fs.readdirSync(path.join(DATA, 'logs'));
   assert.ok(['http', 'db', 'app', 'audit'].every((k) => files.some((f) => f.startsWith(k + '-')))); ok('os 4 tipos de log são gravados em data/logs');
   assert.ok(!fs.readFileSync(path.join(DATA, 'logs', files.find((f) => f.startsWith('http-'))), 'utf8').includes('senha-forte-1')); ok('senhas nunca aparecem no log HTTP');

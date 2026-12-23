@@ -3,20 +3,42 @@
   const h = BT.h;
   const S = () => BT.store;
   const D = BT.ui.dnd;
+  const FIND_MIN = 8; // com menos seções que isto a busca só ocuparia espaço
+  let find = '';
+  const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
   function render() {
     const tree = document.getElementById('menu-tree');
     const st = S().state;
     const route = st.ui.route;
+    const top = tree.scrollTop;
     tree.innerHTML = '';
-    st.groups.forEach((g) => tree.appendChild(groupEl(g, route)));
-    document.querySelector('.ni-cover').classList.toggle('on', route === 'cover');
+    // busca: aparece quando o book tem muitas seções; procura no nome da seção e do menu, inclusive nos menus recolhidos
+    const total = st.groups.reduce((n, g) => n + g.sections.length, 0);
+    const box = document.getElementById('sb-find');
+    if (box) { box.hidden = total < FIND_MIN && !find; }
+    const q = norm(find);
+    const hit = (g, s) => norm(s.title).includes(q) || norm(g.title).includes(q);
+    if (q) {
+      const found = st.groups.map((g) => [g, g.sections.filter((s) => hit(g, s))]).filter(([, l]) => l.length);
+      found.forEach(([g, l]) => tree.appendChild(h('div', { class: 'ng ng-found' }, [
+        h('div', { class: 'ng-hd ng-hd-flat' }, [h('span', { class: 'ng-ic' }, g.icon), h('span', { class: 'ng-title' }, g.title), h('span', { class: 'ni-count' }, String(l.length))]),
+        h('div', { class: 'ng-body' }, l.map((s) => sectionEl(g, s, route)))
+      ])));
+      if (!found.length) tree.appendChild(h('div', { class: 'sb-none' }, `Nenhuma seção com “${find.trim()}”.`));
+    } else st.groups.forEach((g) => tree.appendChild(groupEl(g, route)));
+    tree.scrollTop = top;
+    const cover = document.querySelector('.ni-cover');
+    cover.classList.toggle('on', route === 'cover');
+    if (route === 'cover') cover.setAttribute('aria-current', 'page'); else cover.removeAttribute('aria-current');
   }
 
   function groupEl(g, route) {
     const el = h('div', { class: 'ng' + (g.collapsed ? ' collapsed' : '') + (g.include === false ? ' ng-off' : ''), 'data-gid': g.id });
-    const hd = h('div', { class: 'ng-hd', draggable: 'true', title: 'Arraste para reordenar o menu' }, [
-      h('span', { class: 'ng-caret', onclick: (e) => { e.stopPropagation(); g.collapsed = !g.collapsed; S().commit(null, 'collapse'); } }, '▾'),
+    const toggle = () => { g.collapsed = !g.collapsed; S().commit(null, 'collapse'); };
+    const hd = h('div', { class: 'ng-hd', draggable: 'true', title: 'Clique para recolher ou abrir · arraste para reordenar o menu', role: 'button', tabindex: '0', 'aria-expanded': String(!g.collapsed),
+      onkeydown: (e) => { if (e.target !== hd || (e.key !== 'Enter' && e.key !== ' ')) return; e.preventDefault(); toggle(); const n = document.querySelector(`.ng[data-gid="${g.id}"] .ng-hd`); if (n) n.focus(); } }, [
+      h('span', { class: 'ng-caret', onclick: (e) => { e.stopPropagation(); toggle(); } }, '▾'),
       h('span', { class: 'ng-ic', title: g.title }, g.icon),
       h('span', { class: 'ng-title', ondblclick: () => editGroup(g) }, g.title),
       h('span', { class: 'ng-tools' }, [
@@ -24,7 +46,7 @@
         h('button', { class: 'mini-btn', title: 'Opções do menu', onclick: (e) => { e.stopPropagation(); groupMenu(g, e); } }, '⋯')
       ])
     ]);
-    hd.addEventListener('click', () => { g.collapsed = !g.collapsed; S().commit(null, 'collapse'); });
+    hd.addEventListener('click', toggle);
     hd.addEventListener('dragstart', (e) => { D.start(e, { kind: 'group', id: g.id }); el.classList.add('dragging'); });
     // soltar seção/bloco no cabeçalho do menu → vai para o fim deste menu
     hd.addEventListener('dragover', (e) => {
@@ -61,7 +83,7 @@
 
   function sectionEl(g, s, route) {
     const count = s.blocks.filter((b) => BT.blocks.isContent(b) && !BT.blocks.isEmpty(b)).length;
-    const el = h('button', { class: 'ni' + (route === s.id ? ' on' : '') + (s.include === false ? ' ni-off' : ''), 'data-sid': s.id, draggable: 'true', title: s.title }, [
+    const el = h('button', { class: 'ni' + (route === s.id ? ' on' : '') + (s.include === false ? ' ni-off' : ''), 'data-sid': s.id, draggable: 'true', title: s.title, 'aria-current': route === s.id ? 'page' : null }, [
       h('span', { class: 'ic' }, s.icon),
       h('span', { class: 'ni-lbl' }, s.title),
       count ? h('span', { class: 'ni-count', title: 'Blocos com conteúdo' }, String(count)) : null,
@@ -163,6 +185,8 @@
     ]);
   }
 
+  function clearFind() { find = ''; const i = document.getElementById('sb-search'); if (i) i.value = ''; render(); }
+
   function init() {
     const tree = document.getElementById('menu-tree');
     tree.addEventListener('dragover', (e) => {
@@ -176,11 +200,30 @@
       e.preventDefault(); D.clearLines();
       S().moveGroup(p.id, D.indexAt(tree, '.ng', e.clientY).index);
     });
+    const inp = document.getElementById('sb-search');
+    if (inp) {
+      inp.addEventListener('input', () => { find = inp.value; render(); });
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && find) { e.preventDefault(); e.stopPropagation(); clearFind(); }
+        if (e.key === 'Enter') { const first = norm(find) && tree.querySelector('.ni[data-sid]'); if (first) { e.preventDefault(); const id = first.dataset.sid; clearFind(); BT.editor.router.go(id); } }
+        if (e.key === 'ArrowDown') { const first = tree.querySelector('.ni[data-sid]'); if (first) { e.preventDefault(); first.focus(); } }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 'k' || document.querySelector('.modal-wrap')) return;
+        const app = document.getElementById('app'); if (!app || app.offsetParent === null && getComputedStyle(app).display === 'none') return;
+        if (document.getElementById('sb-find').hidden) return;
+        e.preventDefault();
+        if (app.classList.contains('sb-mini')) app.classList.add('sb-peek'); // menu recolhido: abre por cima
+        if (window.matchMedia('(max-width:900px)').matches) app.classList.add('sb-open');
+        inp.focus(); inp.select();
+      });
+    }
     document.getElementById('btn-add-group').addEventListener('click', addGroup);
     document.querySelector('.ni-cover').addEventListener('click', () => BT.editor.router.go('cover'));
     BT.on('store:structure', render);
     BT.on('store:content', BT.core.utils.debounce(render, 400));
     BT.on('route', render);
+    BT.on('session:opened', clearFind); // outro book: a busca do anterior não vale
   }
 
   BT.editor.sidebar = { init, render, addGroup, addSection, editSection, sectionMenu };

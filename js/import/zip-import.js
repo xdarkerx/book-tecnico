@@ -372,7 +372,7 @@
         if (ctx || useManifest) Object.assign(T.meta, meta);
         if (useManifest) {
           const mf = manifest.manifest || {};
-          if (mf.governanca) T.meta.governanca = Object.assign({}, T.meta.governanca, mf.governanca);
+          if (mf.governanca) T.meta.governanca = Object.assign({}, T.meta.governanca, Object.fromEntries(Object.entries(mf.governanca).filter(([k, v]) => k !== 'paginas' && v))); // vazio no arquivo não apaga o que o book já tem
           if (mf.textos && typeof mf.textos === 'object') {
             Object.entries(mf.textos).forEach(([name, text]) => {
               const { hit } = matchSection(T, tokensOf(name), providerFrom(tokensOf(name)));
@@ -462,11 +462,14 @@
             // score: mantém o que mostrar no book e o mês escolhido para o comparativo
             fresh.forEach((b) => { if (b.type === 'score' && prev && prev.type === 'score') ['show', 'compareWith', 'note'].forEach((k) => { if (prev.data[k] !== undefined) b.data[k] = prev.data[k]; }); });
             // painéis: mantém o que foi ajustado no bloco anterior (partes exibidas, título, resumo, aviso de firmware)
-            fresh.forEach((b) => { if (PANELS.includes(b.type) && prev && prev.type === b.type) ['show', 'title', 'resumo', 'firmwareNote'].forEach((k) => { if (prev.data[k] !== undefined && prev.data[k] !== '' && !(k === 'show' && !Object.keys(prev.data[k] || {}).length)) b.data[k] = prev.data[k]; }); });
+            fresh.forEach((b) => { if (PANELS.includes(b.type) && prev && prev.type === b.type) ['show', 'title', 'resumo', 'firmwareNote', 'look', 'accent'].forEach((k) => { if (prev.data[k] !== undefined && prev.data[k] !== '' && !(k === 'show' && !Object.keys(prev.data[k] || {}).length)) b.data[k] = prev.data[k]; }); });
+            // painel que entra agora no book já começa no estilo padrão do usuário ou da equipe (os que já estavam lá não mudam)
+            fresh.forEach((b) => { if (PANELS.includes(b.type) && b.type !== 'topology' && !(prev && prev.type === b.type) && !b.data.look) Object.assign(b.data, BT.data.defaults ? BT.data.defaults.lookFor(b.type) : { look: 'destaque' }); });
             // capacidade (Zabbix): mantém as partes exibidas, o título e os hosts escolhidos
             fresh.forEach((b) => { if (b.type === 'monitor' && prev && prev.type === 'monitor') ['show', 'title', 'hidden', 'showNoAvg'].forEach((k) => { if (prev.data[k] !== undefined && prev.data[k] !== '') b.data[k] = prev.data[k]; }); });
             // bloco novo sem anterior: opções padrão da equipe
             fresh.forEach((b) => { if (b.type === 'score' && !b.data.show && BT.data.defaults) BT.data.defaults.applyToBlock(b); });
+            fresh.forEach((b) => { if (b.type === 'topology' && prev && prev.type === 'topology') delete b.data.styleByUser; }); // já estava no book: sincronizar não troca o estilo
             fresh.forEach((b) => { if (b.type === 'topology' && prev && prev.type === 'topology') ['title', 'hidden', 'extra', 'layout', 'areas', 'views', 'hide', 'nodeIcons', 'hiddenNodes', 'showPeering', ...(prev.data.styleByUser ? ['style', 'styleByUser', 'showSubnets', 'showGateways'] : [])].forEach((k) => { if (prev.data[k] !== undefined) b.data[k] = prev.data[k]; }); });
             sec.blocks.splice(at, 0, ...fresh);
           }
@@ -535,10 +538,10 @@
   function statsBox(stats) {
     const sec = (ms) => (ms < 1000 ? ms + ' ms' : (Math.round(ms / 100) / 10).toString().replace('.', ',') + ' s');
     const total = stats.reduce((a, s) => a + s.ms, 0), slow = Math.max(...stats.map((s) => s.ms));
-    return h('details', { class: 'wz-stats' }, [
+    return h('details', { class: 'wz-zipstats' }, [
       h('summary', {}, `⏱ Resumo da busca: ${stats.length} conexão(ões) em ${sec(total)} · ${stats.reduce((a, s) => a + s.rows, 0)} linha(s) de planilha`),
       h('table', { class: 'wz-table' }, [h('tr', {}, ['Conexão', 'Tempo', 'Itens', 'Linhas', 'Falhas'].map((x) => h('th', {}, x))),
-        ...stats.map((s) => h('tr', { class: s.errors ? 'wz-stats-err' : '' }, [h('td', {}, `${s.icon} ${s.label}`), h('td', { class: s.ms === slow && stats.length > 1 ? 'wz-stats-slow' : '' }, sec(s.ms)), h('td', {}, String(s.items)), h('td', {}, String(s.rows)), h('td', {}, s.errors ? '⚠ ' + s.errors : '—')]))])]);
+        ...stats.map((s) => h('tr', { class: s.errors ? 'wz-zipstats-err' : '' }, [h('td', {}, `${s.icon} ${s.label}`), h('td', { class: s.ms === slow && stats.length > 1 ? 'wz-zipstats-slow' : '' }, sec(s.ms)), h('td', {}, String(s.items)), h('td', {}, String(s.rows)), h('td', {}, s.errors ? '⚠ ' + s.errors : '—')]))])]);
   }
 
   function review(items, ctx, T, title, hooks = {}) {
@@ -557,7 +560,6 @@
         meta[k] = String(mf[k]);
       });
       if (mf.mes) meta.mes = String(mf.mes).padStart(2, '0');
-      if (mf.governanca) meta.governanca = mf.governanca;
     }
     const opts = Object.assign({ kpi: true, charts: true, note: false, texts: true, applyManifest: true }, reviewDefaults()); // última importação / Importação padrão
     // Segurança: riscos das recomendações/alertas que entram no book
@@ -806,7 +808,7 @@
     const files = [];
     const csv = (cols) => '﻿' + cols.map((c) => '"' + (c.name || c) + '"').join(';') + '\r\n';
     const slug = U.slug;
-    files.push({ path: 'manifest.json', content: JSON.stringify({ cliente: 'Nome do Cliente', mes: '11', ano: String(new Date().getFullYear()), area: 'InfraCloud', areaTecnica: 'MSP', responsavel: 'Nome — Cargo', subtitulo: 'Relatório Mensal de Infraestrutura e Operações', governanca: { codigo: '', area: '', tipo: 'Relatório', status: 'Vigente', classificacao: 'Uso Interno', versao: '1.0' }, textos: { 'Objetivo': 'Texto do objetivo deste book.', 'OCI/Segurança': 'Resumo da postura de segurança no OCI.' } }, null, 2) });
+    files.push({ path: 'manifest.json', content: JSON.stringify({ cliente: 'Nome do Cliente', mes: '11', ano: String(new Date().getFullYear()), area: 'InfraCloud', areaTecnica: 'MSP', responsavel: 'Nome — Cargo', subtitulo: 'Relatório Mensal de Infraestrutura e Operações', governanca: Object.fromEntries(BT.data.blockDefaults.GOV.map(([k, , v]) => [k, v])), textos: { 'Objetivo': 'Texto do objetivo deste book.', 'OCI/Segurança': 'Resumo da postura de segurança no OCI.' } }, null, 2) });
     T.groups.forEach((g) => {
       const folder = g.provider || slug(g.title);
       g.sections.forEach((s) => {

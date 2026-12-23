@@ -243,7 +243,13 @@ usar ⧉ na lista para gerar o próximo mês.
 trocados em *Capa & Cliente*. Na capa saem em dois campos, **Área técnica** e depois **Time**. Se um for apagado,
 aparece só o outro.
 
-O **logo do cliente** aparece com no máximo 200 × 64 pixels, sem fundo e com os cantos levemente arredondados.
+O **logo do cliente** aparece com no máximo 200 × 64 pixels, sem fundo e com os cantos levemente arredondados. Dá para
+**enviar o arquivo** ou **colar o link da imagem** (PNG, JPG, GIF, WEBP ou SVG, até 2 MB, em endereço público). A imagem é
+baixada e fica guardada no book: continua saindo em PDF, Word e apresentação mesmo se o link sair do ar.
+
+O **rodapé de governança** já vem preenchido nos books novos (e nas cópias de um book que não tinha nada nele) com o padrão
+de *Configurações › Indicadores e capa*. Em books antigos, **Preencher com o padrão** completa os campos vazios; **Limpar**
+tira o rodapé do book.
 
 **Textos breves:** a sincronização e o ZIP escrevem um texto curto, com os números da seção, para o técnico detalhar.
 Só entram onde não há nada escrito na seção e no menu. Se já houver texto, a opção aparece desativada na revisão.
@@ -469,7 +475,8 @@ Para testar a janela fora do app local: `BOOK_GLPI_WINDOW=1` (e `BOOK_BROWSER=<c
 Na sincronização do Zabbix dá para escolher as **severidades** que entram (Desastre, Alta, Média, Atenção,
 Informação, Não classificado). Também dá para **incluir ou não os servidores sem nenhum alerta** no período (planilha de Monitoramento).
 No bloco **Relatório de capacidade**, em **Hosts exibidos**, escolha quais hosts aparecem no book. Hosts **sem média no período**
-(pararam de coletar e só têm a última coleta) ficam fora das listas de CPU e memória, a não ser que você marque a opção para listá-los.
+(pararam de coletar e só têm a última coleta) ficam fora das listas de CPU e memória e também desta escolha, a não ser que você ligue *Listar hosts sem média*. A escolha
+tem **pesquisa**: com um texto digitado, *Todos* e *Nenhum* valem só para os hosts encontrados.
 As escolhas continuam valendo nas próximas sincronizações.
 As **recomendações** só aparecem para servidores com alerta no período: se o cliente pediu para não alertar um
 servidor, ele não entra, mesmo com uso alto.
@@ -629,13 +636,17 @@ copiado (⧉ próximo mês) mantém o que estava no original e os books antigos 
 
 | Onde | Padrão de fábrica |
 |---|---|
+| Painéis de indicadores | Estilo Destaque, cada painel com a cor dele. Dá para mudar o geral ou só um painel (backup, servidores, storage, segurança, redes…) |
+| Rodapé de governança | Código, área responsável, tipo, status, vigência, classificação e versão já preenchidos |
+| Histórico e revisão | Desligados. Valem para os clientes sem escolha própria em 👤 Cliente |
 | Comparativo mensal | "Ocultar itens sem mudança" ligado. Liga sozinho quando existe o book do mês anterior; sem ele, fica desligado |
 | Cloud Security Score (todas as clouds) | Recomendações ligadas; problemas/alertas desligados; comparativo e evolução ligados (só aparecem com pontuação de um mês anterior) |
 | Topologia de rede | Livre |
 | Sincronização e importação | Zabbix só Desastre e Alta; servidores sem alerta de fora; riscos de segurança só Crítica e Alta; backup só políticas / agendamentos |
 | Firewalls, backup e chamados | Aviso de período sem dados ligado; planilha de regras do firewall marcada; prazo padrão do GLPI 0 (só o SLA do GLPI) |
 
-Quem salvar os próprios padrões em **Usuário › Importação padrão** usa os dele (com **↺ Voltar ao padrão da equipe**).
+Cada pessoa pode ter os seus em **Usuário › 📊 Indicadores e capa** (estilo e cor dos painéis, comparativo, Cloud Security, topologia,
+governança e sumário) e em **Usuário › Importação padrão**. **↺ Redefinir** volta ao padrão da equipe.
 
 #### Topologia de rede (desenho automático + itens manuais)
 Ao sincronizar **🌐 Redes**, cada cloud (e cada conta) ganha no seu **Networking** um bloco **🗺️ Topologia de rede**
@@ -801,6 +812,13 @@ já trazem esses dados): marque-os na revisão ou adicione o bloco depois pela l
 | **Backup — visão consolidada** | **🗄️ Backup** da cloud: políticas por compartimento, agendamentos incrementais e Full (ou, sem políticas, os backups do mês com concluídos e falhas). Sem política nem backup no período, o painel não é criado | Backup da cloud |
 | **NAS / SAN — Resumo** (Storage on-premises) | Conexão **🗄️ Storage (SNMP)**: equipamentos, localidades, saúde do parque, origem dos pontos de atenção, capacidade crítica (uso ≥ 80%), pontos críticos e aviso de firmware. Vem marcado na sincronização | Storage Físico › SAN / NAS / On-Premises — ou a seção onde o painel já estiver (ex.: NAS) |
 
+Na lista de blocos há mais três painéis, preenchidos por uma planilha do book: **Segurança** (vulnerabilidades por severidade e
+sistema), **Redes** (redes, sub-redes, endereços e faixas que se sobrepõem) e **Indicadores** (genérico, para qualquer planilha).
+
+**Estilo do painel:** todos têm 6 estilos (**Destaque, Mosaico, Executivo, Compacto, Noturno e Clássico**) e a cor à escolha no
+editor. **Usar este estilo em todos os painéis do book** copia a escolha para os outros. Books antigos ficam no Clássico. O estilo
+vale na pré-visualização, no PDF e no HTML; a **apresentação** usa o visual próprio dos slides.
+
 **Preencher pela planilha:** no editor de cada painel (Servidores / VMs, Object Storage, Backup e Storage On-Premises),
 **📋 Preencher pela planilha** escolhe uma planilha do book (as da própria seção aparecem primeiro, com ★; quando o painel
 está numa seção que tem planilha, aparece o botão **Usar esta planilha**). As colunas são reconhecidas pelo nome e podem
@@ -866,8 +884,8 @@ com o `crypto` do Node e foram testadas com respostas simuladas, incluindo o vet
 testadas contra contas reais.
 
 ### Preencher tudo de uma vez com um ZIP 📦
-Use **⬆ Importar arquivo… › 📦 ZIP baseline** em "Novo book" ou em **🧰 Mais › ⚙️ Configurações do cliente › ⇅ Transferir books › Importar arquivo de books** do cliente (cria um book novo) ou **👤 Cliente › ⇅ Transferir books › 📦 ZIP ou sessão do book original**
-(aplica no book aberto deste cliente). Em **⬇ Baixar modelo de ZIP** (na mesma aba) você recebe a estrutura pronta com `LEIA-ME.txt`.
+Use **⬆ Importar arquivo… › 📦 ZIP baseline** em "Novo book" (cria um book novo) ou, com o book aberto, o botão **Importar** do topo.
+Em **👤 Cliente › ⇅ Transferir books › Importar › Baixar modelo de ZIP** você recebe a estrutura pronta com `LEIA-ME.txt`.
 
 | No ZIP | Vai para |
 |---|---|
@@ -945,6 +963,11 @@ O botão **👤 Cliente** no topo do editor abre, em abas, tudo o que é do clie
 **Capa & Cliente**, na barra lateral, porque período, subtítulo e ambientes são de cada book.
 O menu **📥 Importar** junta tudo o que traz dados para o book: **Sincronizar** e **Arquivo…** (aceita ZIP baseline com vários CSV/XLSX, XLSX, CSV e JSON).
 
+### 🔎 Achar uma seção ou um bloco
+- **Seções:** com 8 ou mais, o menu lateral ganha uma busca (**Ctrl+K**). Ela procura no nome da seção e do menu, inclusive
+  nos menus recolhidos. *Enter* abre a primeira e *Esc* limpa.
+- **Blocos:** a paleta e a janela **＋ Adicionar bloco** vêm separadas por assunto e com busca (ex.: `excel`, `pizza`, `rede`).
+
 ### 🤖 Book automático (gerar, salvar na rede e enviar por e-mail)
 Em **👤 Cliente › 🤖 Book automático** (no editor) ou **🧰 Mais › ⚙️ Configurações do cliente › 🤖 Book automático** (na página do cliente). Todo mês, no **dia e hora** escolhidos, o Book Técnico gera o book do
 **mês anterior**, que já está fechado:
@@ -960,7 +983,9 @@ Em **👤 Cliente › 🤖 Book automático** (no editor) ou **🧰 Mais › ⚙
 **Configurações:**
 - **No cliente** (só administradores alteram): ligar/desligar, dia (1–28), hora, formatos, área, pasta de destino,
   e-mails (vários separados por vírgula), assunto e mensagem (`{cliente}` e `{mes}` são trocados). **▶ Gerar agora**
-  roda na hora e mostra o resultado (arquivo, pasta, envio e avisos).
+  roda na hora e mostra o resultado (arquivo, pasta, envio e avisos). A tela mostra a **próxima geração** (no relógio do
+  servidor e no seu horário), a **pasta final** e a **prévia do e-mail** enquanto você edita. Se o dia escolhido deste mês
+  já passou e o book do mês anterior ainda não foi gerado, ligar o agendamento gera esse book em até 10 minutos.
 - **Administrador › ✉️ E-mail e automação:**
   - **SMTP** (Microsoft 365, Gmail com senha de app, servidor próprio) ou **Microsoft 365 (Graph)**: App Registration
     com a permissão de **aplicativo** `Mail.Send`, enviando como a caixa do remetente. Anexos acima de 3 MB vão por
@@ -984,9 +1009,9 @@ máquina, ou o caminho em `BOOK_CHROMIUM`.
 O `.json` salvo pelo book original (GERAR-BOOK, botão salvar sessão) pode ser usado direto:
 - **Arquivo › Abrir projeto (.json)** ou **Novo book › ⬆ Importar arquivo…** (Book Técnico, book original ou ZIP baseline): cria o book com cliente,
   mês e ano do arquivo. Os dois aceitam os mesmos arquivos: o projeto salvo em **Arquivo › Salvar projeto** entra em
-  **Importar arquivo › Book Técnico** (com a revisão do que entra), e o arquivo de **⇅ Transferir › Exportar books** abre
+  **Importar arquivo › Book Técnico** (com a revisão do que entra), e o arquivo de **⇅ Transferir books › Exportar** abre
   em **Abrir projeto**.
-- **👤 Cliente › ⇅ Transferir books › 📦 ZIP ou sessão do book original**: aplica no book aberto. Cliente, mês e ano do book não
+- **Importar** no topo, com o book aberto (ZIP ou sessão do book original): aplica nele. Cliente, mês e ano do book não
   mudam.
 
 O que entra: capa (responsável, time, ambientes, governança preenchida), textos de cada seção, Equipe, Ferramentas,
@@ -1006,8 +1031,8 @@ ou planilhas sem lugar no book, imagens inválidas) e **os ajustes feitos**. Det
 
 Para clientes cuja rede só é alcançada por um jump server: o app desktop roda lá, gera os books e um arquivo leva tudo para o site.
 
-- **Exportar** (**🧰 Mais › ⚙️ Configurações do cliente › ⇅ Transferir books › Exportar books**): escolha os books (todos os anos) e as conexões. *Sem senhas*: o destino mantém as senhas que já tem (as novas ficam em branco). *Com senhas e chaves*: as credenciais vão cifradas no arquivo (AES-256-GCM, chave pela senha do arquivo) — passe a senha por outro canal. Com login ligado, só administradores exportam com senhas (fica na auditoria).
-- **Importar** (**⚙️ Configurações do cliente › ⇅ Transferir books › Importar arquivo**, ou **⬆ Importar books** na tela de clientes para um cliente que ainda não existe): mostra o que tem no arquivo e o que já existe (*novo* / *substitui o atual*); você marca o que entra. Substituir pede confirmação; conexões que já existem começam desmarcadas.
+- **Exportar** (**🧰 Mais › ⚙️ Configurações do cliente › ⇅ Transferir books › Exportar…**): abre uma janela própria para escolher os books (todos os anos) e as conexões. *Não levar as senhas*: o destino mantém as senhas que já tem (as novas ficam em branco). *Levar no arquivo, com senha*: as credenciais vão cifradas no arquivo (AES-256-GCM, chave pela senha do arquivo) — passe a senha por outro canal. Com login ligado, só administradores exportam com senhas (fica na auditoria).
+- **Importar** (**⚙️ Configurações do cliente › ⇅ Transferir books › Importar**, soltando ou escolhendo o arquivo, ou **⬆ Importar books** na tela de clientes para um cliente que ainda não existe): mostra o que tem no arquivo e o que já existe (*novo* / *substitui o atual*); você marca o que entra. Na mesma seção fica **Baixar modelo de ZIP**. Substituir pede confirmação; conexões que já existem começam desmarcadas.
 - Funciona igual no site e no app desktop (mesmo arquivo `.json`).
 
 ### ↶ Desfazer, 🕘 histórico de versões e 💬 revisão
@@ -1024,13 +1049,18 @@ O desenho da topologia tem o próprio desfazer; sem nada para desfazer no desenh
   na janela para comparar e restaurar (o restaurar então não guarda o "Antes de restaurar": só o Ctrl+Z desfaz).
   A escolha fica no banco (coleção `client_options`, entra no backup e na troca de banco); sem servidor, no navegador.
 - Uma cópia do book é guardada **sozinha antes de cada rodada de edição**, no máximo uma a cada 10 minutos.
+  O intervalo, a quantidade guardada e a validade mudam por cliente em **👤 Cliente › 🕘 Histórico**, que também lista os books com
+  versões guardadas (**Ver versões**). Com login ligado, só um administrador muda esses limites.
   Assim sempre dá para voltar ao book como estava antes de mexer nele.
 - **📌 Salvar versão com nome** em momentos importantes ("Enviado ao cliente", "Antes da revisão").
 - **⇄ Comparar com o atual**, ou marque duas versões e compare entre si: mostra o que mudou na capa, em menus,
   seções e blocos (texto palavra a palavra, linhas da planilha, indicadores, imagens).
+- **🧩 Recuperar itens…** traz só o que você marcar da versão: menus, seções, blocos excluídos ou alterados e campos da capa.
+  Dá para **substituir** o atual ou **adicionar como cópia**; o que não for marcado fica como está. Há busca, filtro, cópia
+  automática do book antes de recuperar e **Desfazer** no aviso.
 - **↺ Restaurar** troca o conteúdo do book pela versão. O book como estava fica no histórico ("Antes de restaurar"),
   e o Ctrl+Z também desfaz.
-- Ficam as 30 automáticas mais recentes (de até 90 dias) e as 30 com nome mais recentes. As automáticas mais velhas
+- Por padrão ficam as 30 automáticas mais recentes (de até 90 dias) e as 30 com nome mais recentes. As automáticas mais velhas
   saem sozinhas, também dos books que ninguém mais editou (limpeza junto com a da lixeira).
 - Cada imagem fica guardada **uma vez só por book**, à parte: as versões apontam para ela. Assim 60 versões de um book
   com fotos não viram 60 cópias das fotos no banco e no backup. A imagem sai quando nenhuma versão usa mais.
@@ -1048,7 +1078,11 @@ os comentários já feitos ficam guardados e voltam ao ligar de novo.
 - **Situação do book:** Rascunho → Em revisão → Aprovado, com quem mudou e quando.
 - Os comentários ficam **fora do book**: não aparecem no PDF, Word ou HTML, não entram no desfazer e podem ser feitos
   com o book aberto só para leitura (outra pessoa editando: escolha o bloco na caixa do comentário).
-- A janela **Exportar** avisa quando ainda há comentários abertos.
+- **Regras por cliente** (na mesma aba): quem aprova, quem resolve um comentário, aprovar só com tudo resolvido e conferido,
+  voltar para *Em revisão* quando o book aprovado é editado, e o que acontece ao **Exportar** um book não aprovado (avisar,
+  pedir confirmação ou impedir). Com login ligado, só um administrador muda as regras.
+- **Lista de conferência:** até 30 itens para marcar em cada book antes de aprovar, com quem marcou e quando.
+- **Situação dos books:** tabela com todos os books do cliente, comentários abertos e conferência, com **Abrir revisão**.
 - Sem login no app, o nome de quem comenta é pedido uma vez e fica guardado no navegador.
 
 ### 🗑️ Lixeira (com GUID)
@@ -1113,6 +1147,7 @@ Em **⚙️ Configurações › Acesso › Edição simultânea** (exige o login
 - Sem resposta no prazo (padrão **3 min**, configurável), quem pediu pode **assumir a edição**: o outro usuário é
   desconectado daquela sessão. O que ele digitou já estava salvo.
 - Voltar para a lista de clientes, sair ou fechar a aba libera o book na hora; sem sinal do navegador por ~90 s, ele fica livre sozinho.
+- **Vem desligada.** Sem ela, duas pessoas podem editar o mesmo book e **fica o que for salvo por último**, sem aviso.
 - O servidor recusa salvar (HTTP 423) um book que está com outra pessoa, mesmo vindo de uma aba antiga.
 
 ### 🔒 Segurança do servidor
@@ -1132,7 +1167,7 @@ exemplo 10/2026 → 11/2026):
 - **Onde / o que compara:** cada linha mostra o menu e a seção de onde vem o número e o que ele conta. Exemplos:
   "Linhas da planilha (por Hostname)" ou "Indicador Servidores".
 - **O que entrou e saiu:** nas planilhas, a linha lista os itens que entraram e os que saíram em relação ao outro mês,
-  por exemplo "Entraram (2): srv-d, srv-e · Saíram (1): srv-b". Para esconder essa lista, desmarque **Listar o que entrou e saiu**.
+  por exemplo "2 novos: srv-d, srv-e · 1 saiu: srv-b". Para esconder essa lista, desmarque **Listar o que entrou e saiu**.
 - **Campos adicionais:** contas próprias sobre qualquer planilha do book, calculadas no mês atual e no de comparação.
   Em **＋ Campo adicional**, escolha a planilha e a conta:
 
@@ -1146,7 +1181,12 @@ exemplo 10/2026 → 11/2026):
   O nome é opcional (vazio = nome automático, ex.: "Status = Desligado"). Os campos ficam no bloco e passam para o
   próximo mês quando o book é copiado. Eles sempre aparecem, mesmo com as métricas automáticas desmarcadas: para tirar, remova o campo.
 - **Linhas manuais:** para números que não estão nas planilhas (ex.: custo).
-- **Exibição:** gráfico (colunas, barras ou linha) com os dois meses lado a lado e tabela com a variação (▲ ▼ =).
+- **Estilo:** os mesmos 6 estilos e cores dos painéis, com totais no topo e separação por menu do book. Books antigos ficam no Clássico.
+- **Exibição:** lista com a variação (▲ ▼ =) e, se quiser, gráfico (colunas ou barras) com os dois meses lado a lado.
+  **Ordem:** como no book ou maior mudança primeiro.
+- **Cor da variação:** no **Automático**, o nome decide (alertas, chamados, falhas, custo… subir é ruim). Em cada métrica, campo
+  adicional ou linha manual dá para escolher **Subir é bom**, **Subir é ruim** ou **Sem cor**; a escolha continua valendo depois de
+  sincronizar e no book do mês seguinte. **↺ Cores automáticas** desfaz as escolhas das métricas.
 - **Ocultar itens sem mudança** e **Não mostrar no book se nada mudou**, para os meses sem diferença.
 
 Os números do outro mês ficam guardados no bloco; use **🔄 Atualizar dados** se aquele book mudar.

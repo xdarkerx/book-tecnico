@@ -121,32 +121,36 @@
     return out;
   }
 
-  /** Escolha dos hosts exibidos + "mostrar hosts sem média no período" (desligado por padrão). */
+  /** Escolha dos hosts exibidos, com pesquisa. Sem "listar os hosts sem média" (padrão), eles também não aparecem aqui. */
   function hostPicker(d, ctx, redraw) {
     if (!d.z) return null;
-    const list = hostList(d.z).sort((a, b) => a.host.localeCompare(b.host));
+    const z = d.z, byHost = new Map((z.hosts || []).map((r) => [r.host, r]));
     const hid = new Set(d.hidden || []);
-    const count = h('span', { class: 'hint' });
-    const upd = () => { const n = list.filter((x) => !hid.has(x.host)).length; count.textContent = `(${n} de ${list.length})`; };
-    const set = () => { d.hidden = list.map((x) => x.host).filter((n) => hid.has(n)); upd(); ctx.save(); redraw(); };
-    const boxes = list.map((x) => {
-      const el = BT.ui.opt.check(!hid.has(x.host), [x.host, x.noAvg ? h('span', { class: 'hint', style: { marginLeft: '4px' } }, '· sem média') : null], (on) => { if (on) hid.delete(x.host); else hid.add(x.host); set(); });
-      if (x.noAvg) el.title = 'Sem média no período (só a última coleta)';
-      return { x, inp: el.input, el };
+    const items = hostList(z).sort((a, b) => a.host.localeCompare(b.host)).map((x) => {
+      const r = byHost.get(x.host) || {}, al = r.total || 0;
+      const sub = x.noAvg ? 'sem média no período' : [r.cpu && r.cpu.avg != null ? `CPU ${pct(r.cpu.avg)}` : '', r.mem && r.mem.avg != null ? `Memória ${pct(r.mem.avg)}` : '', al ? `${al} alerta${al > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · ');
+      return { id: x.host, label: x.host, sub, on: !hid.has(x.host), noAvg: x.noAvg };
     });
-    const all = (on) => { boxes.forEach((b) => { b.inp.checked = on; if (on) hid.delete(b.x.host); else hid.add(b.x.host); }); set(); };
-    const noAvg = BT.ui.opt.group('', [BT.ui.opt.check(!!d.showNoAvg, 'Listar em CPU/Memória os hosts sem média no período (só com a última coleta)', (on) => { d.showNoAvg = on; ctx.save(); redraw(); })]);
-    noAvg.style.margin = '8px 0';
+    if (!items.length) return null;
+    const without = items.filter((i) => i.noAvg).length;
+    const shown = (i) => !!d.showNoAvg || !i.noAvg;
+    const count = h('span', { class: 'hint' }), note = h('div', { class: 'mon-note' });
+    const upd = () => {
+      const l = items.filter(shown), off = items.filter((i) => i.noAvg && !i.on).length;
+      count.textContent = `(${l.filter((i) => i.on).length} de ${l.length})`;
+      note.textContent = !without || d.showNoAvg ? '' : `${without} host(s) sem média no período estão fora desta lista e de CPU/Memória${off ? ` (${off} oculto(s) do relatório todo)` : '; ainda contam em "Hosts ativos", alertas e disco'}. Sem pesquisa, “Todos” e “Nenhum” valem para eles também.`;
+      note.hidden = !note.textContent;
+    };
+    const set = (ids, on) => { ids.forEach((id) => (on ? hid.delete(id) : hid.add(id))); d.hidden = items.map((i) => i.id).filter((id) => hid.has(id)); upd(); ctx.save(); redraw(); };
+    const list = BT.blocks.topoPicker.checklist({
+      title: 'Hosts', items, visible: shown, where: 'no relatório', all: 'Todos', none: 'Nenhum', placeholder: '🔎 Pesquisar host…',
+      empty: 'Nenhum host com média no período. Ligue a opção acima para listar os que só têm a última coleta.',
+      onToggle: (id, on) => set([id], on), onMany: set, onAll: (on) => set(items.map((i) => i.id), on)
+    });
+    list.classList.add('mon-list');
+    const noAvg = without ? BT.ui.opt.toggle(!!d.showNoAvg, `Listar hosts sem média no período (${without}, só com a última coleta)`, (on) => { d.showNoAvg = on; upd(); list.refresh(); ctx.save(); redraw(); }) : null;
     upd();
-    return h('details', { class: 'mon-hosts', style: { margin: '0 0 10px' } }, [
-      h('summary', { style: { cursor: 'pointer', fontWeight: '600' } }, ['Hosts exibidos ', count]),
-      noAvg,
-      list.length ? h('div', { style: { display: 'flex', gap: '6px', margin: '0 0 8px' } }, [
-        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => all(true) }, 'Marcar todos'),
-        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => all(false) }, 'Desmarcar todos')
-      ]) : null,
-      h('div', { class: 'cprow', style: { maxHeight: '220px', overflow: 'auto' } }, boxes.map((b) => b.el))
-    ]);
+    return h('details', { class: 'mon-hosts' }, [h('summary', {}, ['Hosts exibidos ', count]), noAvg, note, list].filter(Boolean));
   }
 
   BT.blocks.register('monitor', {

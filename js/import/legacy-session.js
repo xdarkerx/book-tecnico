@@ -91,7 +91,7 @@
     const seen = new Set(enabled);
 
     // ── Capa e governança ──
-    const gov = { codigo: gv('gov-codigo'), area: gv('gov-area'), tipo: gv('gov-tipo'), status: gv('gov-status'), vigencia: gv('gov-vigencia'), classificacao: gv('gov-class'), versao: gv('gov-versao'), paginas: gv('gov-paginas') };
+    const gov = { codigo: gv('gov-codigo'), area: gv('gov-area'), tipo: gv('gov-tipo'), status: gv('gov-status'), vigencia: gv('gov-vigencia'), classificacao: gv('gov-class'), versao: gv('gov-versao') };
     const ambientes = [...enabled].map((c) => LABEL[c] || c.toUpperCase()).join(', ');
     // governança: só os campos preenchidos (vazio no arquivo não apaga o que o book já tem)
     const govFilled = Object.fromEntries(Object.entries(gov).filter(([, v]) => v));
@@ -101,7 +101,7 @@
     if (!mes || !ano) missing.push('Capa: mês/ano de referência (vazio ou inválido no arquivo).');
     if (!mf.responsavel) missing.push('Capa: responsável.');
     missing.push('Capa: área técnica — o book original não guarda; confira na tela (padrão InfraCloud).');
-    const govEmpty = [['codigo', 'código'], ['tipo', 'tipo'], ['status', 'status'], ['vigencia', 'vigência'], ['classificacao', 'classificação'], ['versao', 'versão'], ['paginas', 'nº de páginas']].filter(([k]) => !gov[k]).map(([, l]) => l);
+    const govEmpty = [['codigo', 'código'], ['tipo', 'tipo'], ['status', 'status'], ['vigencia', 'vigência'], ['classificacao', 'classificação'], ['versao', 'versão']].filter(([k]) => !gov[k]).map(([, l]) => l);
     if (govEmpty.length) missing.push(`Governança: ${govEmpty.join(', ')}.`);
     missing.push('Logo do cliente na capa — o book original não guarda o logo na sessão.');
 

@@ -15,6 +15,7 @@ const logs = require('../logs');
 const graph = require('./graph');
 const { httpError, clientIp } = require('../storage/common');
 const levels = require('../../js/data/levels'); // severidades e riscos: lista única do app
+const blockDefaults = require('../../js/data/block-defaults'); // padrões dos books novos
 
 const COOKIE = 'bt_auth';
 const SESSION_DAYS = 7;
@@ -406,6 +407,9 @@ async function savePrefs(req, body = {}) {
     if (d.glpiSlaHours != null) out.glpiSlaHours = Math.min(8760, Math.max(0, Math.round(Number(d.glpiSlaHours) || 0)));
     prefs.importDefaults = out;
   }
+  // padrões dos books novos (Configurações › Usuário › Indicadores e capa)
+  if (body.bookDefaults === null) delete prefs.bookDefaults;
+  else if (body.bookDefaults && typeof body.bookDefaults === 'object') prefs.bookDefaults = blockDefaults.clean(body.bookDefaults);
   await db().kvSet('users', a.user.id, Object.assign({}, a.user, { prefs }));
   return { ok: true, prefs };
 }
