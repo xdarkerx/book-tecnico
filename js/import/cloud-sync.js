@@ -791,7 +791,7 @@
       const onprem = { groupHint: 'storage fisico', groupNew: { title: 'Storage Físico', icon: '🗄️' }, sourceLabel: 'SNMP dos storages' };
       const n = res.summary.devices.length;
       // painel de indicadores do Storage On-Premises (capacidade, saúde, localidades, pontos de atenção) na seção SAN / NAS
-      items.push(Object.assign({}, base, onprem, { include: true, id: BT.uid('zi'), kind: 'blocks', path: `Storage (SNMP) · NAS / SAN — Resumo: capacidade, saúde e pontos de atenção (${n} equipamento${n !== 1 ? 's' : ''})`, destTitle: 'SAN / NAS', newTitleHint: 'SAN / NAS / On-Premises', origin: 'snmp-storage', entry: { name: 'Storage' },
+      items.push(Object.assign({}, base, onprem, { include: true, id: BT.uid('zi'), kind: 'blocks', path: `Storage (SNMP) · NAS / SAN — painel: capacidade, saúde e pontos de atenção (${n} equipamento${n !== 1 ? 's' : ''})`, destTitle: 'SAN / NAS', newTitleHint: 'SAN / NAS / On-Premises', origin: 'snmp-storage', entry: { name: 'Storage' },
         blocks: [{ type: 'storage-health', data: BT.blocks.infra.storageHealth(res.summary, opts.book) }] }));
       items.push(Object.assign(dataItem(res.sheets.storage, 'SAN / NAS', 'SAN / NAS / On-Premises', `Storages físicos (${n})`), onprem, { tableTitle: 'Storage físico (SNMP)' }));
     }
@@ -921,7 +921,7 @@
       if (sh.kind === 'backup') {
         // painel "Backup — visão consolidada" (políticas ou backups do mês por compartimento) acima da planilha
         const bk = BT.blocks.infra.backup(sh.rows, p, key);
-        if (bk) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: true, provider: p, account, primary, path: `${label} · Backup — painel por compartimento`, destTitle: 'Backup', newTitleHint: 'Backup', origin: 'backup-panel-' + k, entry: { name: 'Backup' },
+        if (bk) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: true, provider: p, account, primary, path: `${label} · Backup — painel`, destTitle: 'Backup', newTitleHint: 'Backup', origin: 'backup-panel-' + k, entry: { name: 'Backup' },
           blocks: [{ type: 'backup-panel', data: bk }], dest: '', newTitle: '', how: 'new', note: '' });
         // Backup do mês na seção Backup da própria cloud/conta
         items.push({ id: BT.uid('zi'), api: true, kind: 'data', include: true, provider: p, account, primary, path: `${label} · ${sh.name}`, tokens: [p, 'backup'], entry: { name: 'Backup', path: '' },
@@ -945,7 +945,7 @@
         // painel "Servidores / VMs por compartimento" (ligadas, CPU/memória, SO, ambientes, compartimentos) acima da planilha
         let vm = null; try { vm = BT.blocks.infra.vms(BT.importer.mappers.servers.map(sh, p), p, key); } catch (e) { /* sem painel */ }
         if (vm) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: false, // painel em imagem: desmarcado por padrão (dá para marcar na revisão)
-          provider: p, account, primary, path: `${label} · Servidores / VMs por compartimento (${vm.vms.length} VM${vm.vms.length !== 1 ? 's' : ''})`,
+          provider: p, account, primary, path: `${label} · Servidores / VMs — painel (${vm.vms.length} VM${vm.vms.length !== 1 ? 's' : ''})`,
           destTitle: 'Servidores', newTitleHint: 'Servidores', origin: 'vm-panel-' + k, entry: { name: 'Servidores' }, ...(isOnprem(p) ? { provider: 'vmware' } : {}),
           blocks: [{ type: 'vm-panel', data: vm }], dest: '', newTitle: '', how: 'new', note: '' });
       }
@@ -953,7 +953,7 @@
         // painel "Object Storage — distribuição por compartimento" (só quando há buckets) acima da planilha
         const os = BT.blocks.infra.objectStorage(sh.rows, p, key);
         if (os) items.push({ id: BT.uid('zi'), api: true, kind: 'blocks', include: false, // painel em imagem: desmarcado por padrão (dá para marcar na revisão)
-          provider: p, account, primary, path: `${label} · Object Storage por compartimento (${os.buckets.length} bucket${os.buckets.length !== 1 ? 's' : ''})`,
+          provider: p, account, primary, path: `${label} · Object Storage — painel (${os.buckets.length} bucket${os.buckets.length !== 1 ? 's' : ''})`,
           destTitle: 'Storage', newTitleHint: 'Storage', origin: 'object-storage-' + k, entry: { name: 'Storage' }, ...(isOnprem(p) ? { provider: 'vmware' } : {}),
           blocks: [{ type: 'object-storage', data: os }], dest: '', newTitle: '', how: 'new', note: '' });
       }

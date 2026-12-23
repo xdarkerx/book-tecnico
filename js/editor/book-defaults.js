@@ -40,7 +40,7 @@
       O.group('📈 Comparativo mensal — mostrar', [chk(b.compare, 'showChart', '📊 Gráfico'), chk(b.compare, 'showTable', '📋 Lista de variação'), chk(b.compare, 'showChanges', '↕️ Listar o que entrou e saiu'), chk(b.compare, 'showKpis', 'Totais no topo'),
         chk(b.compare, 'groupMenu', 'Separar por menu do book'), chk(b, 'compareHideUnchanged', 'Ocultar itens sem mudança'), chk(b.compare, 'hideIfNoDiff', 'Sem nenhuma mudança: não mostrar no book')],
       [help('O comparativo liga sozinho quando existe o book do mês anterior; sem ele, fica desligado.')]),
-      O.group('📈 Comparativo mensal — ordem', radio(b.compare, 'order', [['book', 'Como no book'], ['change', 'Maior mudança primeiro']])),
+      O.group('📈 Comparativo mensal — ordem', radio(b.compare, 'order', BT.blocks.compareOrders), [help('Por prioridade: primeiro o que piorou, depois o que só mudou, o que melhorou e o que ficou igual.')]),
       O.group('📈 Comparativo mensal — cores da variação', radio(b.compare, 'tones', [['auto', 'Verde = melhorou, vermelho = piorou'], ['flat', 'Uma cor só']])),
       O.group('🛡️ Cloud Security Score (todas as clouds)', [chk(b.scoreShow, 'recs', '💡 Recomendações'), chk(b.scoreShow, 'alerts', '🚨 Problemas / alertas'), chk(b.scoreShow, 'compare', '↔️ Comparativo com o mês passado'), chk(b.scoreShow, 'evolution', '📈 Gráfico de evolução')],
         [help('Comparativo e evolução só aparecem quando há pontuação de um mês anterior.')]),

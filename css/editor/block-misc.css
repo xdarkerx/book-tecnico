@@ -122,11 +122,24 @@
 .topo-canvas.free.zoomed{max-height:72vh;overflow:auto}
 .topo-canvas.free.zoomed svg{width:auto;max-width:none}
 .topo-sep{width:1px;height:20px;background:var(--bd);margin:0 2px}
-.topo-pop{position:absolute;z-index:5;width:280px;background:var(--sf);border:1px solid var(--bd2);border-radius:var(--r);box-shadow:var(--shadow-sm);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.topo-pop{position:absolute;z-index:5;width:310px;background:var(--sf);border:1px solid var(--bd2);border-radius:var(--r);box-shadow:var(--shadow-sm);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
 .topo-pop-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
 .topo-pop-hd b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .topo-pop-f{display:grid;grid-template-columns:52px 1fr;align-items:center;gap:8px;font-size:11.5px;color:var(--mt)}
 .topo-pop-act{display:flex;gap:6px;justify-content:flex-end}
+.tl-act{border-top:1px solid var(--bd);padding-top:9px}.topo-pop .tl-act{order:9}
+.tl-t{flex:1 1 auto!important;font:inherit;font-size:11.5px!important;font-weight:600;padding:0 8px;white-space:nowrap}.tl-b:disabled{opacity:.45;cursor:not-allowed;border-color:var(--bd2)}
+.tl-del:hover{border-color:#e11d48!important;color:#e11d48}
+/* linha, cor e seta da ligação */
+.topo-look{display:contents}.topo-pop .topo-pop-act{order:10}
+.tl-row{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.tl-b{flex:1;min-width:38px;height:30px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--bd2);border-radius:7px;background:var(--sf2);color:var(--tx);font-size:15px;line-height:1;cursor:pointer}
+.tl-b:hover{border-color:var(--p)}.tl-b.on{border-color:var(--p);background:rgba(94,63,225,.15);color:var(--p-tx);box-shadow:inset 0 0 0 1px var(--p)}
+.tl-b:focus-visible,.tl-any:focus-visible{outline:none;box-shadow:var(--focus)}
+.tl-pv{display:inline-flex}
+.tl-c{flex:0 0 20px;min-width:20px;width:20px;height:20px;padding:0;border-radius:50%;border:2px solid var(--sf);box-shadow:0 0 0 1px var(--bd2)}.tl-c.on{border-color:var(--sf);box-shadow:0 0 0 2px var(--p)}
+.tl-any{width:28px;height:24px;padding:0;border:1px solid var(--bd2);border-radius:6px;background:none;cursor:pointer;flex-shrink:0}
+.topo-row-look{display:flex;gap:6px;align-items:center;flex:0 1 330px;min-width:240px}.topo-row-look select.inp{flex:1;min-width:0;width:auto}.topo-row-look .tl-any{height:32px}
 
 /* ── Bloco Grade ── */
 .grid-ed-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
