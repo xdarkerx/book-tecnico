@@ -1072,6 +1072,21 @@ async function main() {
   const [oi] = await oci.pull(ocfg, 'servers');
   const oi0 = oi.rows.find((r) => r['Display Name'] === 'srv-db01');
   assert.deepStrictEqual([oi0['Display Name'], oi0['Private IP'], oi0.compartment_path, oi0.Image], ['srv-db01', '10.0.1.10', 'prod', 'Oracle-Linux-8.7-2023.09.26-0']); ok('OCI instâncias + IP + compartimento (assinatura verificada)');
+  // SO: mesma imagem em várias VMs lidas juntas, imagem personalizada, boot volume, licença do Windows
+  { let nImg = 0; const prevFetch = global.fetch; const reply = ((url) => { const u = new URL(url), p = u.pathname;
+      if (p.endsWith('/compartments')) return [{ id: 'c1', name: 'prod', compartmentId: 'ten' }];
+      if (p.endsWith('/instances')) return u.search.includes('c1') ? [...['a', 'b', 'c'].map((x) => ({ id: x, displayName: x, imageId: 'img1' })), { id: 'd', displayName: 'd', imageId: 'cust' }, { id: 'e', displayName: 'e', availabilityDomain: 'AD-1', imageId: 'gone' }, { id: 'f', displayName: 'f', sourceDetails: { sourceType: 'bootVolume', bootVolumeId: 'bv1' } }, { id: 'g', displayName: 'g', licensingConfigs: [{ type: 'WINDOWS', osVersion: '2019' }] }, { id: 'h', displayName: 'h' }].map((x) => Object.assign({ lifecycleState: 'RUNNING' }, x)) : [];
+      if (p.endsWith('/images/img1')) { nImg++; return new Promise((ok) => setTimeout(() => ok({ operatingSystem: 'Oracle Linux', operatingSystemVersion: '9' }), 30)); }
+      if (p.endsWith('/images/cust')) return { operatingSystem: 'Custom', displayName: 'golden', baseImageId: 'base' };
+      if (p.endsWith('/images/base')) return { operatingSystem: 'CentOS', operatingSystemVersion: '7' };
+      if (p.endsWith('/images/gone')) return new Response('{"message":"nao existe"}', { status: 404 });
+      if (p.endsWith('/bootVolumeAttachments')) return u.search.includes('instanceId=e') ? [{ bootVolumeId: 'bv1', lifecycleState: 'ATTACHED' }] : [];
+      if (p.endsWith('/bootVolumes/bv1')) return { imageId: 'base' };
+      return []; });
+    global.fetch = async (url) => { const r = await reply(String(url)); return r instanceof Response ? r : new Response(JSON.stringify(r), { status: 200 }); };
+    const [so] = await oci.pull(ocfg, 'servers');
+    assert.deepStrictEqual(Object.fromEntries(so.rows.map((x) => [x['Display Name'], x.Image])), { a: 'Oracle Linux 9', b: 'Oracle Linux 9', c: 'Oracle Linux 9', d: 'CentOS 7', e: 'CentOS 7', f: 'CentOS 7', g: 'Windows Server 2019', h: '' });
+    assert.strictEqual(nImg, 1); ok('OCI: SO de todas as VMs da mesma imagem, da imagem personalizada, do boot volume e da licença do Windows'); global.fetch = prevFetch; }
   const mOf = (n) => { const r = oi.rows.find((x) => x['Display Name'] === n); return [r['Gerenciado por'], r['Grupo gerenciado']]; };
   assert.deepStrictEqual(['srv-db01', 'oke-node-1', 'inst-web-1', 'node-x'].map(mOf), [['', ''], ['Cluster OKE', 'oke-prd / pool1'], ['Instance pool', 'pool-web'], ['Cluster OKE', 'oke-dev']]); ok('OCI: nós do OKE (node pool ou metadados) e VMs de instance pool marcados');
   const [ob] = await oci.pull(ocfg, 'baseline');
@@ -1189,7 +1204,8 @@ async function main() {
   const sa = { client_email: 'bot@p.iam.gserviceaccount.com', private_key: pem, project_id: 'proj-1' };
   mock((url, o) => {
     if (url.includes('oauth2')) { assert.ok(String(o.body).includes('jwt-bearer')); return { access_token: 'G', expires_in: 3600 }; }
-    if (url.includes('aggregated/instances')) return { items: { 'zones/southamerica-east1-a': { instances: [{ name: 'gce-app01', status: 'RUNNING', zone: '.../zones/southamerica-east1-a', machineType: '.../e2-medium', networkInterfaces: [{ networkIP: '10.10.0.2' }], disks: [{ licenses: ['.../debian-12-bookworm'] }] },
+    if (url.includes('aggregated/disks')) return { items: { 'zones/z': { disks: [{ name: 'boot1', selfLink: 'https://d/boot1', sourceImage: '.../images/ubuntu-2204-jammy', sizeGb: '10', type: '.../pd-ssd', zone: '.../z' }] } } };
+    if (url.includes('aggregated/instances')) return { items: { 'zones/southamerica-east1-a': { instances: [{ name: 'gce-app01', status: 'RUNNING', zone: '.../zones/southamerica-east1-a', machineType: '.../e2-medium', networkInterfaces: [{ networkIP: '10.10.0.2' }], disks: [{ licenses: ['.../debian-12-bookworm'] }] }, { name: 'gce-img', status: 'RUNNING', zone: '.../z', disks: [{ boot: true, source: 'https://d/boot1' }] },
       { name: 'gke-prd-pool-1-abc', status: 'RUNNING', zone: '.../zones/southamerica-east1-a', labels: { 'goog-gke-node': '', 'goog-k8s-node-pool-name': 'pool-1' }, metadata: { items: [{ key: 'cluster-name', value: 'gke-prd' }] } },
       { name: 'mig-web-x1', status: 'RUNNING', zone: '.../zones/southamerica-east1-a', metadata: { items: [{ key: 'created-by', value: 'projects/1/zones/southamerica-east1-a/instanceGroupManagers/mig-web' }] } }] } } };
     return {};
@@ -1197,7 +1213,8 @@ async function main() {
   const gcp = require('../server/cloud/gcp');
   const [gi] = await gcp.pull({ serviceAccountJson: JSON.stringify(sa) }, 'servers');
   assert.deepStrictEqual([gi.rows[0].Name, gi.rows[0]['Internal IP'], gi.rows[0]['Operating System']], ['gce-app01', '10.10.0.2', 'debian-12-bookworm']); ok('GCP instâncias (JWT assinado)');
-  assert.deepStrictEqual(gi.rows.map((r) => [r['Gerenciado por'], r['Grupo gerenciado']]), [['', ''], ['Cluster GKE', 'gke-prd / pool-1'], ['Grupo gerenciado (MIG)', 'mig-web']]); ok('GCP: nós do GKE e VMs de grupo gerenciado marcados');
+  assert.strictEqual(gi.rows.find((r) => r.Name === 'gce-img')['Operating System'], 'ubuntu-2204-jammy'); ok('GCP: instância sem licença no disco usa a imagem do disco de boot');
+  assert.deepStrictEqual(gi.rows.map((r) => [r['Gerenciado por'], r['Grupo gerenciado']]), [['', ''], ['', ''], ['Cluster GKE', 'gke-prd / pool-1'], ['Grupo gerenciado (MIG)', 'mig-web']]); ok('GCP: nós do GKE e VMs de grupo gerenciado marcados');
 
   // Zabbix (JSON-RPC)
   const ts = (d) => Math.floor(new Date(d).getTime() / 1000);

@@ -344,6 +344,16 @@
     return { id: BT.uid('blk'), type: 'table', include: true, data: { title: title || '', columns: columns.map((c) => Object.assign({}, c)), rows, compact: rows.length > 40 || columns.length > 7, note } };
   }
 
+  /** Servidor que veio sem SO: fica o que já estava na planilha para o mesmo hostname (ex.: escrito à mão). */
+  function keepOs(d, columns, rows) {
+    const at = (cols, re) => (cols || []).findIndex((c) => re.test(String((c && c.name) || c || '').trim()));
+    const OS = /^(so|sistema operacional)$/i, HOST = /^hostname$/i, blank = (v) => /^[—–-]?$/.test(String(v ?? '').trim());
+    const h0 = at(d.columns, HOST), o0 = at(d.columns, OS), h1 = at(columns, HOST), o1 = at(columns, OS);
+    if (h0 < 0 || o0 < 0 || h1 < 0 || o1 < 0) return;
+    const key = (v) => String(v ?? '').trim().toLowerCase();
+    const old = new Map((d.rows || []).filter((r) => key(r[h0]) && !blank(r[o0])).map((r) => [key(r[h0]), r[o0]]));
+    rows.forEach((r) => { if (blank(r[o1]) && old.has(key(r[h1]))) r[o1] = old.get(key(r[h1])); });
+  }
   function applyToTable(block, how, columns, rows, note) {
     const d = block.data;
     if (how === 'append' && d.columns && d.columns.length) {
@@ -354,6 +364,7 @@
       d.rows = d.rows.filter((r) => r.some((v) => String(v).trim()));
       rows.forEach((r) => { const nr = d.columns.map(() => ''); r.forEach((v, i) => (nr[idx[i]] = v)); d.rows.push(nr); });
     } else {
+      keepOs(d, columns, rows);
       d.columns = columns.map((c) => Object.assign({}, c));
       d.rows = rows;
       d.compact = rows.length > 40 || columns.length > 7;

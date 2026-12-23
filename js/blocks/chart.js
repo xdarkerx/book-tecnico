@@ -45,42 +45,44 @@
     if (!t) return { labels: [], series: [] };
     const rows = (t.data.rows || []).filter((r) => r.some((v) => String(v || '').trim()));
     const li = Number(d.table.labelCol) || 0, vi = Number(d.table.valueCol ?? -1);
+    // célula em branco (ou "—") entra em "Outros", junto com o que passa do limite; fica sempre por último
+    const lbl = (v) => { v = String(v ?? '').trim(); return !v || /^[—–-]$/.test(v) ? 'Outros' : v; };
     const agg = {};
     rows.forEach((r) => {
-      const k = String(r[li] ?? '').trim() || '—';
+      const k = lbl(r[li]);
       agg[k] = (agg[k] || 0) + (vi < 0 ? 1 : C().num(r[vi]));
     });
-    let entries = Object.entries(agg);
+    let others = agg.Outros, entries = Object.entries(agg).filter(([k]) => k !== 'Outros');
     if (!KEEP_ORDER.has(d.kind)) entries.sort((a, b) => b[1] - a[1]);
     const top = Number(d.table.top) || 0;
     if (top && entries.length > top) {
-      const rest = entries.slice(top).reduce((s, e) => s + e[1], 0);
-      entries = entries.slice(0, top).concat([['Outros', rest]]);
+      others = entries.slice(top).reduce((s, e) => s + e[1], others || 0);
+      entries = entries.slice(0, top);
     }
+    if (others !== undefined) entries.push(['Outros', others]);
     const colName = vi < 0 ? 'Quantidade' : ((t.data.columns || [])[vi] || {}).name || 'Valor';
     const r2 = (v) => Math.round(v * 100) / 100;
     // "Separar em séries por" uma coluna (ex.: mês, ambiente, severidade): cada valor dela vira uma série
     const si = d.table.seriesCol === '' || d.table.seriesCol == null ? -1 : Number(d.table.seriesCol);
     if (si >= 0 && si !== li) {
       const labels = entries.map((e) => e[0]);
-      const isOther = (k) => !labels.slice(0, top && entries.length > top ? top : labels.length).includes(k);
       const tot = {}, cell = {};
       rows.forEach((r) => {
-        const k = String(r[li] ?? '').trim() || '—', sk = String(r[si] ?? '').trim() || '—';
-        const lk = top && labels.includes('Outros') && isOther(k) ? 'Outros' : k;
+        const k = lbl(r[li]), sk = lbl(r[si]), lk = labels.includes(k) ? k : 'Outros';
         const v = vi < 0 ? 1 : C().num(r[vi]);
         tot[sk] = (tot[sk] || 0) + v; (cell[sk] = cell[sk] || {})[lk] = (cell[sk][lk] || 0) + v;
       });
       // até 8 séries (as maiores); a ordem segue a planilha quando o tipo pede ordem (tempo), senão o total
-      let keys = Object.keys(tot);
+      let keys = Object.keys(tot).filter((k) => k !== 'Outros');
       if (!KEEP_ORDER.has(d.kind)) keys.sort((a, b) => tot[b] - tot[a]);
-      const MAXS = 8;
-      if (keys.length > MAXS) {
-        const rest = keys.slice(MAXS - 1);
-        cell['Outros '] = {}; rest.forEach((k) => Object.entries(cell[k]).forEach(([lk, v]) => { cell['Outros '][lk] = (cell['Outros '][lk] || 0) + v; }));
-        keys = keys.slice(0, MAXS - 1).concat('Outros ');
+      const MAXS = 8, room = MAXS - (tot.Outros === undefined ? 0 : 1);
+      if (keys.length > room) {
+        const o = cell.Outros = cell.Outros || {};
+        keys.slice(MAXS - 1).forEach((k) => Object.entries(cell[k]).forEach(([lk, v]) => { o[lk] = (o[lk] || 0) + v; }));
+        keys = keys.slice(0, MAXS - 1);
       }
-      return { labels, series: keys.map((k) => ({ name: k.trim(), values: labels.map((lk) => r2((cell[k] || {})[lk] || 0)) })) };
+      if (cell.Outros) keys.push('Outros');
+      return { labels, series: keys.map((k) => ({ name: k, values: labels.map((lk) => r2((cell[k] || {})[lk] || 0)) })) };
     }
     return { labels: entries.map((e) => e[0]), series: [{ name: colName, values: entries.map((e) => r2(e[1])) }] };
   }
