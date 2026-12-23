@@ -650,7 +650,8 @@ copiado (⧉ próximo mês) mantém o que estava no original e os books antigos 
 | Firewalls, backup e chamados | Aviso de período sem dados ligado; planilha de regras do firewall marcada; prazo padrão do GLPI 0 (só o SLA do GLPI) |
 
 Cada pessoa pode ter os seus em **Usuário › 📊 Indicadores e capa** (estilo e cor dos painéis, comparativo, Cloud Security, topologia,
-governança e sumário) e em **Usuário › Importação padrão**. **↺ Redefinir** volta ao padrão da equipe.
+governança e sumário; um assunto aberto por vez, com o resumo do que está escolhido no título) e em **Usuário › Importação padrão**.
+**↺ Usar o da equipe** (ou **↺ Redefinir**, na importação) volta ao padrão da equipe.
 
 #### Topologia de rede (desenho automático + itens manuais)
 Ao sincronizar **🌐 Redes**, cada cloud (e cada conta) ganha no seu **Networking** um bloco **🗺️ Topologia de rede**
@@ -743,7 +744,8 @@ desenho automático como ponto de partida:
   um item. Arrastar qualquer um move todos; um clique simples num deles deixa só ele selecionado. Com vários
   selecionados, *🗑️ Remover* (ou Delete) vale para todos e *✏️ Editar* abre nome e detalhe de todos de uma vez
   (campo vazio mantém o de cada um).
-  **Ctrl+A** seleciona tudo. **Duplo clique** num hub (ou na cloud) seleciona também as redes dele, para mover o grupo.
+  **Ctrl+A** seleciona tudo. **Duplo clique** num equipamento, rede, hub ou saída (NAT, internet…)
+  seleciona também tudo o que está ligado nele, para mover o grupo; na cloud, tudo o que está dentro dela.
 - **Áreas:** *▭ Área* cria um retângulo com título (ex.: *Matriz SP*, *DMZ*, *Região sa-saopaulo-1*). Com itens
   selecionados, a área já nasce em volta deles. Arrastar a área leva junto o que está dentro; o canto inferior direito
   redimensiona; um clique abre título, cor e *Excluir área* (os itens de dentro continuam).

@@ -1088,6 +1088,12 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     net.nodeIcons = { n1: 'fortigate' }; const s2 = TP.svg(net, 760);
     assert.ok(s2.includes('FGT') && s2.includes('vcn-prod'), 'rede com ícone trocado mostra o ícone novo e o nome');
     assert.ok(s2.includes('10.0.0.0/16'), 'o cartão da rede continua inteiro');
+    { // duplo clique: quem está ligado (à mão ou pela sincronização), nos dois sentidos e só o que está à vista
+      const M = { networks: ['n1', 'n2'].map((id, i) => ({ id, name: id, cidr: `10.${i}.0.0/16`, subnets: [{ name: 's', cidr: `10.${i}.0.0/24`, egress: 'nat', via: 'nat', private: ['hub'] }], gateways: [{ type: 'NAT GW' }] })), hubs: [{ id: 'h1', type: 'DRG', name: 'drg' }], links: [{ a: 'n1', b: 'h1', type: 'attach' }, { a: 'n2', b: 'h1', type: 'attach' }, { a: 'h1', b: 'onprem', type: 'vpn' }] };
+      const x = { title: 't', provider: 'oci', style: 'free', styleByUser: true, hidden: [], model: M, extra: { items: [{ id: 'fw', kind: 'firewall' }, { id: 'pc', kind: 'pc' }], links: [{ id: 'l', a: 'fw', b: 'h1', type: 'vpn' }], icons: [] } }, c = (id, o) => TP.connected(Object.assign({}, x, o), id).sort().join();
+      assert.strictEqual(c('h1'), 'fw,n1,n2,onprem'); assert.strictEqual(c('fw'), 'h1'); assert.strictEqual(c('n1'), 'h1,x:nat'); assert.strictEqual(c('x:nat'), 'internet,n1,n2'); assert.strictEqual(c('pc'), '');
+      assert.strictEqual(c('h1', { hidden: ['n2'], hide: { links: true } }), 'n1,onprem'); assert.strictEqual(c('h1', { linkLook: { 'n1~h1~auto': { off: true } } }), 'fw,n2,onprem');
+      const dg = { kind: 'diagram', style: 'free', extra: { items: ['a', 'b', 'c', 'e'].map((id) => ({ id, kind: 'server' })), links: [{ id: '1', a: 'a', b: 'b', type: 'line' }, { id: '2', a: 'c', b: 'a', type: 'line' }, { id: '3', a: 'e', b: 'a', type: 'line', off: true }], icons: [] } }; assert.strictEqual(TP.connected(dg, 'a').sort().join(), 'b,c'); }
     { // ícone e cor em todo nó, em todo estilo e provedor; d.extra é sempre o mesmo objeto
       const M = { networks: [{ id: 'n1', name: 'vcn-a', cidr: '10.0.0.0/16', subnets: [{ name: 's', cidr: '10.0.0.0/24', egress: 'nat', via: 'nat', private: ['hub'] }], gateways: [{ type: 'NAT GW' }] }], hubs: [{ id: 'h1', type: 'DRG', name: 'drg' }], links: [{ a: 'n1', b: 'h1', type: 'attach' }, { a: 'h1', b: 'onprem', type: 'vpn' }] };
       for (const provider of ['oci', 'vmware']) for (const style of ['free', 'tree', 'compact']) {

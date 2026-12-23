@@ -230,7 +230,8 @@
     // saídas usadas por cada rede
     const exits = {}; const useExit = (k, n) => { (exits[k] = exits[k] || new Set()).add(n.id); };
     const hubKids = {};
-    const edge = (k, e) => { if (lineOk(k)) edges.push(e); };
+    frag.kin = []; // quem usa o quê, mesmo quando a linha não é desenhada (duplo clique seleciona os conectados)
+    const edge = (k, e) => { frag.kin.push([e.a, e.b, e.type]); if (lineOk(k)) edges.push(e); };
     nets.forEach((n) => {
       const p = netPaths(n, m); off.forEach((k) => p.delete(k));
       if (p.has('internet')) { useExit('x:internet', n); edge('internet', { a: n.id, b: 'x:internet', type: 'internet', nolabel: true }); }
@@ -651,6 +652,18 @@
   function showLink(d, l, on) { delete l.off; delete l.on; if (!on) { if (!l.peer || d.showPeering) l.off = true; } else if (l.peer && !d.showPeering) l.on = true; if (l.bk) keepLook(d, l); }
   /** Todas as ligações automáticas possíveis no estilo em uso. */
   const autoLinks = (d) => { if (d.kind === 'diagram') return []; const L = layoutFor(d, styleOf(d)); const seen = new Set(); return ((L && L.frag.edges) || []).map((e) => autoLink(d, e)).filter((l) => !seen.has(l.bk) && seen.add(l.bk)); };
+  /** Nós ligados a este no desenho (um passo): pelas ligações à vista, da sincronização e feitas à mão. Na cloud da zona, tudo o que está dentro dela. */
+  function connected(d, id) {
+    const L = d.kind === 'diagram' ? null : layoutFor(d, styleOf(d)), frag = (L && L.frag) || {}, P = positions(d), hide = hideOf(d), off = hiddenNodesOf(d), items = new Set(extraOf(d).items.map((i) => i.id));
+    const at = (k) => (frag.alias && frag.alias[k]) || k; // compacto: a rede é o cartão
+    const out = new Set(), add = (a, b) => { a = at(a); b = at(b); if (a === id) out.add(b); else if (b === id) out.add(a); };
+    const auto = autoLinks(d), known = new Set(auto.map((l) => l.bk));
+    if (!hide.auto) { auto.filter((l) => linkOn(d, l)).forEach((l) => add(l.a, l.b)); (frag.kin || []).forEach((e) => { if (!known.has(e.join('~'))) add(e[0], e[1]); }); }
+    if (!hide.links) extraOf(d).links.filter((l) => !l.off).forEach((l) => add(l.a, l.b));
+    if (id === 'root' && frag.zone) frag.zone.ids.forEach((k) => out.add(k));
+    out.delete(id);
+    return [...out].filter((k) => P[k] && P[k].h > 0 && !off.has(k) && (items.has(k) ? !hide.items : !hide.nets));
+  }
   /** Nome para agrupar por tipo (camadas e legenda). */
   const kindName = (l) => (l.type === 'custom' ? l.label || 'Customizado' : autoName(l) || (l.type === 'auto' ? 'Rede → hub e saídas' : 'Só a linha'));
   // ligações tiradas do desenho uma a uma (automáticas e manuais)
@@ -1562,7 +1575,7 @@
           h('div', { class: 'ttb-status' }, [h('span', { class: 'ttb-dot' + (linking ? ' on' : sel.size ? ' sel' : '') }),
             h('span', { class: 'topo-hint' }, linking ? `Clique no destino da ligação de “${cut(nameOf(one || ''), 24)}”.`
               : sel.size > 1 ? `${sel.size} selecionados · arraste para mover todos · Editar ou Remover vale para todos`
-                : one ? `${cut(nameOf(one), 26)} · puxe as bolinhas para ligar · duplo clique ${one.startsWith('area:') ? 'edita' : 'pega os filhos'}`
+                : one ? `${cut(nameOf(one), 26)} · puxe as bolinhas para ligar · duplo clique ${one.startsWith('area:') ? 'edita' : 'seleciona os conectados'}`
                   : hiddenCount() ? `${hiddenCount()} ${hiddenCount() === 1 ? 'item oculto' : 'itens ocultos'} (redes, hubs e saídas) · “Reiniciar exibição” mostra tudo`
                   : 'Arraste para mover · arraste no vazio ou Ctrl+clique para selecionar vários · botão direito para mais opções')]));
       }
@@ -1645,10 +1658,10 @@
         if (key) {
           e.preventDefault();
           // duplo clique (o 1º clique redesenha o SVG, então o "dblclick" do navegador se perde): detecta aqui.
-          // No hub/cloud seleciona também as redes dele (para mover o grupo); na área, abre a edição.
+          // Num equipamento, rede, hub ou saída seleciona também o que está ligado nele (para mover o grupo); na área, abre a edição.
           const now = Date.now(), dbl = key === lastDown.key && now - lastDown.t < 450; lastDown = { key, t: dbl ? 0 : now };
           if (dbl && !add && !linking) {
-            if (node) { const { frag } = layoutFor(d, styleOf(d)) || { frag: { edges: [] } }; sel.clear(); sel.add(key); frag.edges.forEach(([a1, b1, t1]) => { if (a1 === key && t1 !== 'peering') sel.add(b1); }); redraw(); drawTools(); }
+            if (node) { const ks = connected(d, key); sel.clear(); selLink = null; sel.add(key); ks.forEach((k) => sel.add(k)); redraw(); drawTools(); if (!ks.length) BT.ui.toast(`Nada ligado a ${cut(nameOf(key), 30)} no desenho.`); }
             else areaPop(e, key.slice(5));
             return;
           }
@@ -1827,5 +1840,5 @@
   }));
   BT.blocks.topologySvg = svg;
   // para a janela de ícones (topology-picker.js), testes e depuração no console: BT.blocks.topo.EQ, .LAYERS…
-  BT.blocks.topo = { ensureExtra, EQ, LINK, DASHES, flipArrow, LAYERS, autoLinks, autoLink, keepLook, showLink, setType, origIcon, accentOf, nodeColorOf, hiddenNodesOf, showAll, offCount, iconSvg, asItem, valueOf, hideOf, nodeIconsOf, svg, positions };
+  BT.blocks.topo = { connected, ensureExtra, EQ, LINK, DASHES, flipArrow, LAYERS, autoLinks, autoLink, keepLook, showLink, setType, origIcon, accentOf, nodeColorOf, hiddenNodesOf, showAll, offCount, iconSvg, asItem, valueOf, hideOf, nodeIconsOf, svg, positions };
 })(window.BT);

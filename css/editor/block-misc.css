@@ -323,6 +323,20 @@
 .bd-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:8px 18px;margin-top:10px}
 .bd-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;font-size:13px}
 .bd-row select.on{border-color:var(--p)}
+/* padrões dos books: um assunto por vez, com o resumo no título */
+.bd-parts{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.bd-part{border:1px solid var(--bd);border-radius:var(--r);background:var(--sf)}.bd-part[open]{border-color:var(--bd2)}
+.bd-part > summary{display:flex;align-items:center;gap:12px;padding:11px 14px;cursor:pointer;list-style:none;border-radius:var(--r)}.bd-part > summary::-webkit-details-marker{display:none}
+.bd-part > summary::after{content:'▾';margin-left:auto;color:var(--mt);font-size:12px}.bd-part[open] > summary::after{content:'▴'}
+.bd-part > summary:hover{background:var(--sf2)}.bd-part > summary:focus-visible{outline:none;box-shadow:var(--focus)}
+.bd-ic{font-size:18px;width:24px;text-align:center;flex-shrink:0}.bd-tt{display:flex;flex-direction:column;gap:2px;min-width:0}.bd-tt b{font-size:13px;color:var(--tx-strong)}
+.bd-sum{font-size:11.5px;color:var(--mt);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bd-in{padding:4px 14px 14px;display:flex;flex-direction:column;gap:14px}.bd-in > .set-help{margin:0}
+.bd-pick{display:grid;grid-template-columns:84px minmax(0,1fr);gap:12px;align-items:start}.bd-lbl{font-size:12px;font-weight:600;color:var(--tx2);line-height:17px}
+.bd-pick .tone-row{margin:0}.bd-pick:has(.tone-row) .bd-lbl{padding-top:11px}
+.bd-sws{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px 18px}
+.bd-sw{align-items:flex-start;gap:9px}.bd-sw b{display:block;font-size:12.5px;font-weight:500;color:var(--tx);line-height:1.35}.bd-sw small{color:var(--mt)}
+@media (max-width:700px){.bd-pick{grid-template-columns:minmax(0,1fr);gap:6px}.bd-pick:has(.tone-row) .bd-lbl{padding-top:0}}
 @media (max-width:560px){.bd-rows{grid-template-columns:minmax(0,1fr)}}
 .set-row-add{display:flex;gap:8px;margin-top:8px}.set-row-add .inp{flex:1;min-width:0}
 #set-subtabs:empty{display:none}
