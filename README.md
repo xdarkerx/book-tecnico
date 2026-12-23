@@ -774,6 +774,13 @@ já trazem esses dados): marque-os na revisão ou adicione o bloco depois pela l
 | **Backup — visão consolidada** | **🗄️ Backup** da cloud: políticas por compartimento, agendamentos incrementais e Full (ou, sem políticas, os backups do mês com concluídos e falhas). Sem política nem backup no período, o painel não é criado | Backup da cloud |
 | **NAS / SAN — Resumo** (Storage on-premises) | Conexão **🗄️ Storage (SNMP)**: equipamentos, localidades, saúde do parque, origem dos pontos de atenção, capacidade crítica (uso ≥ 80%), pontos críticos e aviso de firmware. Vem marcado na sincronização | Storage Físico › SAN / NAS / On-Premises — ou a seção onde o painel já estiver (ex.: NAS) |
 
+Na lista de blocos há mais três painéis, preenchidos por uma planilha do book: **Segurança** (vulnerabilidades por severidade e
+sistema), **Redes** (redes, sub-redes, endereços e faixas que se sobrepõem) e **Indicadores** (genérico, para qualquer planilha).
+
+**Estilo do painel:** todos têm 6 estilos (**Destaque, Mosaico, Executivo, Compacto, Noturno e Clássico**) e a cor à escolha no
+editor. **Usar este estilo em todos os painéis do book** copia a escolha para os outros. Books antigos ficam no Clássico. O estilo
+vale na pré-visualização, no PDF e no HTML; a **apresentação** usa o visual próprio dos slides.
+
 **Preencher pela planilha:** no editor de cada painel (Servidores / VMs, Object Storage, Backup e Storage On-Premises),
 **📋 Preencher pela planilha** escolhe uma planilha do book (as da própria seção aparecem primeiro, com ★; quando o painel
 está numa seção que tem planilha, aparece o botão **Usar esta planilha**). As colunas são reconhecidas pelo nome e podem
@@ -1004,13 +1011,18 @@ O desenho da topologia tem o próprio desfazer; sem nada para desfazer no desenh
   na janela para comparar e restaurar (o restaurar então não guarda o "Antes de restaurar": só o Ctrl+Z desfaz).
   A escolha fica no banco (coleção `client_options`, entra no backup e na troca de banco); sem servidor, no navegador.
 - Uma cópia do book é guardada **sozinha antes de cada rodada de edição**, no máximo uma a cada 10 minutos.
+  O intervalo, a quantidade guardada e a validade mudam por cliente em **👤 Cliente › 🕘 Histórico**, que também lista os books com
+  versões guardadas (**Ver versões**). Com login ligado, só um administrador muda esses limites.
   Assim sempre dá para voltar ao book como estava antes de mexer nele.
 - **📌 Salvar versão com nome** em momentos importantes ("Enviado ao cliente", "Antes da revisão").
 - **⇄ Comparar com o atual**, ou marque duas versões e compare entre si: mostra o que mudou na capa, em menus,
   seções e blocos (texto palavra a palavra, linhas da planilha, indicadores, imagens).
+- **🧩 Recuperar itens…** traz só o que você marcar da versão: menus, seções, blocos excluídos ou alterados e campos da capa.
+  Dá para **substituir** o atual ou **adicionar como cópia**; o que não for marcado fica como está. Há busca, filtro, cópia
+  automática do book antes de recuperar e **Desfazer** no aviso.
 - **↺ Restaurar** troca o conteúdo do book pela versão. O book como estava fica no histórico ("Antes de restaurar"),
   e o Ctrl+Z também desfaz.
-- Ficam as 30 automáticas mais recentes (de até 90 dias) e as 30 com nome mais recentes. As automáticas mais velhas
+- Por padrão ficam as 30 automáticas mais recentes (de até 90 dias) e as 30 com nome mais recentes. As automáticas mais velhas
   saem sozinhas, também dos books que ninguém mais editou (limpeza junto com a da lixeira).
 - Cada imagem fica guardada **uma vez só por book**, à parte: as versões apontam para ela. Assim 60 versões de um book
   com fotos não viram 60 cópias das fotos no banco e no backup. A imagem sai quando nenhuma versão usa mais.
@@ -1028,7 +1040,11 @@ os comentários já feitos ficam guardados e voltam ao ligar de novo.
 - **Situação do book:** Rascunho → Em revisão → Aprovado, com quem mudou e quando.
 - Os comentários ficam **fora do book**: não aparecem no PDF, Word ou HTML, não entram no desfazer e podem ser feitos
   com o book aberto só para leitura (outra pessoa editando: escolha o bloco na caixa do comentário).
-- A janela **Exportar** avisa quando ainda há comentários abertos.
+- **Regras por cliente** (na mesma aba): quem aprova, quem resolve um comentário, aprovar só com tudo resolvido e conferido,
+  voltar para *Em revisão* quando o book aprovado é editado, e o que acontece ao **Exportar** um book não aprovado (avisar,
+  pedir confirmação ou impedir). Com login ligado, só um administrador muda as regras.
+- **Lista de conferência:** até 30 itens para marcar em cada book antes de aprovar, com quem marcou e quando.
+- **Situação dos books:** tabela com todos os books do cliente, comentários abertos e conferência, com **Abrir revisão**.
 - Sem login no app, o nome de quem comenta é pedido uma vez e fica guardado no navegador.
 
 ### 🗑️ Lixeira (com GUID)
@@ -1093,6 +1109,7 @@ Em **⚙️ Configurações › Acesso › Edição simultânea** (exige o login
 - Sem resposta no prazo (padrão **3 min**, configurável), quem pediu pode **assumir a edição**: o outro usuário é
   desconectado daquela sessão. O que ele digitou já estava salvo.
 - Voltar para a lista de clientes, sair ou fechar a aba libera o book na hora; sem sinal do navegador por ~90 s, ele fica livre sozinho.
+- **Vem desligada.** Sem ela, duas pessoas podem editar o mesmo book e **fica o que for salvo por último**, sem aviso.
 - O servidor recusa salvar (HTTP 423) um book que está com outra pessoa, mesmo vindo de uma aba antiga.
 
 ### 🔒 Segurança do servidor
@@ -1112,7 +1129,7 @@ exemplo 10/2026 → 11/2026):
 - **Onde / o que compara:** cada linha mostra o menu e a seção de onde vem o número e o que ele conta. Exemplos:
   "Linhas da planilha (por Hostname)" ou "Indicador Servidores".
 - **O que entrou e saiu:** nas planilhas, a linha lista os itens que entraram e os que saíram em relação ao outro mês,
-  por exemplo "Entraram (2): srv-d, srv-e · Saíram (1): srv-b". Para esconder essa lista, desmarque **Listar o que entrou e saiu**.
+  por exemplo "2 novos: srv-d, srv-e · 1 saiu: srv-b". Para esconder essa lista, desmarque **Listar o que entrou e saiu**.
 - **Campos adicionais:** contas próprias sobre qualquer planilha do book, calculadas no mês atual e no de comparação.
   Em **＋ Campo adicional**, escolha a planilha e a conta:
 
@@ -1126,7 +1143,12 @@ exemplo 10/2026 → 11/2026):
   O nome é opcional (vazio = nome automático, ex.: "Status = Desligado"). Os campos ficam no bloco e passam para o
   próximo mês quando o book é copiado. Eles sempre aparecem, mesmo com as métricas automáticas desmarcadas: para tirar, remova o campo.
 - **Linhas manuais:** para números que não estão nas planilhas (ex.: custo).
-- **Exibição:** gráfico (colunas, barras ou linha) com os dois meses lado a lado e tabela com a variação (▲ ▼ =).
+- **Estilo:** os mesmos 6 estilos e cores dos painéis, com totais no topo e separação por menu do book. Books antigos ficam no Clássico.
+- **Exibição:** lista com a variação (▲ ▼ =) e, se quiser, gráfico (colunas ou barras) com os dois meses lado a lado.
+  **Ordem:** como no book ou maior mudança primeiro.
+- **Cor da variação:** no **Automático**, o nome decide (alertas, chamados, falhas, custo… subir é ruim). Em cada métrica, campo
+  adicional ou linha manual dá para escolher **Subir é bom**, **Subir é ruim** ou **Sem cor**; a escolha continua valendo depois de
+  sincronizar e no book do mês seguinte. **↺ Cores automáticas** desfaz as escolhas das métricas.
 - **Ocultar itens sem mudança** e **Não mostrar no book se nada mudou**, para os meses sem diferença.
 
 Os números do outro mês ficam guardados no bloco; use **🔄 Atualizar dados** se aquele book mudar.

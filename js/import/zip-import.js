@@ -462,7 +462,9 @@
             // score: mantém o que mostrar no book e o mês escolhido para o comparativo
             fresh.forEach((b) => { if (b.type === 'score' && prev && prev.type === 'score') ['show', 'compareWith', 'note'].forEach((k) => { if (prev.data[k] !== undefined) b.data[k] = prev.data[k]; }); });
             // painéis: mantém o que foi ajustado no bloco anterior (partes exibidas, título, resumo, aviso de firmware)
-            fresh.forEach((b) => { if (PANELS.includes(b.type) && prev && prev.type === b.type) ['show', 'title', 'resumo', 'firmwareNote'].forEach((k) => { if (prev.data[k] !== undefined && prev.data[k] !== '' && !(k === 'show' && !Object.keys(prev.data[k] || {}).length)) b.data[k] = prev.data[k]; }); });
+            fresh.forEach((b) => { if (PANELS.includes(b.type) && prev && prev.type === b.type) ['show', 'title', 'resumo', 'firmwareNote', 'look', 'accent'].forEach((k) => { if (prev.data[k] !== undefined && prev.data[k] !== '' && !(k === 'show' && !Object.keys(prev.data[k] || {}).length)) b.data[k] = prev.data[k]; }); });
+            // painel que entra agora no book já começa no estilo novo (os que já estavam lá não mudam)
+            fresh.forEach((b) => { if (PANELS.includes(b.type) && b.type !== 'topology' && !(prev && prev.type === b.type) && !b.data.look) b.data.look = 'destaque'; });
             // capacidade (Zabbix): mantém as partes exibidas, o título e os hosts escolhidos
             fresh.forEach((b) => { if (b.type === 'monitor' && prev && prev.type === 'monitor') ['show', 'title', 'hidden', 'showNoAvg'].forEach((k) => { if (prev.data[k] !== undefined && prev.data[k] !== '') b.data[k] = prev.data[k]; }); });
             // bloco novo sem anterior: opções padrão da equipe

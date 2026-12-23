@@ -371,8 +371,12 @@ async function api(req, res, url) {
       const body = await readBody(req); await locks.assertCanSave(q, me);
       // a cópia para o histórico nunca impede de gravar o book
       try { await bookHistory.beforeSave(q, me); } catch (e) { logs.app('warn', 'Histórico de versões: não foi possível guardar a cópia automática: ' + e.message); }
-      return send(res, 200, await storage.api.saveBook(q, body));
+      const saved = await storage.api.saveBook(q, body);
+      let reopened = false; // aprovado e editado depois: volta para "Em revisão"
+      try { reopened = await bookHistory.afterSave(q); } catch (e) { logs.app('warn', 'Revisão: não foi possível atualizar a situação do book: ' + e.message); }
+      return send(res, 200, reopened ? Object.assign({}, saved, { reviewReopened: true }) : saved);
     }
+    case 'GET /api/client/overview': return send(res, 200, await bookHistory.overview(q.cliente));
     case 'GET /api/client/options': return send(res, 200, await bookHistory.options(q.cliente));
     case 'PUT /api/client/options': return send(res, 200, await bookHistory.saveOptions(q.cliente, await readBody(req), me));
     case 'GET /api/book/versions': return send(res, 200, await bookHistory.list(q));

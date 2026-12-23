@@ -5,7 +5,7 @@
  * Versões: o servidor guarda sozinho uma cópia do book antes de gravar por cima, no máximo uma a cada
  * 10 minutos (AUTO_EVERY). Assim sempre dá para voltar ao book como estava antes de uma rodada de edição.
  * Também dá para salvar uma versão com nome ("Enviado ao cliente"). Ficam as 30 automáticas mais novas
- * (de até 90 dias) e as 30 com nome mais novas.
+ * (de até 90 dias) e as 30 com nome mais novas (os quatro números mudam por cliente: histCfg).
  * Imagens e textos grandes (pack/unpack) são guardados uma vez só por book, à parte, e cada versão só
  * aponta para eles: 60 versões de um book com fotos não viram 60 cópias das fotos no banco e no backup.
  *
@@ -27,6 +27,26 @@
   const MAX_TEXT = 4000, MAX_QUOTE = 400, MAX_COMMENTS = 500, MAX_REPLIES = 100;
   const STATUS = { draft: 'Rascunho', review: 'Em revisão', approved: 'Aprovado' };
 
+  // ── opções por cliente (👤 Cliente › 🕘 Histórico e 💬 Revisão) ──
+  const HIST_DEF = { every: 10, auto: KEEP_AUTO, named: KEEP_NAMED, days: KEEP_AUTO_DAYS };
+  const HIST_MAX = { every: [1, 1440], auto: [1, 200], named: [1, 200], days: [1, 730] };
+  /** { every: minutos entre as cópias, auto / named: quantas ficam, days: validade das automáticas } */
+  function histCfg(o) {
+    const r = {};
+    for (const k of Object.keys(HIST_DEF)) { const v = Math.round(Number(o && o[k])); r[k] = v > 0 ? Math.min(HIST_MAX[k][1], Math.max(HIST_MAX[k][0], v)) : HIST_DEF[k]; }
+    return r;
+  }
+  const REV_DEF = { approve: 'any', resolve: 'any', strict: false, reopen: false, exporting: 'warn', checklist: [] };
+  /** approve: any|admin · resolve: any|author · strict: aprovar só com tudo resolvido e conferido ·
+   *  reopen: editar um book aprovado volta para "Em revisão" · exporting: warn|confirm|block · checklist: itens a conferir em cada book */
+  function reviewCfg(o) {
+    o = o && typeof o === 'object' ? o : {};
+    const pick = (k, list) => (list.includes(o[k]) ? o[k] : REV_DEF[k]);
+    const list = Array.isArray(o.checklist) ? o.checklist : [];
+    return { approve: pick('approve', ['any', 'admin']), resolve: pick('resolve', ['any', 'author']), strict: o.strict === true, reopen: o.reopen === true, exporting: pick('exporting', ['warn', 'confirm', 'block']),
+      checklist: [...new Set(list.map((x) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, 120)).filter(Boolean))].slice(0, 30) };
+  }
+
   /** O que conta como conteúdo do book (sem hora de gravação nem a tela aberta). */
   function content(st) {
     const o = {};
@@ -45,6 +65,9 @@
   }
   /** Impressão digital do conteúdo do book. */
   const fingerprint = (st) => hash(content(st));
+  /** Só o que a pessoa escreve no book (capa e menus): data de criação, guid, menu recolhido na tela
+   *  e hora da busca do comparativo não contam como edição. */
+  const editFp = (st) => hash(JSON.stringify([(st && st.meta) || {}, (st && st.groups) || []], (k, v) => (k === 'collapsed' || k === 'fetchedAt' ? undefined : v)));
   function summary(st) {
     const arr = (x) => (Array.isArray(x) ? x : []);
     let sections = 0, blocks = 0;
@@ -53,21 +76,22 @@
   }
   const isAuto = (v) => v.kind === 'auto';
   /** Precisa guardar uma cópia automática antes desta gravação? */
-  function due(list, now, checkedAt) {
+  function due(list, now, checkedAt, cfg) {
     const a = (list || []).find(isAuto);
     if (!a && !checkedAt) return true;
-    return now - Math.max(a ? a.at : 0, Number(checkedAt) || 0) >= AUTO_EVERY;
+    return now - Math.max(a ? a.at : 0, Number(checkedAt) || 0) >= histCfg(cfg).every * 60000;
   }
   /** Ordena (mais nova primeiro) e separa o que sai: devolve { keep, drop }.
    *  Automáticas: as 30 mais novas, desde que tenham menos de 90 dias. Com nome: as 30 mais novas. */
-  function prune(list, now = Date.now()) {
+  function prune(list, now = Date.now(), cfg) {
+    const C = histCfg(cfg);
     const sorted = (list || []).slice().sort((x, y) => y.at - x.at);
-    const old = now - KEEP_AUTO_DAYS * 86400000;
+    const old = now - C.days * 86400000;
     let na = 0, nn = 0;
     const keep = [], drop = [];
     for (const v of sorted) {
-      if (isAuto(v)) (v.at >= old && na++ < KEEP_AUTO ? keep : drop).push(v);
-      else (nn++ < KEEP_NAMED ? keep : drop).push(v);
+      if (isAuto(v)) (v.at >= old && na++ < C.auto ? keep : drop).push(v);
+      else (nn++ < C.named ? keep : drop).push(v);
     }
     return { keep, drop };
   }
@@ -160,10 +184,12 @@
    * Aplica uma ação de revisão. who = { id, name, admin }.
    *  add     { sec, blk?, quote?, text, where? }      reply   { id, text }
    *  resolve { id }  reopen { id }   edit { id, text }  delete { id, rid? }
-   *  status  { status: draft|review|approved }
+   *  status  { status: draft|review|approved }        check  { item, on }   (item da lista de conferência do cliente)
+   * rules: opções do cliente (reviewCfg) · fp: impressão digital do book agora (para saber se mudou depois de aprovado).
    * Devolve o documento alterado (o mesmo objeto). Erro com .status 400/403/404.
    */
-  function applyReview(doc, op, who, now = Date.now()) {
+  function applyReview(doc, op, who, now = Date.now(), rules, fp = '') {
+    const R = reviewCfg(rules);
     const d = normReview(doc);
     op = op || {};
     const name = one(who && who.name, 80) || 'Anônimo';
@@ -190,6 +216,7 @@
       }
       case 'resolve': case 'reopen': {
         const c = find(op.id);
+        if (R.resolve === 'author' && !mine(c) && !(who && who.admin)) throw err(403, 'Neste cliente, só quem comentou (ou um administrador) marca como resolvido ou reabre.');
         c.resolved = op.op === 'resolve';
         c.resolvedBy = c.resolved ? name : ''; c.resolvedAt = c.resolved ? now : 0;
         return d;
@@ -215,14 +242,49 @@
       }
       case 'status': {
         if (!STATUS[op.status]) throw err(400, 'Situação inválida.');
-        d.status = op.status; d.statusBy = name; d.statusAt = now;
+        if (op.status === 'approved') {
+          if (R.approve === 'admin' && !(who && who.admin)) throw err(403, 'Neste cliente, só um administrador aprova o book.');
+          if (R.strict) {
+            const left = pending(d, R);
+            if (left.comments) throw err(409, `Para aprovar, resolva antes ${left.comments === 1 ? 'o comentário aberto' : `os ${left.comments} comentários abertos`}.`);
+            if (left.checks) throw err(409, `Para aprovar, confira antes ${left.checks === 1 ? 'o item que falta' : `os ${left.checks} itens que faltam`} na lista de conferência.`);
+          }
+        }
+        d.status = op.status; d.statusBy = name; d.statusAt = now; d.approvedFp = op.status === 'approved' ? String(fp || '') : ''; delete d.statusNote;
+        return d;
+      }
+      case 'check': {
+        const item = String(op.item || '');
+        if (!R.checklist.includes(item)) throw err(400, 'Item fora da lista de conferência deste cliente.');
+        d.checks = Object.assign({}, d.checks);
+        if (op.on) d.checks[item] = { by: name, at: now }; else delete d.checks[item];
         return d;
       }
       default: throw err(400, 'Ação de revisão desconhecida.');
     }
   }
+  /** O que falta para o book estar pronto: comentários abertos e itens da lista sem conferir. */
+  function pending(doc, rules) {
+    const d = normReview(doc), checks = d.checks || {};
+    return { comments: d.items.filter((c) => !c.resolved).length, checks: reviewCfg(rules).checklist.filter((x) => !checks[x]).length };
+  }
+  /** Book aprovado que mudou depois (opção reopen): volta para "Em revisão". Devolve o documento novo, ou null se nada muda. */
+  function afterEdit(doc, fp, now = Date.now()) {
+    const d = normReview(doc);
+    if (d.status !== 'approved' || !d.approvedFp || d.approvedFp === fp) return null;
+    return Object.assign({}, d, { status: 'review', statusBy: '', statusAt: now, statusNote: 'O book mudou depois de aprovado', approvedFp: '' });
+  }
+  /** Linha do book na visão geral da revisão do cliente. */
+  function reviewSummary(doc, rules) {
+    const d = normReview(doc), p = pending(d, rules);
+    const last = Math.max(d.statusAt || 0, ...d.items.map((c) => Math.max(c.at || 0, c.resolvedAt || 0, ...arrOf(c.replies).map((r) => r.at || 0))));
+    return { status: d.status, statusBy: d.statusBy, statusAt: d.statusAt, open: p.comments, total: d.items.length, checks: reviewCfg(rules).checklist.length, checksLeft: p.checks, last };
+  }
+  /** Linha do book na visão geral do histórico do cliente. */
+  const versionsSummary = (list) => { const l = arrOf(list); return { total: l.length, named: l.filter((v) => v.kind === 'manual').length, last: l.reduce((m, v) => Math.max(m, v.at || 0), 0), size: l.reduce((s, v) => s + (v.size || 0), 0) }; };
+  const arrOf = (x) => (Array.isArray(x) ? x : []);
   const openCount = (doc) => normReview(doc).items.filter((c) => !c.resolved).length;
 
-  return { AUTO_EVERY, KEEP_AUTO, KEEP_NAMED, KEEP_AUTO_DAYS, BLOB_MIN, STATUS, KINDS, content, hash, fingerprint, summary, due, prune, entry,
-    pack, unpack, blobIds, blobRefs, prepare, pub, serializer, emptyReview, normReview, applyReview, openCount };
+  return { AUTO_EVERY, KEEP_AUTO, KEEP_NAMED, KEEP_AUTO_DAYS, BLOB_MIN, STATUS, KINDS, content, hash, fingerprint, editFp, summary, due, prune, entry,
+    pack, unpack, blobIds, blobRefs, prepare, pub, serializer, emptyReview, normReview, applyReview, openCount, histCfg, reviewCfg, HIST_DEF, REV_DEF, pending, afterEdit, reviewSummary, versionsSummary };
 });

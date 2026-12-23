@@ -57,8 +57,10 @@ const mongo = () => backends.mongo();
 const applyMongoConfig = () => mongo().configure(readFileSettings().mongo || {});
 applyMongoConfig();
 
-/** Coleções simples copiadas na troca de banco e no backup (além de users). Cada item tem _id. */
-const KV_COPY = ['trash', 'trash_books', 'entities', 'book_css', 'book_versions', 'book_version_data', 'book_version_blobs', 'book_review', 'client_options'];
+/** Coleções simples copiadas na troca de banco e no backup (além de users). */
+const KV_COPY = ['trash', 'trash_books', 'entities', 'book_css', 'book_versions', 'book_version_data', 'book_version_blobs', 'book_review', 'client_options', 'automation'];
+/** Id de um item dessas coleções (o Book automático guarda o cliente, sem _id). */
+const kvId = (x) => (x && (x._id || x.cliente)) || '';
 /** Copia books, templates, conexões e sessões de um armazenamento para outro. */
 async function migrate(from, to) {
   let books = 0, templates = 0, conns = 0, sessions = 0;
@@ -73,7 +75,7 @@ async function migrate(from, to) {
   let users = 0;
   if (from.kvList && to.kvSet) {
     for (const u of await from.kvList('users')) { await to.kvSet('users', u.id, u); users++; }
-    for (const c of KV_COPY) for (const x of await from.kvList(c)) if (x && x._id) await to.kvSet(c, x._id, x);
+    for (const c of KV_COPY) for (const x of await from.kvList(c)) if (kvId(x)) await to.kvSet(c, kvId(x), x);
   }
   return { books, templates, connections: conns, sessions, users };
 }
@@ -150,7 +152,7 @@ const S = {
   /** Fecha as conexões (desligamento do servidor). */
   async close() { for (const k of Object.keys(backends)) { try { await backends[k]().close(); } catch (e) { /* nada */ } } },
   backend: (kind) => (backends[kind] ? logged(backends[kind]()) : null),
-  KINDS: Object.keys(backends), KV_COPY, migrate, logged,
+  KINDS: Object.keys(backends), KV_COPY, kvId, migrate, logged,
   /** data/settings.json (login, SAML, bloqueio de edição também ficam aqui). */
   readFileSettings, writeFileSettings,
   DATA

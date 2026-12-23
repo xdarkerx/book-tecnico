@@ -21,7 +21,7 @@
     const last = c.history[0];
     return h('div', { class: 'card set-card' }, [
       h('div', { class: 'subt', style: { marginTop: 0 } }, '🗄️ Backup'),
-      h('div', { class: 'set-help' }, 'Guarda books, templates, conexões de cloud, usuários, lixeira e menus padrão. Use uma senha: o arquivo contém credenciais.'),
+      h('div', { class: 'set-help' }, 'Guarda books, templates, conexões de cloud, usuários, lixeira, menus padrão, histórico, revisão e o Book automático de cada cliente. Não guarda as configurações do servidor (e-mail, login com Microsoft, destinos do backup). Use uma senha: o arquivo contém credenciais.'),
       last ? h('div', { class: 'db-pill ' + (last.ok ? 'ok' : 'err') }, [h('span', { class: 'dot' }), h('b', {}, `Último: ${when(last.at)}`), h('span', {}, `${last.reason} · ${kb(last.size)}${last.encrypted ? ' · 🔒 criptografado' : ''}`)]) : h('div', { class: 'set-help' }, 'Nenhum backup feito ainda.'),
       h('div', { class: 'db-mongo-act' }, [
         h('button', { class: 'btn btn-primary btn-sm', onclick: (e) => busy(e.currentTarget, async () => {

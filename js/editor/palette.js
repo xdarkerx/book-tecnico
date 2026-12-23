@@ -8,11 +8,12 @@
     ['Conteúdo', ['heading', 'text', 'table', 'image', 'callout']],
     ['Números e gráficos', ['kpi', 'chart', 'compare']],
     ['Redes e desenhos', ['topology', 'diagram']],
-    ['Painéis e segurança', null],
+    ['Painéis e segurança', null], // backup, VMs, storage, segurança, redes, genérico…
     ['Organização da página', ['grid', 'divider', 'pagebreak']]
   ];
   // palavras que a pessoa digita e não estão no nome do bloco
-  const WORDS = { table: 'excel csv tabela', kpi: 'kpi cards numeros', chart: 'grafico pizza barras linha rosca radar', image: 'print foto figura', callout: 'nota aviso alerta risco', topology: 'rede vcn vpc vnet mapa', diagram: 'desenho backup vm mapa', grid: 'colunas lado a lado', pagebreak: 'pagina pdf', divider: 'linha separador', score: 'security score seguranca', compare: 'mes anterior variacao' };
+  const WORDS = { table: 'excel csv tabela', kpi: 'kpi cards numeros', chart: 'grafico pizza barras linha rosca radar', image: 'print foto figura', callout: 'nota aviso alerta risco', topology: 'rede vcn vpc vnet mapa', diagram: 'desenho backup vm mapa', grid: 'colunas lado a lado', pagebreak: 'pagina pdf', divider: 'linha separador', score: 'security score seguranca', compare: 'mes anterior variacao',
+    'backup-panel': 'politica protecao indicador', 'vm-panel': 'servidores maquinas indicador', 'object-storage': 'bucket s3 blob indicador', 'storage-health': 'nas san disco indicador', 'security-panel': 'vulnerabilidade cve severidade risco alerta indicador', 'network-panel': 'rede vcn vpc vnet subnet cidr network indicador', 'indicator-panel': 'dashboard kpi planilha qualquer resumo indicador' };
   const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
   const known = new Set(CATS.flatMap(([, l]) => l || []));
   let q = '';

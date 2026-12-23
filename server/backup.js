@@ -1,5 +1,7 @@
 /* ═══ Backup, restauração e exclusão de banco ═══
- * Conteúdo: books, templates, conexões de cloud, usuários, lixeira, GUIDs e menus padrão do banco ativo.
+ * Conteúdo: books, templates, conexões de cloud, usuários, lixeira, GUIDs, menus padrão, histórico, revisão e
+ *   Book automático de cada cliente (tudo o que fica no banco ativo). O que fica em data/settings.json (e-mail, login
+ *   com Microsoft, destinos do backup, conexão do MongoDB) não entra.
  * Arquivo: JSON compactado (gzip). Com senha: criptografado com AES-256-GCM (chave derivada por scrypt):
  *   "BTBK1" + sal(16) + iv(12) + tag(16) + dados   → extensão .btbk   (sem senha: .json.gz)
  * Destinos (vários ao mesmo tempo): pasta local, caminho de rede (\\servidor\pasta ou pasta montada),
@@ -101,7 +103,12 @@ const isRegular = (n) => /^book-tecnico-\d{8}-\d{6}\.(btbk|json\.gz)$/.test(n);
 
 // ── destinos ─────────────────────────────────────────────
 const folder = (dir) => ({
-  async put(name, buf) { await fs.promises.mkdir(dir, { recursive: true }); await fs.promises.writeFile(path.join(dir, name), buf); return path.join(dir, name); },
+  async put(name, buf) { await fs.promises.mkdir(dir, { recursive: true }); 
+    // grava com outro nome e só depois renomeia: disco cheio ou rede caindo no meio não deixa um backup pela metade na lista
+    const tmp = path.join(dir, name + '.parcial');
+    try { await fs.promises.writeFile(tmp, buf); await fs.promises.rename(tmp, path.join(dir, name)); } catch (e) { await fs.promises.unlink(tmp).catch(() => {}); throw e; }
+    return path.join(dir, name);
+  },
   async list() { return (await fs.promises.readdir(dir).catch(() => [])).filter(isBackup).sort(); },
   async del(name) { await fs.promises.unlink(path.join(dir, name)); }
 });
@@ -202,22 +209,38 @@ async function testDestination(id, body) {
 /** Download direto (botão "Baixar backup agora"). */
 async function download() { const c = config(); const buf = pack(await snapshot(), c.password); return { name: fileName(!!c.password), buf }; }
 
-/** Substitui todo o conteúdo do banco ativo pelo do backup (faz um backup local de segurança antes). */
-async function restore(buf, password) {
-  const obj = unpack(buf, password);
-  const c = config();
-  const safety = pack(await snapshot(), c.password);
-  const safetyPath = await folder(c.local.path || DEF.local.path).put(fileName(!!c.password, 'antes-de-restaurar'), safety);
-  const kind = storage.kind();
-  await storage.backend(kind).drop();
-  const b = storage.api;
-  let books = 0;
-  for (const x of obj.books || []) { const [cliente, ano, mes, area] = x.key.split('/'); x.state._keepSavedAt = true; await b.saveBook({ cliente, ano, mes, area }, x.state); books++; }
+/** Confere o arquivo antes de apagar qualquer coisa: um backup com defeito não pode custar o banco atual. */
+function check(obj) {
+  const bad = (m) => { throw httpError(400, `O arquivo de backup está com defeito (${m}). Nada foi alterado.`); };
+  if (Number(obj.version) > 1) throw httpError(400, 'Este backup é de uma versão mais nova do Book Técnico: atualize o app antes de restaurar. Nada foi alterado.');
+  if (!Array.isArray(obj.books)) bad('sem a lista de books');
+  obj.books.forEach((x) => { if (!x || String(x.key || '').split('/').length !== 4 || !x.state || !Array.isArray(x.state.groups)) bad(`book ${(x && x.key) || 'sem nome'} incompleto`); });
+}
+async function fill(b, obj) {
+  const kv = obj.kv || {};
+  for (const x of obj.books) { const [cliente, ano, mes, area] = x.key.split('/'); x.state._keepSavedAt = true; await b.saveBook({ cliente, ano, mes, area }, x.state); }
   for (const t of obj.templates || []) await b.saveTemplate(t);
   for (const [cl, data] of Object.entries(obj.connections || {})) await b.saveConnections(cl, data);
-  for (const u of (obj.kv || {}).users || []) await b.kvSet('users', u.id, u);
-  for (const col of storage.KV_COPY) for (const x of (obj.kv || {})[col] || []) await b.kvSet(col, x._id, x);
+  for (const u of kv.users || []) await b.kvSet('users', u.id, u);
+  for (const col of storage.KV_COPY) for (const x of kv[col] || []) if (storage.kvId(x)) await b.kvSet(col, storage.kvId(x), x);
   if (obj.defaults) await b.saveDefaults(obj.defaults);
+}
+/** Substitui todo o conteúdo do banco ativo pelo do backup (faz um backup local de segurança antes).
+ *  Se a gravação falhar no meio, o conteúdo de antes volta. */
+async function restore(buf, password) {
+  const obj = unpack(buf, password); check(obj);
+  const c = config();
+  const before = await snapshot();
+  const safetyPath = await folder(c.local.path || DEF.local.path).put(fileName(!!c.password, 'antes-de-restaurar'), pack(before, c.password));
+  const kind = storage.kind();
+  await storage.backend(kind).drop();
+  const b = storage.api, books = obj.books.length;
+  try { await fill(b, obj); } catch (e) {
+    let back = 'O conteúdo de antes foi devolvido.';
+    try { await storage.backend(kind).drop(); await fill(storage.api, before); } catch (x) { back = `O conteúdo de antes está no backup de segurança: ${safetyPath}`; }
+    logs.app('error', `Restauração de backup falhou: ${e.message}. ${back}`);
+    throw httpError(500, `Não foi possível restaurar: ${e.message}. ${back}`);
+  }
   logs.app('warn', `Banco ${kind} restaurado do backup de ${new Date(obj.createdAt).toLocaleString('pt-BR')} (${books} book(s)). Backup de segurança: ${safetyPath}`);
   logs.audit('backup.restore', `Restauração de backup (${books} book(s), criado em ${new Date(obj.createdAt).toLocaleString('pt-BR')})`, { safety: path.basename(safetyPath) });
   return { ok: true, books, templates: (obj.templates || []).length, users: ((obj.kv || {}).users || []).length, createdAt: obj.createdAt, safety: safetyPath };

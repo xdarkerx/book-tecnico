@@ -25,24 +25,29 @@
 
   const key = () => S().sessionId;
   // ligada por cliente (👤 Cliente › 💬 Revisão); desligada por padrão: sem botão no topo e sem 💬 nos blocos
-  let enabled = false, enabledFor = null;
+  let enabled = false, enabledFor = null, rules = null; // rules: regras do cliente (aprovação, conferência, exportação)
+  const R = () => rules || H().REV_DEF;
   const clientOf = (k) => (k && BT.api && BT.api.keyOf ? BT.api.keyOf(k).cliente : '');
   const active = () => enabled && !!key() && enabledFor === clientOf(key());
   let optSeq = 0; // só a leitura mais recente vale (ligar/desligar rápido não volta ao estado antigo)
-  async function loadEnabled(known) {
+  let loading = Promise.resolve(); // leitura das opções em andamento (ready)
+  const loadEnabled = (known) => (loading = readEnabled(known));
+  async function readEnabled(known) {
     const c = clientOf(key()); if (!c) { enabled = false; enabledFor = null; return; }
     const my = ++optSeq;
     let on;
-    if (typeof known === 'boolean') on = known;
+    let cfg = rules;
+    if (known && typeof known.review === 'boolean') { on = known.review; cfg = known.reviewCfg; }
     else {
-      try { on = (await BT.api.getClientOptions(c)).review === true; }
+      try { const o = await BT.api.getClientOptions(c); on = o.review === true; cfg = o.reviewCfg; }
       catch (e) { if (enabledFor !== c) { enabled = false; enabledFor = c; } return; } // falha de rede: mantém como estava
     }
     if (my !== optSeq || clientOf(key()) !== c) return;
     const changed = on !== enabled || enabledFor !== c;
-    enabled = on; enabledFor = c;
+    enabled = on; enabledFor = c; rules = cfg || null;
     if (!on && open_) closePanel();
-    if (changed) { refreshAll(); if (BT.editor.router) BT.editor.router.render(); }
+    if (!changed) refreshAll(); // as regras podem ter mudado
+    else { refreshAll(); if (BT.editor.router) BT.editor.router.render(); }
   }
   const H = () => BT.bookHistory;
   const meId = () => (BT.auth && BT.auth.user ? BT.auth.user.id : '');
@@ -265,8 +270,9 @@
       h('div', { class: 'rv-status' }, [
         h('span', { class: 'rv-lbl' }, 'Situação do book'),
         seg(Object.entries(H().STATUS), st, (k) => setStatus(k)),
-        doc && doc.statusAt ? h('div', { class: 'rv-sub' }, `${H().STATUS[st]} · por ${doc.statusBy || '—'} · ${ago(doc.statusAt)}`) : null
+        doc && doc.statusAt ? h('div', { class: 'rv-sub' }, doc.statusNote ? `${doc.statusNote} · ${ago(doc.statusAt)}` : `${H().STATUS[st]} · por ${doc.statusBy || '—'} · ${ago(doc.statusAt)}`) : null
       ]),
+      ...(R().checklist.length ? [checklist()] : []),
       h('div', { class: 'rv-filters' }, [
         seg([['section', 'Esta seção'], ['all', 'Book todo']], scope, (k) => (scope = k)),
         seg([['open', `Abertos (${all.filter((c) => !c.resolved).length})`], ['done', 'Resolvidos'], ['all', 'Todos']], show, (k) => (show = k))
@@ -284,6 +290,14 @@
       box.append(thread(c, w));
     }
     panel.append(box);
+  }
+
+  /** Lista de conferência do cliente: quem marcou e quando. */
+  function checklist() {
+    const done = (doc && doc.checks) || {}, list = R().checklist, n = list.filter((x) => done[x]).length;
+    return h('div', { class: 'rv-check' }, [h('span', { class: 'rv-lbl' }, `Conferência (${n} de ${list.length})`), ...list.map((x) => h('label', { class: 'rv-ck' }, [
+      h('input', { type: 'checkbox', checked: !!done[x], onchange: async (e) => { if (!(await act({ op: 'check', item: x, on: e.target.checked }))) drawPanel(); } }),
+      h('span', {}, [x, done[x] ? h('small', {}, `${done[x].by} · ${ago(done[x].at)}`) : null])]))]);
   }
 
   function composer() {
@@ -361,7 +375,8 @@
   async function setStatus(k) {
     if (doc && doc.status === k) return;
     const n = openItems().length;
-    if (k === 'approved' && n && !(await BT.ui.modal.confirm(`Ainda há ${n} comentário(s) aberto(s). Marcar o book como aprovado mesmo assim?`, { okText: 'Aprovar' }))) return;
+    if (k === 'approved') { try { await S().saveNow(); } catch (e) { BT.ui.toast('Salve o book antes de aprovar: ' + e.message, { type: 'err' }); return; } } // aprova o que está na tela, já gravado
+    if (k === 'approved' && n && !R().strict && !(await BT.ui.modal.confirm(`Ainda há ${n} comentário(s) aberto(s). Marcar o book como aprovado mesmo assim?`, { okText: 'Aprovar' }))) return;
     act({ op: 'status', status: k });
   }
 
@@ -376,6 +391,18 @@
       h('button', { class: 'btn btn-ghost btn-xs', onclick: () => { closeExport && closeExport(); scope = 'all'; show = 'open'; openPanel(); } }, n ? 'Ver comentários' : 'Abrir revisão')]);
   }
 
+  /** Regra do cliente para exportar um book ainda não aprovado. Devolve true se pode seguir. */
+  async function exportAllowed() {
+    await loading;
+    if (!active() || R().exporting === 'warn') return true;
+    if (docKey !== key() || R().exporting === 'block') await load(true);
+    const p = H().pending(doc, R());
+    if (doc && doc.status === 'approved') return true;
+    const why = `Este book ainda não foi aprovado (${H().STATUS[doc ? doc.status : 'draft']})${p.comments ? `, com ${p.comments} comentário(s) aberto(s)` : ''}${p.checks ? `${p.comments ? ' e' : ', com'} ${p.checks} item(ns) sem conferir` : ''}.`;
+    if (R().exporting === 'block') { BT.ui.toast(`${why} Neste cliente, só dá para exportar depois de aprovar em 💬 Revisão.`, { type: 'err', ms: 9000 }); return false; }
+    return BT.ui.modal.confirm(`${why} Exportar mesmo assim?`, { okText: 'Exportar mesmo assim', title: 'Book não aprovado' });
+  }
+
   // book aberto/trocado: lê os comentários; mudou a seção: redesenha o painel
   BT.on('session:opened', () => {
     draft = null; replyTo = null; editing = null; replyText = '';
@@ -384,12 +411,13 @@
     if (!poll) poll = setInterval(tick, 15000);
   });
   // ligou/desligou na janela do cliente: usa o valor que acabou de ser gravado (sem ler de novo)
-  BT.on('client:options', (o) => { if (o && o.cliente && o.cliente === clientOf(key())) loadEnabled(typeof o.review === 'boolean' ? o.review : undefined); });
+  BT.on('client:options', (o) => { if (o && o.cliente && o.cliente === clientOf(key())) loadEnabled(o); });
+  BT.on('review:reopened', (id) => { if (id !== key()) return; load(true); BT.ui.toast('O book estava aprovado e mudou: a revisão voltou para “Em revisão”.', { ms: 7000 }); });
   // rascunho vazio some ao trocar de seção; com texto escrito, fica (dá para mandar ou trocar o alvo no seletor)
   BT.on('route', () => { if (draft && !String(draft.text || '').trim()) draft = null; if (open_) drawPanel(); setTimeout(decorate, 0); });
   // book fechado (excluído na tela de books): some o painel e o número do book anterior
   BT.on('store:structure', () => { if (!key() && (docKey || open_)) load(true); setTimeout(decorate, 0); });
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') tick(30000); });
 
-  BT.editor.review = { open: openPanel, close: closePanel, toggle, compose, blockButton, sectionButton, decorate, exportNote, authorName, load, get doc() { return doc; } };
+  BT.editor.review = { open: openPanel, close: closePanel, toggle, compose, blockButton, sectionButton, decorate, exportNote, exportAllowed, ready: () => loading, authorName, load, get doc() { return doc; } };
 })(window.BT);

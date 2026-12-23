@@ -56,6 +56,7 @@
     deleteBook: (k) => http('DELETE', '/api/book?' + qs(keyOf(k))),
     // histórico de versões e revisão (comentários) do book; o histórico é ligado por cliente (padrão: desligado)
     getClientOptions: (c) => http('GET', '/api/client/options?cliente=' + encodeURIComponent(slug(c))),
+    clientOverview: (c) => http('GET', '/api/client/overview?cliente=' + encodeURIComponent(slug(c))),
     saveClientOptions: (c, o) => http('PUT', '/api/client/options?cliente=' + encodeURIComponent(slug(c)), o),
     listVersions: (k) => http('GET', '/api/book/versions?' + qs(keyOf(k))),
     getVersion: (k, vid) => http('GET', '/api/book/version?' + qs(keyOf(k)) + '&vid=' + encodeURIComponent(vid)),
@@ -154,7 +155,8 @@
   let lserial = null;
   const queue = (id, fn) => (lserial || (lserial = BT.bookHistory.serializer()))(id, fn);
   const OFF_MSG = 'O histórico de versões está desligado para este cliente. Ligue em 👤 Cliente › 🕘 Histórico.';
-  const localOptions = async (c) => { const o = ((await P.get('client-options')) || {})[slug(c)] || {}; return { cliente: slug(c), versions: o.versions === true, at: o.at || 0, review: o.review === true, reviewAt: o.reviewAt || 0 }; };
+  const localOptions = async (c) => { const o = ((await P.get('client-options')) || {})[slug(c)] || {}; return { cliente: slug(c), versions: o.versions === true, at: o.at || 0, review: o.review === true, reviewAt: o.reviewAt || 0, versionsCfg: BT.bookHistory.histCfg(o.versionsCfg), reviewCfg: BT.bookHistory.reviewCfg(o.reviewCfg) }; };
+  const cfgOf = async (id) => (await localOptions(String(id).split('/')[0])).versionsCfg;
   const localHistory = {
     idx: async (id) => (await P.get('versions:' + id)) || { list: [] },
     async store(id, idx, st, meta) {
@@ -164,7 +166,7 @@
         for (const [b, data] of blobs) if (!have.has(b)) { await P.set(`vblob:${id}|${b}`, data); added.push(b); }
         await P.set(`version:${id}|${v.vid}`, state);
       } catch (e) { for (const b of added) { try { await P.del(`vblob:${id}|${b}`); } catch (x) { /* sem espaço */ } } throw e; }
-      const { keep, drop } = H.prune([v, ...idx.list]);
+      const { keep, drop } = H.prune([v, ...idx.list], Date.now(), await cfgOf(id));
       idx.list = keep; await P.set('versions:' + id, idx);
       await localHistory.discard(id, keep, drop);
       return H.pub(v);
@@ -179,7 +181,7 @@
       if (!(await localOptions(k.cliente)).versions) return; // desligado para o cliente
       return queue(k.id, async () => {
         const H = BT.bookHistory, idx = await localHistory.idx(k.id), now = Date.now();
-        if (!H.due(idx.list, now, idx.checkedAt)) return;
+        if (!H.due(idx.list, now, idx.checkedAt, await cfgOf(k.id))) return;
         const prev = await P.get('book:' + k.id); if (!prev) return;
         if (idx.list[0] && idx.list[0].fp === H.fingerprint(prev)) { idx.checkedAt = now; await P.set('versions:' + k.id, idx); return; }
         await localHistory.store(k.id, idx, prev, { kind: 'auto' });
@@ -200,9 +202,10 @@
       // sem servidor não há limpeza periódica: as automáticas com mais de 90 dias saem quando o histórico é aberto
       return queue(k.id, async () => {
         const H = BT.bookHistory, st = await P.get('book:' + k.id), idx = await localHistory.idx(k.id);
-        const { keep, drop } = H.prune(idx.list);
+        const { keep, drop } = H.prune(idx.list, Date.now(), await cfgOf(k.id));
         if (drop.length) { idx.list = keep; await P.set('versions:' + k.id, idx); await localHistory.discard(k.id, keep, drop); }
-        return { enabled: (await localOptions(k.cliente)).versions, current: st ? Object.assign({ fp: H.fingerprint(st), savedAt: st.savedAt || 0 }, H.summary(st)) : null, versions: idx.list.map(H.pub) };
+        const o = await localOptions(k.cliente);
+        return { enabled: o.versions, cfg: o.versionsCfg, current: st ? Object.assign({ fp: H.fingerprint(st), savedAt: st.savedAt || 0 }, H.summary(st)) : null, versions: idx.list.map(H.pub) };
       });
     },
     async get(k, vid) {
@@ -245,7 +248,12 @@
       try { await localHistory.beforeSave(k); } catch (e) { console.warn('Histórico de versões: não foi possível guardar a cópia automática', e); } // nunca impede de gravar o book
       await P.set('book:' + k.id, st);
       const idx = ((await P.get(IDX)) || []).filter((e) => e.key !== k.id); idx.push(entry(k, st)); await P.set(IDX, idx);
-      return { savedAt: st.savedAt };
+      let reopened = false; // aprovado e editado depois: volta para "Em revisão"
+      try {
+        const o = await localOptions(k.cliente);
+        if (o.review && o.reviewCfg.reopen) await queue('r:' + k.id, async () => { const next = BT.bookHistory.afterEdit(await P.get('review:' + k.id), BT.bookHistory.editFp(st)); if (next) { await P.set('review:' + k.id, next); reopened = true; } });
+      } catch (e) { console.warn('Revisão: não foi possível atualizar a situação do book', e); }
+      return Object.assign({ savedAt: st.savedAt }, reopened ? { reviewReopened: true } : {});
     },
     async deleteBook(k) { k = keyOf(k); await P.del('book:' + k.id); await localHistory.forget(k.id); await P.set(IDX, ((await P.get(IDX)) || []).filter((e) => e.key !== k.id)); },
     async deleteYear(c, ano) {
@@ -264,10 +272,16 @@
     getClientOptions: (c) => localOptions(c),
     async saveClientOptions(c, o) {
       const hasV = typeof (o || {}).versions === 'boolean', hasR = typeof (o || {}).review === 'boolean';
-      if (!hasV && !hasR) throw new Error('Informe o que ligar ou desligar (histórico ou revisão).');
+      const vc = (o || {}).versionsCfg, rc = (o || {}).reviewCfg, H = BT.bookHistory;
+      if (!hasV && !hasR && !vc && !rc) throw new Error('Informe o que ligar ou desligar (histórico ou revisão).');
       const all = (await P.get('client-options')) || {}; const cur = all[slug(c)] || {};
-      all[slug(c)] = Object.assign({}, cur, hasV ? { versions: o.versions, at: Date.now() } : {}, hasR ? { review: o.review, reviewAt: Date.now() } : {}); await P.set('client-options', all);
+      all[slug(c)] = Object.assign({}, cur, hasV ? { versions: o.versions, at: Date.now() } : {}, hasR ? { review: o.review, reviewAt: Date.now() } : {}, vc ? { versionsCfg: H.histCfg(Object.assign({}, cur.versionsCfg, vc)) } : {}, rc ? { reviewCfg: H.reviewCfg(Object.assign({}, cur.reviewCfg, rc)) } : {}); await P.set('client-options', all);
       return localOptions(c);
+    },
+    async clientOverview(c) {
+      const o = await localOptions(c), H = BT.bookHistory, books = [];
+      for (const b of await local.listBooks({ cliente: c })) books.push({ key: b.key, ano: b.ano, mes: b.mes, area: b.area, updatedAt: b.updatedAt, review: H.reviewSummary(await P.get('review:' + b.key), o.reviewCfg), versions: H.versionsSummary((await localHistory.idx(b.key)).list) });
+      return { options: o, books };
     },
     listVersions: (k) => localHistory.list(keyOf(k)),
     getVersion: (k, vid) => localHistory.get(keyOf(k), vid),
@@ -277,7 +291,7 @@
     reviewOp(k, op) {
       const id = keyOf(k).id;
       return queue('r:' + id, async () => {
-        const d = BT.bookHistory.applyReview(await P.get('review:' + id), op, { id: '', name: op.author || 'Anônimo', admin: true });
+        const d = BT.bookHistory.applyReview(await P.get('review:' + id), op, { id: '', name: op.author || 'Anônimo', admin: true }, Date.now(), (await localOptions(id.split('/')[0])).reviewCfg, op.op === 'status' && op.status === 'approved' ? BT.bookHistory.editFp((await P.get('book:' + id)) || {}) : '');
         const last = d.last; delete d.last;
         await P.set('review:' + id, d);
         return Object.assign({}, d, { last });

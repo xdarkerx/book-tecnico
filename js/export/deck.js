@@ -46,7 +46,7 @@
   const detailCard = (title, rows) => `<article class="info-card chart-card"><h3 class="info-card-title">${esc(title)}</h3><div class="hero-detail">${rows.map((r) =>
     `<div class="hero-detail-row"><span class="hero-detail-label">${esc(clip(r.label, 80))}</span>${r.chip ? `<span class="stat-chip ${CHIP[r.chip] || ''}">${esc(r.value)}</span>` : `<span class="hero-detail-value">${esc(clip(r.value, 100))}</span>`}</div>`).join('')}</div></article>`;
   const imageCard = (im) => `<article class="info-card image-card"><h3 class="info-card-title">${esc(clip(im.title || 'Imagem', 90))}</h3><div class="img-frame"><img src="${im.src}" alt=""></div>${im.caption ? `<div class="img-caption">${esc(clip(im.caption, 140))}</div>` : ''}</article>`;
-  const note = (text, tone) => (text ? `<div class="note-band${tone === 'risk' ? ' danger' : tone === 'warn' ? ' warn' : ''}"><p><strong class="lbl">Leitura</strong>${esc(prose(text, 700))}</p></div>` : '');
+  const note = (text, tone) => (text ? `<div class="note-band${tone === 'risk' ? ' danger' : tone === 'warn' ? ' warn' : ''}"><p><strong class="lbl">Leitura</strong> ${esc(prose(text, 700))}</p></div>` : '');
   // rodapé do book: confidencial · cliente e mês · data de geração
   let FOOT = '';
   const footer = () => `<footer class="slide-footer">${FOOT}</footer>`;
@@ -166,8 +166,12 @@
       if (!rows.length) return {};
       const arrow = (r) => (r.prevMissing ? '' : r.diff > 0 ? ` ▲ +${fmt(r.diff)}` : r.diff < 0 ? ` ▼ ${fmt(r.diff)}` : ' =');
       // primeiro o que mudou; até 7 linhas
-      const pick = rows.slice().sort((a, b2) => (b2.diff !== 0) - (a.diff !== 0)).slice(0, 7);
-      return { details: [{ title: `${c.prevLabel} → ${c.curLabel}`, rows: pick.map((r) => ({ label: r.short, value: `${r.prevMissing ? '—' : fmt(num(r.prev))} → ${fmt(num(r.cur))}${arrow(r)}`, chip: r.prevMissing ? '' : r.diff > 0 ? 'up' : r.diff < 0 ? 'down' : 'flat' })) }], notes: [c.summary(rows)] };
+      // nome repetido em mais de uma seção: diz de onde é
+      const times = rows.reduce((m, r) => m.set(r.short, (m.get(r.short) || 0) + 1), new Map());
+      const labelOf = (r) => (times.get(r.short) > 1 && r.where ? `${r.short} · ${r.where.split(' › ').slice(-2).join(' › ')}` : r.short);
+      const pick = rows.slice().sort((a, b2) => c.weight(b2) - c.weight(a)).slice(0, 7);
+      const ch = c.all.filter((r) => r.diff), up = ch.filter((r) => r.diff > 0).length;
+      return { kpis: [{ label: 'Indicadores mudaram', value: `${ch.length} de ${c.all.length}`, foot: 'entre os dois meses' }, { label: 'Aumentaram', value: fmt(up) }, { label: 'Diminuíram', value: fmt(ch.length - up) }, { label: 'Sem mudança', value: fmt(c.all.length - ch.length) }], details: [{ title: `${c.prevLabel} → ${c.curLabel}`, rows: pick.map((r) => ({ label: labelOf(r), value: `${r.prevMissing ? '—' : fmt(num(r.prev))} → ${fmt(num(r.cur))}${arrow(r)}`, chip: r.prevMissing || r.tone === 'flat' ? '' : r.tone === 'good' ? 'up' : r.tone === 'bad' ? 'down' : 'flat' })) }], notes: [c.summary(c.all)] };
     },
     topology(b) {
       const m = (b.data && b.data.model) || {}; const nets = (m.networks || []).filter((n) => !(b.data.hidden || []).includes(n.id));
@@ -186,7 +190,7 @@
   // painéis de storage, servidores e backup: os mesmos indicadores, distribuições e resumo que o painel mostra no book
   //   (os dados vêm do bloco ou da planilha ligada a ele); têm prioridade sobre as contagens calculadas das planilhas
   const panelData = (type, b, ctx) => (BT.blocks.infra && BT.blocks.infra.fromTable ? BT.blocks.infra.fromTable.resolve(type, b.data, ctx) : b.data) || {};
-  ['backup-panel', 'object-storage', 'vm-panel', 'storage-health'].forEach((type) => {
+  ['backup-panel', 'object-storage', 'vm-panel', 'storage-health', 'security-panel', 'network-panel', 'indicator-panel'].forEach((type) => {
     SUMMARY[type] = (b, section, ctx) => {
       const fn = BT.blocks.infra && BT.blocks.infra.deck && BT.blocks.infra.deck[type];
       if (!fn || BT.blocks.isEmpty(b)) return {}; // painel ainda sem dados: nada de indicadores zerados

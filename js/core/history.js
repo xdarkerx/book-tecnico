@@ -14,6 +14,7 @@
   let restoring = false;
 
   const LABELS = {
+    'panel-look': 'estilo dos painéis',
     'add-group': 'criar menu', 'update-group': 'alterar menu', 'remove-group': 'excluir menu', 'move-group': 'mover menu', 'restore-group': 'restaurar menu',
     'add-section': 'criar seção', 'update-section': 'alterar seção', 'remove-section': 'excluir seção', 'dup-section': 'duplicar seção', 'move-section': 'mover seção', 'restore-section': 'restaurar seção',
     'add-block': 'adicionar bloco', 'remove-block': 'excluir bloco', 'dup-block': 'duplicar bloco', 'move-block': 'mover bloco', 'restore-block': 'restaurar bloco',
