@@ -68,7 +68,7 @@
         const list = all.filter((b) => b.ano === ano);
         const allOn = list.every((b) => sel.has(b.key));
         bookBox.append(h('div', { class: 'lbl tr-year' }, [ano, h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { list.forEach((b) => (allOn ? sel.delete(b.key) : sel.add(b.key))); drawBooks(); } }, allOn ? 'Desmarcar o ano' : 'Marcar o ano')]),
-          h('div', { class: 'cprow' }, list.map((b) => check(sel.has(b.key), bookLabel(b), (e) => { e.target.checked ? sel.add(b.key) : sel.delete(b.key); drawBooks(); }))));
+          h('div', { class: 'tr-grid' }, list.map((b) => check(sel.has(b.key), bookLabel(b), (e) => { e.target.checked ? sel.add(b.key) : sel.delete(b.key); drawBooks(); }))));
       });
     };
     drawBooks();
@@ -81,12 +81,16 @@
     let secrets = false;
     const pass1 = h('input', { class: 'inp', type: 'password', autocomplete: 'new-password', placeholder: 'Senha do arquivo (mín. 8 caracteres)' });
     const pass2 = h('input', { class: 'inp', type: 'password', autocomplete: 'new-password', placeholder: 'Repita a senha' });
-    const passBox = h('div', { hidden: true }, [h('div', { class: 'fg fg2', style: { maxWidth: '460px', marginTop: '8px' } }, [h('div', { class: 'fd' }, [pass1]), h('div', { class: 'fd' }, [pass2])])]);
+    const passBox = h('div', { hidden: true }, [h('div', { class: 'tr-pw' }, [pass1, pass2])]);
+    const connList = h('div', { class: 'tr-grid' });
+    const drawConns = () => { connList.replaceChildren(...keys.map((k) => check(selC.has(k), connLabel(conns.providers, k), (e) => { e.target.checked ? selC.add(k) : selC.delete(k); onCount(); }))); onCount(); };
+    drawConns();
     const connBox = keys.length ? h('div', {}, [
-      h('div', { class: 'lbl tr-conn' }, 'Conexões do cliente'),
-      h('div', { class: 'cprow' }, keys.map((k) => check(true, connLabel(conns.providers, k), (e) => (e.target.checked ? selC.add(k) : selC.delete(k))))),
-      h('div', { class: 'cprow', role: 'radiogroup', 'aria-label': 'Senhas das conexões', style: { marginTop: '8px' } }, [
-        ...BT.ui.opt.radios([[false, 'Sem senhas e chaves (digita no destino)'], [true, 'Com senhas e chaves (arquivo protegido por senha)', { disabled: !canCrypto() }]], secrets, (v) => { secrets = v; passBox.hidden = !v; }, 'tr-secrets')]),
+      h('div', { class: 'tr-hd' }, [h('div', { class: 'lbl' }, `Conexões (${keys.length})`), h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { const on = selC.size !== keys.length; selC.clear(); if (on) keys.forEach((k) => selC.add(k)); drawConns(); } }, 'Marcar ou desmarcar todas')]),
+      connList,
+      h('div', { class: 'lbl tr-conn' }, 'Senhas e chaves das conexões'),
+      h('div', { class: 'cprow tr-pass', role: 'radiogroup', 'aria-label': 'Senhas das conexões', style: { marginTop: '8px' } }, [
+        ...BT.ui.opt.radios([[false, 'Não levar (digita no destino)'], [true, 'Levar no arquivo, com senha', { disabled: !canCrypto() }]], secrets, (v) => { secrets = v; passBox.hidden = !v; }, 'tr-secrets')]),
       passBox,
       h('div', { class: 'cx-help', style: { marginTop: '6px' } }, canCrypto()
         ? 'Com senhas: as credenciais vão cifradas (AES-256) e só abrem com a senha do arquivo. Passe a senha por outro canal. Com login ligado, só administradores exportam as senhas.'
@@ -125,7 +129,7 @@
         const day = new Date().toISOString().slice(0, 10);
         U().download(JSON.stringify(out), `transferencia-books-${client.slug}-${day}.json`, 'application/json');
         onDone();
-        btn.disabled = false; prog.clear(); // na aba, dá para gerar outro em seguida
+        btn.disabled = false; prog.clear();
         BT.ui.toast(`Arquivo gerado: ${out.books.length} book(s)${connKeys.length ? ` e ${connKeys.length} conexão(ões)${secrets ? ' com senhas' : ''}` : ''} ✓`, { type: 'ok', ms: 6000 });
       } catch (e) {
         btn.disabled = false; prog.clear();
@@ -133,20 +137,26 @@
       }
     };
     const btn = h('button', { class: 'btn btn-primary btn-sm', onclick: go }, '⬇ Gerar arquivo');
-    const count = () => { btn.textContent = sel.size ? `⬇ Gerar arquivo com ${sel.size} book${sel.size !== 1 ? 's' : ''}` : '⬇ Gerar arquivo'; };
+    const count = () => {
+      const p = [sel.size ? `${sel.size} book${sel.size > 1 ? 's' : ''}` : '', selC.size ? `${selC.size} ${selC.size > 1 ? 'conexões' : 'conexão'}` : ''].filter(Boolean);
+      btn.textContent = p.length ? `⬇ Exportar ${p.join(' e ')}` : '⬇ Exportar'; btn.disabled = !p.length;
+    };
     onCount = count; count();
     const books = h('div', {}, [h('div', { class: 'tr-hd' }, [h('div', { class: 'lbl' }, `Books (${all.length})`), h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { const on = sel.size !== all.length; sel.clear(); if (on) all.forEach((b) => sel.add(b.key)); drawBooks(); } }, 'Marcar ou desmarcar todos')]), bookBox]);
-    return { body: columns && connBox ? [h('div', { class: 'tr-cols' }, [books, connBox])] : [books, connBox], prog, btn };
+    return { body: columns && connBox ? [h('div', { class: 'tr-cols' }, [h('section', { class: 'cw-card' }, books), h('section', { class: 'cw-card' }, connBox)])] : [books, connBox], prog, btn };
   }
-  async function exportDialog(client) {
+  /** Janela só de exportar: books de um lado, conexões do outro. onBack volta para a aba Transferir (também depois de gerar o arquivo). */
+  async function exportDialog(client, { onBack = null } = {}) {
     let m;
-    const x = await exportPanel(client, { onDone: () => m.close() });
-    if (!x) return BT.ui.toast('Este cliente ainda não tem books para exportar.', { type: 'err' });
+    const back = () => { m.close(); if (onBack) onBack(); };
+    const x = await exportPanel(client, { onDone: back, columns: true });
+    if (!x) { BT.ui.toast('Este cliente ainda não tem books para exportar.', { type: 'err' }); return null; }
     m = BT.ui.modal.open({
-      title: `⬇ Exportar books — ${client.nome}`, size: 'md',
-      body: [h('div', { class: 'cx-help', style: { marginBottom: '10px' } }, 'Gera um arquivo .json com os books escolhidos para importar em outro Book Técnico (ex.: do app no jump server para o site): "⇅ Transferir › Importar arquivo".'), ...x.body],
-      footer: [x.prog.el, h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Cancelar'), x.btn]
+      title: `⬇ Exportar books — ${client.nome || client.slug}`, size: 'lg cl-win',
+      body: [h('p', { class: 'tr-intro' }, 'Marque o que vai no arquivo. Para abrir em outro Book Técnico, use Transferir books › Importar.'), ...x.body.filter(Boolean)],
+      footer: [h('button', { class: 'btn btn-ghost btn-sm', onclick: back }, onBack ? '← Voltar' : 'Cancelar'), h('div', { class: 'tr-prog' }, x.prog.el), x.btn]
     });
+    return m;
   }
 
   // ═══ Importar ═══

@@ -50,16 +50,15 @@
   }
 
   const card = (icon, t, desc, kids, cls = '') => h('section', { class: 'cw-card ' + cls }, [h('div', { class: 'cw-hd' }, [h('span', { class: 'cw-ic', 'aria-hidden': 'true' }, icon), h('div', {}, [h('b', {}, t), desc ? h('p', {}, desc) : null])]), ...[].concat(kids)].filter(Boolean));
-  const pickBtn = (icon, t, desc, onclick, disabled) => h('button', { type: 'button', class: 'cw-pick', disabled: !!disabled, onclick }, [h('span', { class: 'cw-ic', 'aria-hidden': 'true' }, icon), h('span', {}, [h('b', {}, t), h('small', {}, desc)])]);
 
-  /** ⇅ Transferir books: à esquerda o que sai (books e conexões), à direita o que entra (arquivo solto ou escolhido). */
+  /** ⇅ Transferir books: uma seção para exportar (a escolha do que sai abre em janela própria) e outra para importar. */
   function openTransfer(client) {
     const T = BT.editor.transfer;
     const onDone = (t) => BT.editor.nav.show({ cliente: t.slug });
     // arquivo solto na área: o conteúdo decide para onde vai
     const take = async (file) => {
       if (!file) return;
-      if (/\.zip$/i.test(file.name)) return BT.ui.toast('Para o ZIP baseline, use “ZIP para um book novo” ou “ZIP ou sessão no book aberto”, aqui ao lado.', { ms: 7000 });
+      if (/\.zip$/i.test(file.name)) return BT.ui.toast('O ZIP entra por Novo book › Importar arquivo ou, com o book aberto, pelo botão Importar do topo. Aqui vai o arquivo de books (.json).', { ms: 7000 });
       let raw; try { raw = JSON.parse(await file.text()); } catch (e) { return BT.ui.toast('Arquivo inválido (não é JSON).', { type: 'err' }); }
       m.close();
       if (BT.importer.legacy && BT.importer.legacy.isSession(raw)) return BT.importer.legacy.open(file, null, raw, { newBook: true, cliente: client.nome });
@@ -70,28 +69,20 @@
     const over = (on) => (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.toggle('over', on); };
     drop.addEventListener('dragover', over(true)); drop.addEventListener('dragleave', over(false));
     drop.addEventListener('drop', (e) => { over(false)(e); take(e.dataTransfer.files[0]); });
-    const out = h('div', {}, h('div', { class: 'muted' }, 'Lendo os books…')), outFoot = h('div', { class: 'cw-foot' });
-    const zip = BT.importer && BT.importer.zip, here = openHere(client);
+    // exportar: a janela troca para a de exportação e o "Voltar" traz esta aba de novo
+    const goExp = h('button', { type: 'button', class: 'btn btn-primary tr-go', onclick: async () => {
+      goExp.disabled = true; goExp.textContent = '⏳ Lendo os books…';
+      try { const x = await T.exportDialog(client, { onBack: () => openTransfer(client) }); if (x) return m.close(); } catch (e) { BT.ui.toast('Não foi possível ler os books: ' + e.message, { type: 'err', ms: 7000 }); }
+      goExp.disabled = false; goExp.textContent = '⬇ Exportar…';
+    } }, '⬇ Exportar…');
+    const zip = BT.importer && BT.importer.zip;
     const m = BT.ui.modal.open({ title: title(client), size: 'lg cl-win', body: [bar(client, 'transfer'),
-      h('div', { class: 'cw-grid' }, [
-        card('⬇', 'Levar para outro Book Técnico', 'Gera um arquivo com os books marcados, para importar do outro lado (ex.: do app no jump server para o site).', [out, outFoot], 'cw-main'),
-        h('div', { class: 'cw-side' }, [
-          card('⬆', 'Trazer para este cliente', 'Antes de gravar, você escolhe o que entra.', [drop, input]),
-          zip ? card('📦', 'Book original e ZIP baseline', '', [
-            pickBtn('＋', 'ZIP para um book novo', 'Escolha o mês e a área; o ZIP preenche o book', () => { m.close(); BT.editor.nav.newBook({ cliente: client.nome }, [], { via: 'zip' }); }),
-            pickBtn('📖', 'ZIP ou sessão no book aberto', here ? 'Entra no book que está aberto agora' : isOpenBook(client) ? 'O book aberto está só para leitura: outra pessoa está editando' : 'Abra antes um book deste cliente', () => { m.close(); if (BT.store.readOnly) return BT.ui.toast('O book está só para leitura (outra pessoa está editando).', { type: 'err' }); zip.pick(); }, !here),
-            pickBtn('📄', 'Baixar modelo de ZIP', 'Pastas e planilhas que o ZIP pode ter', () => zip.downloadTemplate())]) : null].filter(Boolean))])],
+      h('div', { class: 'tr-main' }, [
+        card('⬇', 'Exportar', 'Leva books e conexões deste cliente para outro Book Técnico (ex.: do app no jump server para o site). Você escolhe o que vai na próxima tela.', [goExp], 'tr-exp'),
+        card('⬆', 'Importar', 'Traz books para este cliente. Antes de gravar, você escolhe o que entra.', [drop, input,
+          zip ? h('div', { class: 'tr-model' }, [h('span', {}, 'Vai preencher um ZIP com as planilhas? Baixe o modelo; depois, importe em Novo book › Importar arquivo ou, com o book aberto, no botão Importar do topo.'), h('button', { type: 'button', class: 'btn btn-sec btn-sm', onclick: () => zip.downloadTemplate() }, '📄 Baixar modelo de ZIP')]) : null].filter(Boolean))])],
       footer: [h('span', { class: 'spacer' }), h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, 'Fechar')] });
-    T.exportPanel(client).then((x) => {
-      if (!x) { out.replaceChildren(h('div', { class: 'vh-empty' }, 'Este cliente ainda não tem books para levar.')); return; }
-      out.replaceChildren(...x.body.filter(Boolean)); outFoot.append(x.prog.el, x.btn);
-    }, (e) => out.replaceChildren(h('div', { class: 'err-box' }, 'Não foi possível ler os books: ' + e.message)));
   }
-
-  /** O book aberto agora é deste cliente? */
-  const isOpenBook = (client) => !!(BT.store && BT.store.sessionId && BT.api.keyOf(BT.store.sessionId).cliente === client.slug);
-  /** Dá para trazer o ZIP/sessão para o book aberto? (não quando ele está só para leitura: outra pessoa editando) */
-  const openHere = (client) => isOpenBook(client) && !BT.store.readOnly && !!(BT.importer && BT.importer.zip);
 
   function openCss(client) {
     const box = h('div');

@@ -846,8 +846,8 @@ com o `crypto` do Node e foram testadas com respostas simuladas, incluindo o vet
 testadas contra contas reais.
 
 ### Preencher tudo de uma vez com um ZIP 📦
-Use **⬆ Importar arquivo… › 📦 ZIP baseline** em "Novo book" ou em **🧰 Mais › ⚙️ Configurações do cliente › ⇅ Transferir books › Importar arquivo de books** do cliente (cria um book novo) ou **👤 Cliente › ⇅ Transferir books › 📦 ZIP ou sessão do book original**
-(aplica no book aberto deste cliente). Em **⬇ Baixar modelo de ZIP** (na mesma aba) você recebe a estrutura pronta com `LEIA-ME.txt`.
+Use **⬆ Importar arquivo… › 📦 ZIP baseline** em "Novo book" (cria um book novo) ou, com o book aberto, o botão **Importar** do topo.
+Em **👤 Cliente › ⇅ Transferir books › Importar › Baixar modelo de ZIP** você recebe a estrutura pronta com `LEIA-ME.txt`.
 
 | No ZIP | Vai para |
 |---|---|
@@ -971,9 +971,9 @@ máquina, ou o caminho em `BOOK_CHROMIUM`.
 O `.json` salvo pelo book original (GERAR-BOOK, botão salvar sessão) pode ser usado direto:
 - **Arquivo › Abrir projeto (.json)** ou **Novo book › ⬆ Importar arquivo…** (Book Técnico, book original ou ZIP baseline): cria o book com cliente,
   mês e ano do arquivo. Os dois aceitam os mesmos arquivos: o projeto salvo em **Arquivo › Salvar projeto** entra em
-  **Importar arquivo › Book Técnico** (com a revisão do que entra), e o arquivo de **⇅ Transferir › Exportar books** abre
+  **Importar arquivo › Book Técnico** (com a revisão do que entra), e o arquivo de **⇅ Transferir books › Exportar** abre
   em **Abrir projeto**.
-- **👤 Cliente › ⇅ Transferir books › 📦 ZIP ou sessão do book original**: aplica no book aberto. Cliente, mês e ano do book não
+- **Importar** no topo, com o book aberto (ZIP ou sessão do book original): aplica nele. Cliente, mês e ano do book não
   mudam.
 
 O que entra: capa (responsável, time, ambientes, governança preenchida), textos de cada seção, Equipe, Ferramentas,
@@ -993,8 +993,8 @@ ou planilhas sem lugar no book, imagens inválidas) e **os ajustes feitos**. Det
 
 Para clientes cuja rede só é alcançada por um jump server: o app desktop roda lá, gera os books e um arquivo leva tudo para o site.
 
-- **Exportar** (**🧰 Mais › ⚙️ Configurações do cliente › ⇅ Transferir books › Exportar books**): escolha os books (todos os anos) e as conexões. *Sem senhas*: o destino mantém as senhas que já tem (as novas ficam em branco). *Com senhas e chaves*: as credenciais vão cifradas no arquivo (AES-256-GCM, chave pela senha do arquivo) — passe a senha por outro canal. Com login ligado, só administradores exportam com senhas (fica na auditoria).
-- **Importar** (**⚙️ Configurações do cliente › ⇅ Transferir books › Importar arquivo**, ou **⬆ Importar books** na tela de clientes para um cliente que ainda não existe): mostra o que tem no arquivo e o que já existe (*novo* / *substitui o atual*); você marca o que entra. Substituir pede confirmação; conexões que já existem começam desmarcadas.
+- **Exportar** (**🧰 Mais › ⚙️ Configurações do cliente › ⇅ Transferir books › Exportar…**): abre uma janela própria para escolher os books (todos os anos) e as conexões. *Não levar as senhas*: o destino mantém as senhas que já tem (as novas ficam em branco). *Levar no arquivo, com senha*: as credenciais vão cifradas no arquivo (AES-256-GCM, chave pela senha do arquivo) — passe a senha por outro canal. Com login ligado, só administradores exportam com senhas (fica na auditoria).
+- **Importar** (**⚙️ Configurações do cliente › ⇅ Transferir books › Importar**, soltando ou escolhendo o arquivo, ou **⬆ Importar books** na tela de clientes para um cliente que ainda não existe): mostra o que tem no arquivo e o que já existe (*novo* / *substitui o atual*); você marca o que entra. Na mesma seção fica **Baixar modelo de ZIP**. Substituir pede confirmação; conexões que já existem começam desmarcadas.
 - Funciona igual no site e no app desktop (mesmo arquivo `.json`).
 
 ### ↶ Desfazer, 🕘 histórico de versões e 💬 revisão
