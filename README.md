@@ -780,10 +780,10 @@ desenho automático como ponto de partida:
   qualquer outro equipamento. Com o servidor, quem baixa o link é o servidor, e ele só aceita endereços públicos
   (localhost, redes privadas e o endereço de metadados da cloud são recusados) e SVG sem scripts. Sem servidor, o
   navegador tenta baixar e só consegue se o site permitir (CORS); se não, baixe o arquivo e use *Enviar imagem*.
-- **Ligações:** a lista mostra **todas**: as da sincronização, as feitas à mão e as customizadas. Em cada uma: 👁 (no
-  desenho ou fora dele), fluxo, tipo, linha, cor, nome, **Aa** (mostrar o nome) e ✕ (excluir) ou ↺ (voltar ao que veio da
-  sincronização). Os botões de tipo no alto mostram ou escondem todas daquele tipo de uma vez; com mais de 6 ligações há
-  busca e filtro. **＋ Adicionar ligação** liga um item a outro item, à cloud (raiz), a um hub (DRG, Transit Gateway…) ou a
+- **Ligações:** uma linha para cada ligação, **todas** elas: as da sincronização, as feitas à mão e as customizadas. O 👁
+  põe ou tira do desenho; clicar na linha abre a edição (tipo, nome, linha, fluxo, cor, nome no desenho) com **↺ Padrão**
+  (volta ao que veio da sincronização) ou **🗑️ Excluir**. **👁 Por tipo** mostra ou esconde todas de um tipo de uma vez; com
+  mais de 8 ligações há busca. **＋ Ligação** liga um item a outro item, à cloud (raiz), a um hub (DRG, Transit Gateway…) ou a
   uma rede. A legenda mostra só os tipos usados. Ligação para uma rede escondida não aparece.
 - Dá para montar a topologia **só com itens manuais**, sem sincronizar nada. Itens, ligações e ícones **continuam**
   quando as redes são sincronizadas de novo.

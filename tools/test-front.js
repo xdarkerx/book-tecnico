@@ -1088,6 +1088,14 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     net.nodeIcons = { n1: 'fortigate' }; const s2 = TP.svg(net, 760);
     assert.ok(s2.includes('FGT') && s2.includes('vcn-prod'), 'rede com ícone trocado mostra o ícone novo e o nome');
     assert.ok(s2.includes('10.0.0.0/16'), 'o cartão da rede continua inteiro');
+    { // ícone e cor em todo nó, em todo estilo e provedor; d.extra é sempre o mesmo objeto
+      const M = { networks: [{ id: 'n1', name: 'vcn-a', cidr: '10.0.0.0/16', subnets: [{ name: 's', cidr: '10.0.0.0/24', egress: 'nat', via: 'nat', private: ['hub'] }], gateways: [{ type: 'NAT GW' }] }], hubs: [{ id: 'h1', type: 'DRG', name: 'drg' }], links: [{ a: 'n1', b: 'h1', type: 'attach' }, { a: 'h1', b: 'onprem', type: 'vpn' }] };
+      for (const provider of ['oci', 'vmware']) for (const style of ['free', 'tree', 'compact']) {
+        const x = { title: 't', provider, style, styleByUser: true, hidden: [], model: M }, ids = Object.keys(TP.positions(x)); assert.ok(ids.length);
+        for (const id of ids) for (const ic of ['firewall', 'net_lock', 'oci_vcn', 'icon:nada', 'constructor']) { const s9 = TP.svg(Object.assign({}, x, { nodeIcons: { [id]: ic }, nodeColors: { [id]: '#0a1b2c' } }), 760); assert.ok(!/NaN|undefined|function/.test(s9), [provider, style, id, ic].join()); }
+        if (ids.includes('n1')) assert.ok(TP.svg(Object.assign({}, x, { nodeIcons: { n1: 'net_lock' }, nodeColors: { n1: '#0a1b2c' } }), 760).includes('#0a1b2c'), provider + style);
+      }
+      const e0 = {}, a1 = TP.ensureExtra(e0); a1.links = [1]; assert.ok(TP.ensureExtra(e0) === a1 && e0.extra.links.length === 1); }
     net.nodeIcons = { n1: 'net_db' }; net.nodeColors = { n1: '#12ab34' }; const sc = TP.svg(net, 760); assert.ok(sc.includes('#12ab34') && sc.includes('10.0.0.0/16')); net.nodeColors = { n1: '"><script>' }; assert.ok(!TP.svg(net, 760).includes('script')); delete net.nodeColors; assert.ok(TP.origIcon(net, 'n1').startsWith('<'));
     ok('topologia: trocar o ícone de uma rede da sincronização (nodeIcons) aparece no desenho');
     const pe = { title: 't', style: 'tree', styleByUser: true, provider: 'oci', hidden: [], model: { networks: [{ id: 'a1', name: 'vcn-a', subnets: [], gateways: [] }, { id: 'b1', name: 'vcn-b', subnets: [], gateways: [] }],

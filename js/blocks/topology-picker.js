@@ -16,7 +16,7 @@
 (function (BT) {
   const h = BT.h;
   const T = () => BT.blocks.topo;
-  const ensure = (d) => (d.extra = Object.assign({ items: [], links: [], icons: [] }, d.extra || {}));
+  const ensure = (d) => T().ensureExtra(d);
   const ICON_OK = /^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,]/i;
 
   async function addIcon(d, src, name) {

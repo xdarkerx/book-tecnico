@@ -188,6 +188,7 @@
     'x:internet': ['INTERNET GATEWAY', 'internet'], 'x:nat': ['NAT GATEWAY', 'nat'], 'x:fw': ['FIREWALL / NVA', 'firewall'],
     'x:svc': ['SERVICE GATEWAY', 'service'], 'x:vpn': ['VPN GATEWAY', 'vpn']
   };
+  const exitName = (v) => v[0].charAt(0) + v[0].slice(1).toLowerCase().replace(/^at /, 'AT ').replace(/^pn /, 'PN ').replace(/ nva$/, ' NVA');
   /** Caminhos de uma rede: pela rota de cada subnet (sincronização nova) ou, sem rotas, pelos gateways e ligações. */
   function netPaths(n, m) {
     const subs = n.subnets || []; const ls = (m.links || []).filter((l) => l.a === n.id || l.b === n.id); const other = (l) => (l.a === n.id ? l.b : l.a);
@@ -681,6 +682,8 @@
     ...ARROWS.filter(([k]) => k && k !== cur && !(cur && cur !== 'both' && k !== 'both')).map(([k, sy, t]) => ({ label: sy + ' ' + t, onClick: () => set(k) }))].filter(Boolean); };
   const IW = 132, IH = 88, IS = 40, ARC = 30; // ARC: quanto o arco entre dois itens da mesma linha desce // tamanho fixo de cada item (o ícone sempre em 40×40)
   const ICON_SRC = /^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,][^"'<>\s]*$/i; // só imagens guardadas no book
+  /** d.extra pronto para gravar. É sempre o mesmo objeto: trocar por uma cópia faria quem guardou o anterior gravar no lugar errado. */
+  const ensureExtra = (d) => { const e = d.extra && typeof d.extra === 'object' ? d.extra : (d.extra = {}); ['items', 'links', 'icons'].forEach((k) => { if (!Array.isArray(e[k])) e[k] = []; }); return e; };
   const extraOf = (d) => {
     const e = d.extra || {};
     return { items: Array.isArray(e.items) ? e.items : [], links: Array.isArray(e.links) ? e.links : [], icons: Array.isArray(e.icons) ? e.icons : [] };
@@ -693,8 +696,8 @@
       return `<rect x="${x}" y="${y}" width="${S}" height="${S}" rx="6" fill="#eceef6"/><text x="${x + S / 2}" y="${y + S / 2 + 4}" font-size="11" text-anchor="middle" fill="#9098b8">?</text>`;
     }
     // equipamento de um fabricante com conexão (FortiGate, Veeam, VMware…): o logotipo dele por padrão
-    if (BRAND_KIND[it.kind] && EQ['brand:' + BRAND_KIND[it.kind]]) return EQ['brand:' + BRAND_KIND[it.kind]][2](x, y, S);
-    const e = EQ[it.kind] || EQ.server;
+    if (Object.hasOwn(BRAND_KIND, it.kind) && EQ['brand:' + BRAND_KIND[it.kind]]) return EQ['brand:' + BRAND_KIND[it.kind]][2](x, y, S);
+    const e = Object.hasOwn(EQ, it.kind) ? EQ[it.kind] : EQ.server;
     return e[2](x, y, S, HEX.test(it.color || '') ? it.color : e[1]);
   }
   /** Logotipo do fabricante (registrado em js/import/cloud-sync.js como 'brand:<chave>'); sem ele, o desenho de antes.
@@ -708,7 +711,7 @@
   const iconSvg = (v, icons, S = IS, color = '') => itemIcon(Object.assign(asItem(v), { color }), icons || [], 0, 0, S);
   const PER = 6; // itens por linha
   const rowW = (n) => Math.min(n, PER) * (IW + 18) - 18 + 2 * PAD;
-  const itemName = (it) => it.name || (EQ[it.kind] ? EQ[it.kind][0].replace(/^\S+\s/, '') : 'Item');
+  const itemName = (it) => it.name || (Object.hasOwn(EQ, it.kind) ? EQ[it.kind][0].replace(/^\S+\s/, '') : 'Item');
   /** Cartão de um item (tamanho fixo IW×IH). */
   const itemSvg = (it, icons, x, y) => `<rect x="${x}" y="${y}" width="${IW}" height="${IH}" rx="10" fill="#fff" stroke="#d8dbe8"/>`
     + itemIcon(it, icons, x + (IW - IS) / 2, y + 8)
@@ -1060,8 +1063,8 @@
   /** Editor dos itens e ligações manuais (lista abaixo do desenho). Ícones: pela janela de ícones (topology-picker.js). */
   function extraEditor(d, save) {
     const box = h('div', { class: 'topo-extra' });
-    const ensure = () => { d.extra = Object.assign({ items: [], links: [], icons: [] }, d.extra || {}); return d.extra; };
-    const inp = (v, ph, on, w) => h('input', { class: 'inp inp-sm', value: v || '', placeholder: ph, style: w ? { width: w } : {}, oninput: (e) => { on(e.target.value); save(); } });
+    const ensure = () => ensureExtra(d);
+    const inp = (v, ph, on, w) => h('input', { class: 'inp inp-sm', value: v || '', placeholder: ph, style: w ? { width: w } : {}, oninput: (e) => { on(e.target.value); save(true); } });
     const sel = (opts, cur, on, label) => h('select', { class: 'inp inp-sm', 'aria-label': label, onchange: (e) => { on(e.target.value); draw(); save(); } }, opts.map(([v, t]) => h('option', { value: v, selected: v === cur }, t)));
     const P = () => BT.blocks.topoPicker;
     const diagram = d.kind === 'diagram';
@@ -1083,8 +1086,8 @@
       drawLinks(e);
     }
     // ── ligações: as da sincronização e as feitas à mão na mesma lista ──
-    let q = '', only = 'all', max = 12, sig = '';
-    const nameById = () => { const m = d.model || {}, o = { root: PROV_NAME[d.provider] || 'Cloud', internet: 'Internet', onprem: 'On-premises' }; Object.entries(EXIT).forEach(([k, v]) => { o[k] = v[0].charAt(0) + v[0].slice(1).toLowerCase(); }); (m.networks || []).concat(m.hubs || []).forEach((n) => { o[n.id] = n.name; }); extraOf(d).items.forEach((it) => { o[it.id] = itemName(it); }); return o; };
+    let q = '', max = 8, sig = '', openK = '', showAllRows = false; // openK: a ligação aberta para editar (uma por vez)
+    const nameById = () => { const m = d.model || {}, o = { root: PROV_NAME[d.provider] || 'Cloud', internet: 'Internet', onprem: 'On-premises' }; Object.entries(EXIT).forEach(([k, v]) => { o[k] = exitName(v); }); (m.networks || []).concat(m.hubs || []).forEach((n) => { o[n.id] = n.name; }); extraOf(d).items.forEach((it) => { o[it.id] = itemName(it); }); return o; };
     const autos = () => { const off = hiddenNodesOf(d); return autoLinks(d).filter((l) => !off.has(l.a) && !off.has(l.b)); };
     const sigOf = (ls) => styleOf(d) + ls.map((l) => l.bk).join('|');
     const linksBox = h('div', { class: 'topo-links' });
@@ -1098,59 +1101,73 @@
       ];
       const au = autos(); sig = sigOf(au);
       const all = [...e.links, ...au], on = (l) => linkOn(d, l);
-      const again = () => { draw(); save(); };
+      const again = () => { // redesenha sem perder o foco do teclado
+        const a = document.activeElement, i = linksBox.contains(a) ? [...linksBox.querySelectorAll('button,input,select')].indexOf(a) : -1, cls = a && a.className;
+        draw(); save();
+        const n = i >= 0 ? linksBox.querySelectorAll('button,input,select')[i] : null; if (n && n.className === cls && !linksBox.contains(document.activeElement)) n.focus();
+      };
       const keep = (l) => { if (l.bk) keepLook(d, l); };
       linksBox.innerHTML = ''; box.appendChild(linksBox);
-      const seen = all.filter(on).length, mine = e.links.length;
-      linksBox.appendChild(h('div', { class: 'topo-sub', style: { marginTop: '12px' } }, [h('b', {}, `Ligações (${all.length})`),
-        h('span', { class: 'muted' }, all.length ? `${seen} no desenho` + (au.length ? ` · ${au.length} da sincronização · ${mine} feita${mine === 1 ? '' : 's'} à mão` : '') : '')]));
-      if (!all.length && ends.length < 2) { linksBox.appendChild(h('div', { class: 'muted', style: { fontSize: '12px' } }, 'Adicione ao menos um equipamento (ou sincronize as redes) para ligar.')); return; }
-      const lay = hideOf(d), offL = [lay.auto && au.length ? 'as automáticas' : '', lay.links && mine ? 'as feitas à mão' : '', lay.labels ? 'os nomes' : ''].filter(Boolean);
-      if (offL.length) linksBox.appendChild(h('div', { class: 'topo-warn' }, [h('span', {}, `👁 Camadas está escondendo ${offL.join(' e ')} das ligações.`),
-        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { const n = Object.assign({}, lay); ['auto', 'links', 'labels'].forEach((k) => delete n[k]); if (Object.keys(n).length) d.hide = n; else delete d.hide; again(); } }, 'Mostrar')]));
-      // por tipo: um clique mostra ou tira do desenho todas as daquele tipo
+      const keyOf = (l) => l.bk || l.id, hid = all.filter((l) => !on(l)).length;
       const kinds = new Map(); all.forEach((l) => { const k = kindName(l); if (!kinds.has(k)) kinds.set(k, []); kinds.get(k).push(l); });
-      if (all.length > 1) linksBox.appendChild(h('div', { class: 'topo-kinds', role: 'group', 'aria-label': 'Mostrar no desenho por tipo' }, [h('span', { class: 'muted' }, 'Mostrar no desenho:'),
-        ...[...kinds].map(([k, ls]) => { const n = ls.filter(on).length, full = n === ls.length;
-          return h('button', { type: 'button', class: 'topo-kind' + (full ? ' on' : n ? ' part' : ''), 'aria-pressed': full ? 'true' : n ? 'mixed' : 'false', title: full ? `Tirar do desenho: ${k}` : `Mostrar no desenho: ${k}`, onclick: () => { ls.forEach((l) => showLink(d, l, !full)); again(); } },
-            [h('i', { style: { background: lookOf(ls[0]).c } }), `${full ? '✓ ' : ''}${cut(k, 24)}`, h('small', {}, n && !full ? `${n}/${ls.length}` : String(ls.length))]); })]));
-      const listBox = h('div', {});
-      if (all.length > 6) linksBox.appendChild(h('div', { class: 'topo-row topo-find' }, [
-        h('input', { class: 'inp inp-sm', type: 'search', value: q, placeholder: '🔎 Buscar ligação (rede, tipo ou nome)…', 'aria-label': 'Buscar ligação', oninput: (ev) => { q = ev.target.value; max = 12; rows(); } }),
-        h('select', { class: 'inp inp-sm', 'aria-label': 'Quais ligações listar', onchange: (ev) => { only = ev.target.value; max = 12; rows(); } }, [['all', 'Todas'], ['mine', 'Feitas à mão'], ['auto', 'Da sincronização'], ['custom', 'Customizadas'], ['off', 'Fora do desenho']].map(([v, t]) => h('option', { value: v, selected: v === only }, t)))]));
-      linksBox.appendChild(listBox);
+      const add = () => { const l = { id: BT.uid('lnk'), a: ends[0][0], b: (ends.find((x, i) => i && x[0] === 'root') || ends[1])[0], type: d.kind === 'diagram' ? 'line' : 'vpn', label: '', arrow: 'to' }; e.links.unshift(l); q = ''; openK = l.id; again(); };
+      // por tipo: um clique mostra ou tira do desenho todas as daquele tipo
+      const byKind = (ev) => { const b = ev.currentTarget.getBoundingClientRect(); BT.ui.contextMenu(b.left, b.bottom + 4, [{ head: 'Mostrar no desenho' }, ...[...kinds].map(([k, ls]) => { const n = ls.filter(on).length, full = n === ls.length; return { label: `${full ? '✅' : n ? '➖' : '◻️'} ${cut(k, 30)} (${n && !full ? n + ' de ' : ''}${ls.length})`, onClick: () => { ls.forEach((l) => showLink(d, l, !full)); again(); } }; })]); };
+      linksBox.appendChild(h('div', { class: 'topo-sub topo-lk-hd' }, [h('b', {}, `Ligações (${all.length})`), hid ? h('span', { class: 'muted' }, `${hid} fora do desenho`) : null, h('span', { class: 'grow' }),
+        all.length > max ? h('input', { class: 'inp inp-sm', type: 'search', value: q, placeholder: '🔎 Buscar…', 'aria-label': 'Buscar ligação', oninput: (ev) => { q = ev.target.value; rows(); } }) : null,
+        kinds.size > 1 ? h('button', { type: 'button', class: 'btn btn-ghost btn-xs', title: 'Mostrar ou esconder todas as de um tipo', onclick: byKind }, '👁 Por tipo ▾') : null,
+        ends.length > 1 ? h('button', { type: 'button', class: 'btn btn-sec btn-xs topo-lk-add', onclick: add }, '＋ Ligação') : null]));
+      const note = (t) => linksBox.appendChild(h('div', { class: 'muted topo-lk-note' }, t));
+      if (!all.length && ends.length < 2) { note('Adicione ao menos um equipamento (ou sincronize as redes) para ligar.'); return; }
+      const lay = hideOf(d), offL = [lay.auto && au.length ? 'as automáticas' : '', lay.links && e.links.length ? 'as feitas à mão' : '', lay.labels ? 'os nomes' : ''].filter(Boolean);
+      if (offL.length) linksBox.appendChild(h('div', { class: 'topo-warn' }, [h('span', {}, `👁 Camadas está escondendo ${offL.join(' e ')}.`),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', onclick: () => { const n = Object.assign({}, lay); ['auto', 'links', 'labels'].forEach((k) => delete n[k]); if (Object.keys(n).length) d.hide = n; else delete d.hide; again(); } }, 'Mostrar')]));
+      const listBox = h('div', { class: 'topo-lks' }); linksBox.appendChild(listBox);
       const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
       function rows() {
-        const nq = norm(q).trim(), find = all.length > 6;
-        const hit = all.filter((l) => !find || ((only === 'all' || (only === 'mine' ? !l.bk : only === 'auto' ? !!l.bk : only === 'custom' ? l.type === 'custom' : !on(l))) && (!nq || norm([nm[l.a], nm[l.b], kindName(l), l.label].join(' ')).includes(nq))));
-        listBox.replaceChildren(...hit.slice(0, max).map(row),
-          ...(hit.length ? [] : all.length ? [h('div', { class: 'muted', style: { fontSize: '12px', padding: '6px 0' } }, 'Nenhuma ligação com esse filtro.')] : []),
-          ...(hit.length > max ? [h('button', { type: 'button', class: 'btn btn-ghost btn-sm', onclick: () => { max = Infinity; rows(); } }, `Mostrar todas (${hit.length})`)] : []));
+        const nq = all.length > max ? norm(q).trim() : '';
+        const hit = all.filter((l) => !nq || norm([nm[l.a], nm[l.b], kindName(l), l.label].join(' ')).includes(nq));
+        const cutAt = showAllRows ? hit.length : max, seen = hit.filter((l, i) => i < cutAt || keyOf(l) === openK);
+        listBox.replaceChildren(...seen.map(row), ...(hit.length || !nq ? [] : [h('div', { class: 'muted topo-lk-note' }, 'Nenhuma ligação com essa busca.')]),
+          ...(hit.length > seen.length ? [h('button', { type: 'button', class: 'topo-lk-more', onclick: () => { showAllRows = true; rows(); } }, `Mostrar todas (${hit.length})`)] : []));
       }
+      const sampleSvg = (k) => `<svg width="38" height="12" aria-hidden="true"><line x1="${k.arrow === 'from' || k.arrow === 'both' ? 8 : 2}" x2="${k.arrow === 'to' || k.arrow === 'both' ? 30 : 36}" y1="6" y2="6" stroke="${k.c}" stroke-width="2.4"${k.dash ? ` stroke-dasharray="${k.dash}"` : ''}/>${k.arrow === 'to' || k.arrow === 'both' ? `<path d="M37,6 L29,2 V10 Z" fill="${k.c}"/>` : ''}${k.arrow === 'from' || k.arrow === 'both' ? `<path d="M1,6 L9,2 V10 Z" fill="${k.c}"/>` : ''}</svg>`;
+      /** Uma linha por ligação: 👁, amostra da linha, quem liga em quem e o nome. Clicar abre a edição embaixo. */
       function row(l) {
-        const vis = on(l), named = !l.nolabel && (l.label || autoName(l));
-        const end = (k, label) => (l.bk ? h('span', { class: 'topo-end', title: nm[l[k]] || l[k] }, nm[l[k]] || l[k]) : sel(ends.some((x) => x[0] === l[k]) ? ends : [[l[k], (nm[l[k]] || '?') + ' (fora do desenho)'], ...ends], l[k], (v) => { l[k] = v; }, label));
-        const set = (f) => (v) => { f(v); keep(l); };
-        return h('div', { class: 'topo-row topo-link' + (vis ? '' : ' off'), 'data-lk': l.bk || l.id }, [
-          h('button', { type: 'button', class: 'mini-btn topo-eye', 'aria-pressed': String(vis), title: vis ? 'No desenho: clique para tirar' : 'Fora do desenho: clique para mostrar', 'aria-label': 'Mostrar a ligação no desenho', onclick: () => { showLink(d, l, !vis); again(); } }, vis ? '👁' : '🚫'),
-          end('a', 'De'),
-          h('span', { class: 'topo-row-look' }, [
-            sel([['', '— Sem fluxo'], ['to', '→ Destino'], ['from', '← Origem'], ['both', '↔ Ambos']], lookOf(l).arrow, set((v) => { if (v) l.arrow = v; else delete l.arrow; }), 'Fluxo (para onde a seta aponta)')]),
-          end('b', 'Para'),
-          h('span', { class: 'topo-link-2' }, [
-            sel(typeOpts(l), typeOf(l), (v) => { setType(l, v); keep(l); if (v === 'custom') setTimeout(() => { const i = linksBox.querySelector(`[data-lk="${CSS.escape(l.bk || l.id)}"] .topo-name`); i && i.focus(); }, 0); }, 'Tipo da ligação'),
-            sel(Object.entries(DASHES).map(([k, v]) => [k, v[0]]), lineOf(l), set((v) => { l.line = v; }), 'Linha'),
-            h('input', { type: 'color', class: 'tl-any', value: lookOf(l).c, title: 'Cor da ligação', 'aria-label': 'Cor da ligação', oninput: (ev) => { l.color = ev.target.value; keep(l); save(true); } }),
-            h('input', { class: 'inp inp-sm topo-name', value: l.label || '', 'aria-label': 'Nome da ligação', placeholder: l.type === 'custom' ? 'Nome da ligação' : autoName(l) || 'Nome (opcional)', oninput: (ev) => { l.label = ev.target.value; delete l.nolabel; keep(l); save(true); } }),
-            h('button', { type: 'button', class: 'mini-btn topo-nm' + (named ? ' on' : ''), 'aria-pressed': String(!!named), title: named ? 'O nome aparece no desenho: clique para esconder' : 'Mostrar o nome no desenho', 'aria-label': 'Mostrar o nome no desenho', onclick: () => { l.nolabel = !!named; if (!named && !l.label && !autoName(l)) { const i = linksBox.querySelector(`[data-lk="${CSS.escape(l.bk || l.id)}"] .topo-name`); i && i.focus(); return; } keep(l); again(); } }, 'Aa'),
-            l.bk ? h('button', { type: 'button', class: 'mini-btn', disabled: (d.linkLook || {})[l.bk] ? null : true, title: 'Voltar ao que veio da sincronização', 'aria-label': 'Voltar ao padrão', onclick: () => { Object.keys(l).filter((k) => LOOK.includes(k)).forEach((k) => delete l[k]); Object.assign(l, l.base); keep(l); again(); } }, '↺')
-              : h('button', { type: 'button', class: 'mini-btn', title: 'Excluir ligação', 'aria-label': 'Excluir ligação', onclick: () => { e.links = e.links.filter((x) => x !== l); again(); } }, '✕')])
-        ]);
+        const k = lookOf(l), vis = on(l), open = keyOf(l) === openK, name = l.label || autoName(l);
+        const sample = h('span', { class: 'topo-lk-line' }); sample.innerHTML = sampleSvg(k);
+        const who = `${nm[l.a] || '?'} ${(ARROWS.find((x) => x[0] === k.arrow) || ARROWS[0])[1]} ${nm[l.b] || '?'}`;
+        return h('div', { class: 'topo-lk' + (vis ? '' : ' off') + (open ? ' open' : ''), 'data-lk': keyOf(l) }, [
+          h('div', { class: 'topo-lk-row' }, [
+            h('button', { type: 'button', class: 'mini-btn topo-eye', 'aria-pressed': String(vis), title: vis ? 'No desenho: clique para tirar' : 'Fora do desenho: clique para mostrar', 'aria-label': 'Mostrar no desenho: ' + who, onclick: () => { showLink(d, l, !vis); again(); } }, vis ? '👁' : '🚫'),
+            h('button', { type: 'button', class: 'topo-lk-main', 'aria-expanded': String(open), title: open ? 'Fechar' : 'Editar a ligação', onclick: () => { openK = open ? '' : keyOf(l); rows(); const b = linksBox.querySelector(`[data-lk="${CSS.escape(keyOf(l))}"] .topo-lk-main`); if (b) b.focus(); } },
+              [sample, h('span', { class: 'topo-lk-who' }, who), h('span', { class: 'topo-lk-name' + (l.nolabel ? ' mute' : '') }, name), h('span', { class: 'topo-lk-ar', 'aria-hidden': 'true' }, open ? '▴' : '▾')])]),
+          open ? edit(l) : null]);
+      }
+      function edit(l) {
+        const f = (t, el, cls = '') => h('label', { class: 'topo-lk-f ' + cls }, [h('span', {}, t), el]);
+        const pick = (opts, cur, fn) => h('select', { class: 'inp inp-sm', onchange: (ev) => { fn(ev.target.value); keep(l); again(); } }, opts.map(([v, t]) => h('option', { value: v, selected: v === cur }, t)));
+        const endSel = (key) => pick(ends.some((x) => x[0] === l[key]) ? ends : [[l[key], (nm[l[key]] || '?') + ' (fora do desenho)'], ...ends], l[key], (v) => { l[key] = v; });
+        // digitando o nome ou escolhendo a cor: atualiza a linha sem refazer a lista (refazer perderia o clique seguinte)
+        const nmChk = h('input', { type: 'checkbox', onchange: (ev) => { l.nolabel = !ev.target.checked; keep(l); again(); } });
+        const reset = l.bk ? h('button', { type: 'button', class: 'btn btn-ghost btn-xs', title: 'Volta ao que veio da sincronização', onclick: () => { LOOK.forEach((k) => delete l[k]); Object.assign(l, l.base); keep(l); again(); } }, '↺ Padrão') : null;
+        const state = () => { const name = l.label || autoName(l); nmChk.checked = !l.nolabel && !!name; nmChk.disabled = !name; if (reset) reset.style.display = (d.linkLook || {})[l.bk] ? '' : 'none'; };
+        const typed = () => { const o = linksBox.querySelector('.topo-lk.open'); if (o) { const t = o.querySelector('.topo-lk-name'); t.textContent = l.label || autoName(l); t.classList.toggle('mute', !!l.nolabel); o.querySelector('.topo-lk-line').innerHTML = sampleSvg(lookOf(l)); } state(); save(true); };
+        state();
+        return h('div', { class: 'topo-lk-ed' }, [
+          l.bk ? null : f('De', endSel('a'), 'w2'), l.bk ? null : f('Para', endSel('b'), 'w2'),
+          f('Tipo', pick(typeOpts(l), typeOf(l), (v) => { setType(l, v); if (v === 'custom') setTimeout(() => { const i = linksBox.querySelector('.topo-lk.open .topo-name'); if (i) i.focus(); }, 0); }), 'w2'),
+          f('Nome', h('input', { class: 'inp inp-sm topo-name', value: l.label || '', placeholder: l.type === 'custom' ? 'escreva o nome' : autoName(l) || 'opcional', oninput: (ev) => { l.label = ev.target.value; delete l.nolabel; keep(l); typed(); } }), 'w2'),
+          f('Linha', pick(Object.entries(DASHES).map(([k, v]) => [k, v[0]]), lineOf(l), (v) => { l.line = v; })),
+          f('Fluxo', pick([['', '— Sem fluxo'], ['to', '→ Destino'], ['from', '← Origem'], ['both', '↔ Ambos']], lookOf(l).arrow, (v) => { if (v) l.arrow = v; else delete l.arrow; })),
+          f('Cor', h('input', { type: 'color', class: 'tl-any', value: lookOf(l).c, oninput: (ev) => { l.color = ev.target.value; keep(l); typed(); } }), 'cor'),
+          h('div', { class: 'topo-lk-act' }, [
+            h('label', {}, [nmChk, 'Nome no desenho']),
+            l.bk ? reset
+              : h('button', { type: 'button', class: 'btn btn-ghost btn-xs', title: 'Apaga a ligação (Ctrl+Z desfaz)', onclick: () => { e.links = e.links.filter((x) => x !== l); openK = ''; again(); } }, '🗑️ Excluir')])]);
       }
       rows();
-      if (ends.length > 1) linksBox.appendChild(h('button', { class: 'btn-dashed', onclick: () => { q = ''; only = 'all'; e.links.unshift({ id: BT.uid('lnk'), a: ends[0][0], b: (ends.find((x, i) => i && x[0] === 'root') || ends[1])[0], type: d.kind === 'diagram' ? 'line' : 'vpn', label: '', arrow: 'to' }); again(); } }, '＋ Adicionar ligação'));
-      if (!au.length && (m.networks || []).length) linksBox.appendChild(h('div', { class: 'muted', style: { fontSize: '11.5px', marginTop: '4px' } }, styleOf(d) === 'compact' ? 'No Compacto as redes são agrupadas em cartões, sem linhas da sincronização. No Detalhado e no Livre elas aparecem aqui.' : 'Nenhuma linha da sincronização nas opções atuais do desenho (veja “Linhas” e “Caminhos”).'));
-      linksBox.appendChild(h('div', { class: 'muted', style: { fontSize: '11.5px', marginTop: '4px' } }, 'Dica: clique numa linha do desenho para mudar tipo, nome, cor e fluxo, ou puxe as bolinhas de um item selecionado para ligar. Tipo, nome, cor e fluxo continuam depois de sincronizar de novo.'));
+      if (!au.length && (m.networks || []).length) note(styleOf(d) === 'compact' ? 'O Compacto não tem linhas da sincronização; elas aparecem no Detalhado e no Livre.' : 'Nenhuma linha da sincronização nas opções atuais do desenho.');
     }
     draw();
     box.refresh = draw;
@@ -1218,11 +1235,11 @@
       const svgEl = () => preview.querySelector('svg');
       const toSvg = (ev) => { const m = svgEl().getScreenCTM(); return new DOMPoint(ev.clientX, ev.clientY).matrixTransform(m.inverse()); };
       const snap = (v) => Math.round(v / SNAP) * SNAP;
-      const ensureEx = () => (d.extra = Object.assign({ items: [], links: [], icons: [] }, d.extra || {}));
+      const ensureEx = () => ensureExtra(d);
       const isItem = (id) => extraOf(d).items.some((i) => i.id === id);
       const isNet = (id) => ((d.model && d.model.networks) || []).some((n) => n.id === id);
       const areaById = (id) => (V().areas || []).find((a) => a.id === id);
-      const nameOf = (id) => { if (id.startsWith('area:')) { const a = areaById(id.slice(5)); return a ? 'Área ' + (a.title || '') : 'Área'; } if (id === 'root') return PROV_NAME[d.provider] || 'Cloud'; const it = extraOf(d).items.find((i) => i.id === id); if (it) return itemName(it); const m = d.model || {}; const x = (m.networks || []).concat(m.hubs || []).find((n) => n.id === id); if (x) return x.name; if (EXIT[id]) return EXIT[id][0].charAt(0) + EXIT[id][0].slice(1).toLowerCase(); return id === 'internet' ? 'Internet' : id === 'onprem' ? 'On-premises' : id; };
+      const nameOf = (id) => { if (id.startsWith('area:')) { const a = areaById(id.slice(5)); return a ? 'Área ' + (a.title || '') : 'Área'; } if (id === 'root') return PROV_NAME[d.provider] || 'Cloud'; const it = extraOf(d).items.find((i) => i.id === id); if (it) return itemName(it); const m = d.model || {}; const x = (m.networks || []).concat(m.hubs || []).find((n) => n.id === id); if (x) return x.name; if (EXIT[id]) return exitName(EXIT[id]); return id === 'internet' ? 'Internet' : id === 'onprem' ? 'On-premises' : id; };
       const ensureLayout = () => {
         const v = V(); if (v.layout && Object.keys(v.layout).length) return;
         if (!isFree()) { d.style = styleOf(d); d.styleByUser = true; } // editou o detalhado/compacto: o estilo fica fixo neste bloco
@@ -1243,10 +1260,10 @@
       function editLink(ev, l, { gone, reset }) {
         const nm = (k) => cut(nameOf(k), 18);
         const title = () => `${nm(l.a)} ${(ARROWS.find((x) => x[0] === lookOf(l).arrow) || ARROWS[0])[1]} ${nm(l.b)}`;
-        const after = (typing) => { if (l.bk) keepLook(d, l); const b = pop.querySelector('.topo-pop-hd b'); if (b) b.textContent = title(); if (!typing && extraBox) extraBox.refresh(); save(typing); };
+        const after = (typing) => { if (l.bk) keepLook(d, l); const b = pop.querySelector('.topo-pop-hd b'); if (b) b.textContent = title(); if (extraBox) extraBox.refresh(); save(typing); };
         const out = (msg) => { closePop(); selLink = null; extraBox && extraBox.refresh(); save(); BT.ui.toast(msg, { action: undo, ms: 6000 }); };
         const look = () => lookCtl(l, after, gone, l.bk ? 'Tira esta ligação do desenho. Volta pela lista “Ligações” ou com “Reiniciar exibição”' : '');
-        const name = h('input', { class: 'inp inp-sm', value: l.label || '', 'aria-label': 'Nome da ligação', oninput: (e) => { l.label = e.target.value; delete l.nolabel; showNm(); after(true); }, onchange: () => extraBox && extraBox.refresh(),
+        const name = h('input', { class: 'inp inp-sm', value: l.label || '', 'aria-label': 'Nome da ligação', oninput: (e) => { l.label = e.target.value; delete l.nolabel; showNm(); after(true); },
           onkeydown: (e) => { if (e.key === 'Enter') { closePop(); selLink = null; extraBox && extraBox.refresh(); redraw(); } } });
         const chk = h('input', { type: 'checkbox', onchange: (e) => { l.nolabel = !e.target.checked; if (e.target.checked && !l.label && !autoName(l)) name.focus(); after(); } });
         const showNm = () => { name.placeholder = l.type === 'custom' ? 'escreva o nome da ligação' : autoName(l) || 'opcional, ex.: backup diário'; chk.checked = !l.nolabel && !!(l.label || autoName(l)); };
@@ -1778,7 +1795,7 @@
         BT.blocks.titleInput(block, ctx),
         h('div', { class: 'muted', style: { margin: '0 0 8px', fontSize: '12px' } }, 'Desenho livre (backup, VMs, aplicações…): adicione pelo “＋ Equipamento…”, arraste, ligue puxando as bolinhas e agrupe em áreas. Vem igual quando o book é copiado para o mês seguinte.'),
         tools, wrap,
-        BT.ui.opt.section('Itens, ligações e ícones', [(extraBox = extraEditor(d, () => save(true)))])
+        BT.ui.opt.section('Itens, ligações e ícones', [(extraBox = extraEditor(d, (typing) => { closePop(); save(typing); }))])
       ] : [
         BT.blocks.titleInput(block, ctx),
         syncRow,
@@ -1790,7 +1807,7 @@
             card('🚪', 'Mostrar no desenho', 'Peças extras junto de cada rede', [subLbl, gwSwitch], 'tp-gw'),
             linesRow, pathRow])]),
         nets.length ? list : null,
-        BT.ui.opt.section('Itens e ligações', [(extraBox = extraEditor(d, () => save(true)))])
+        BT.ui.opt.section('Itens e ligações', [(extraBox = extraEditor(d, (typing) => { closePop(); save(typing); }))])
       ]);
       // Ctrl+Z / Ctrl+Y em qualquer lugar do bloco (fora dos campos de texto)
       root.addEventListener('keydown', (e) => { if (e.target !== preview) onKey(e); });
@@ -1810,5 +1827,5 @@
   }));
   BT.blocks.topologySvg = svg;
   // para a janela de ícones (topology-picker.js), testes e depuração no console: BT.blocks.topo.EQ, .LAYERS…
-  BT.blocks.topo = { EQ, LINK, DASHES, flipArrow, LAYERS, autoLinks, autoLink, keepLook, showLink, setType, origIcon, accentOf, nodeColorOf, hiddenNodesOf, showAll, offCount, iconSvg, asItem, valueOf, hideOf, nodeIconsOf, svg, positions };
+  BT.blocks.topo = { ensureExtra, EQ, LINK, DASHES, flipArrow, LAYERS, autoLinks, autoLink, keepLook, showLink, setType, origIcon, accentOf, nodeColorOf, hiddenNodesOf, showAll, offCount, iconSvg, asItem, valueOf, hideOf, nodeIconsOf, svg, positions };
 })(window.BT);
