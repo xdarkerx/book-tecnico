@@ -318,8 +318,8 @@ e o book ganha um menu por conta (ex.: "AWS · PRD" e "AWS · HML"), também lis
 
 | Cloud | Credencial | Permissão (somente leitura) |
 |---|---|---|
-| OCI | `~/.oci/config` do servidor ou API key (tenancy, user, fingerprint, chave) | `inspect all-resources`, `read instances/volumes/virtual-network-family/buckets` |
-| AWS | profile de `~/.aws/credentials` ou Access Key | `ReadOnlyAccess` (ou `ec2:Describe*`, `s3:ListAllMyBuckets`) |
+| OCI | `~/.oci/config` do servidor, API key (tenancy, user, fingerprint, chave) **ou** a sua conta (login Oracle, no app local) | `inspect all-resources`, `read instances/volumes/virtual-network-family/buckets` |
+| AWS | profile de `~/.aws/credentials`, Access Key **ou** a sua conta (IAM Identity Center) | `ReadOnlyAccess` (ou `ec2:Describe*`, `s3:ListAllMyBuckets`) |
 | Azure | service principal (tenant, client id, secret) **ou** a sua conta Microsoft | role **Reader** nas assinaturas |
 | GCP | JSON de conta de serviço | `roles/viewer` |
 
@@ -582,7 +582,19 @@ Microsoft. O book recebe o que a sua conta pode ver.
   de quem entrou (cookie próprio, HttpOnly) e só ele a usa.
 - **Entrar com código** serve para quando o servidor está em outra máquina (microsoft.com/devicelogin).
 - **Outros sistemas:** Google Workspace, Sophos, Meraki, CrowdStrike, Tenable etc. não têm um aplicativo público de login
-  como o da Microsoft: pedem conta de serviço ou chave de API. O GLPI tem a *Sessão do navegador*.
+  como o da Microsoft: pedem conta de serviço ou chave de API. O GLPI tem a *Sessão do navegador*. AWS e OCI: veja abaixo.
+
+#### Login com a sua conta AWS (IAM Identity Center) e OCI
+- **AWS — 👤 Minha conta (Identity Center):** o mesmo login do `aws sso login`, sem access key e sem cadastrar nada.
+  Informe a **URL do portal de acesso** (ex.: `https://empresa.awsapps.com/start`) e a **região do Identity Center**.
+  Clique em **Entrar com a AWS**: a página da AWS abre com o código já preenchido; confira, entre e permita. O book usa
+  credenciais temporárias do papel escolhido (*ID da conta* e *Papel / permission set*; com uma conta e um papel só, podem
+  ficar vazios). Prefira um papel de leitura, como `ReadOnlyAccess`. Funciona no site e no app local; a sessão vale ~8 h.
+- **OCI — 👤 Minha conta (login Oracle):** o mesmo login do `oci session authenticate`, sem chave de API. **Só no app local**
+  (Book Técnico aberto no mesmo computador do navegador): a Oracle devolve a sessão para `http://localhost:8181`, então a
+  porta 8181 precisa estar livre. O app cria uma chave só para a sessão e confere que o token veio para ela. A sessão é
+  renovada sozinha por até 24 h. No site, use a chave de API.
+- As duas sessões ficam só na memória do servidor (nunca no banco, no backup ou no navegador) e são só de quem entrou.
 - **Onde fica a sessão:** nunca no banco, no backup, na transferência de books ou no navegador. Sem login no app, fica no
   computador, cifrada pelo Windows (`%LOCALAPPDATA%\BookTecnico`). Com login no app, fica só na memória do servidor e só
   quem entrou usa. Os books automáticos do site precisam do App Registration.

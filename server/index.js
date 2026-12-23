@@ -21,7 +21,20 @@ const LOCAL = localApp.LOCAL;
 const storage = require('./storage');
 const { httpError, clientIp } = require('./storage/common');
 const cloud = require('./cloud');
-const msUser = require('./cloud/ms-user'); // Azure e Microsoft 365 com a conta da pessoa
+const msUser0 = require('./cloud/ms-user'); // Azure, Microsoft 365, Entra ID… com a conta da pessoa
+const ssoUser = require('./cloud/sso-user'); // AWS (IAM Identity Center) e OCI (login pelo navegador) com a conta da pessoa
+/** Login da pessoa: escolhe o módulo pelo tipo do provedor (Microsoft ou AWS/OCI). */
+const msUser = {
+  pick: (t) => (msUser0.supports(t) ? msUser0 : ssoUser.supports(t) ? ssoUser : null),
+  supports: (t) => !!msUser.pick(t),
+  start: (o) => msUser.pick(o.type).start(o),
+  status: (id, who) => (ssoUser.has(id) ? ssoUser : msUser0).status(id, who),
+  cancel: (id, who) => { msUser0.cancel(id, who); ssoUser.cancel(id, who); },
+  info: (who, cl, conn, t, cfg) => (msUser.pick(t) ? msUser.pick(t).info(who, cl, conn, t, cfg) : null),
+  logout: async (who, cl, conn, cfg) => { await msUser0.logout(who, cl, conn, cfg); await ssoUser.logout(who, cl, conn, cfg); },
+  attach: (who, cl, conn, t, cfg) => (msUser.pick(t) ? msUser.pick(t).attach(who, cl, conn, t, cfg) : cfg),
+  canKeep: (t) => msUser0.supports(t) && msUser0.canKeep()
+};
 const imageFetch = require('./image-fetch'); // ícones da topologia por link
 const glpiBrowser = require('./cloud/glpi-browser'); // GLPI pela sessão de outra aba do navegador
 const glpiLogin = require('./cloud/glpi-login'); // GLPI: login numa janela dedicada (app local), sessão guardada no servidor
@@ -181,7 +194,7 @@ function msWho(req, me, res) {
   return id ? 'b:' + id : '';
 }
 async function msConn(q, provider) {
-  if (!isProv(provider) || !msUser.supports(provType(provider))) throw httpError(400, 'Este provedor não tem login com a conta Microsoft.');
+  if (!isProv(provider) || !msUser.supports(provType(provider))) throw httpError(400, 'Este provedor não tem login com a conta da pessoa.');
   return (await storage.api.getConnections(q.cliente)).providers?.[provider];
 }
 
@@ -462,20 +475,20 @@ async function api(req, res, url) {
       logs.audit('connections.glpi-logout', `GLPI: sessão guardada apagada para o cliente ${q.cliente}`);
       return send(res, 200, { ok: true });
     }
-    // ── Azure e Microsoft 365 com a conta da pessoa (a sessão fica no servidor, nunca no navegador nem no banco) ──
+    // ── Microsoft, AWS e OCI com a conta da pessoa (a sessão fica no servidor, nunca no navegador nem no banco) ──
     case 'GET /api/cloud/ms/session': {
       const who = msWho(req, me); const cfg = await msConn(q, q.provider);
       // sem login no app, qualquer navegador pode entrar (a sessão fica presa a ele); com login, precisa estar logado
-      return send(res, 200, { session: who ? await msUser.info(who, q.cliente, q.provider, provType(q.provider), cfg) : null, allowed: !auth.enabled() || !!who, browser: sameMachine(req), keeps: !auth.enabled() && sameMachine(req) && msUser.canKeep(), perBrowser: !auth.enabled() && !sameMachine(req) });
+      return send(res, 200, { session: who ? await msUser.info(who, q.cliente, q.provider, provType(q.provider), cfg) : null, allowed: !auth.enabled() || !!who, browser: sameMachine(req), keeps: !auth.enabled() && sameMachine(req) && msUser.canKeep(provType(q.provider)), perBrowser: !auth.enabled() && !sameMachine(req) });
     }
     case 'POST /api/cloud/ms/login': {
       const { provider, mode } = await readBody(req);
       const who = msWho(req, me, res);
-      if (!who) throw httpError(403, 'Entre no Book Técnico (login do app) para usar a sua conta Microsoft.');
-      if (mode === 'browser' && !sameMachine(req)) throw httpError(400, 'Neste endereço, use "Entrar com código".');
+      if (!who) throw httpError(403, 'Entre no Book Técnico (login do app) para entrar com a sua conta (Microsoft, AWS ou OCI).');
       const cfg = await msConn(q, provider);
-      const r = await msUser.start({ who, cliente: q.cliente, conn: provider, type: provType(provider), cfg, mode: mode === 'browser' ? 'browser' : 'code', keep: who === 'local' });
-      logs.audit('connections.ms-login', `Login com conta Microsoft iniciado (${provType(provider)}) para o cliente ${q.cliente}`);
+      if (mode === 'browser' && !sameMachine(req) && msUser0.supports(provType(provider))) throw httpError(400, 'Neste endereço, use "Entrar com código".');
+      const r = await msUser.start({ who, cliente: q.cliente, conn: provider, type: provType(provider), cfg, mode: mode === 'browser' ? 'browser' : 'code', keep: who === 'local', local: sameMachine(req) });
+      logs.audit('connections.ms-login', `Login com a conta da pessoa iniciado (${provType(provider)}) para o cliente ${q.cliente}`);
       return send(res, 200, r);
     }
     case 'GET /api/cloud/ms/login': return send(res, 200, msUser.status(q.id, msWho(req, me)));

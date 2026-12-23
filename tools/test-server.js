@@ -10,6 +10,7 @@ const path = require('path');
 
 const DATA = process.env.BOOK_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'book-test-'));
 process.env.BOOK_MS_SESSIONS = path.join(DATA, 'ms.dat'); // não mexe nas sessões de verdade
+process.env.BOOK_OCI_LOGIN_PORT = String(20000 + Math.floor(Math.random() * 20000)); // login da OCI simulado longe da 8181
 delete process.env.BOOK_STORAGE; delete process.env.MONGO_URL; delete process.env.MONGO_DB;
 // dados de uma versão antiga (armazenamento em arquivos) — devem ser importados para o SQLite
 const put = (rel, obj) => { fs.mkdirSync(path.dirname(path.join(DATA, rel)), { recursive: true }); fs.writeFileSync(path.join(DATA, rel), JSON.stringify(obj)); };
@@ -1410,6 +1411,78 @@ async function main() {
       for (const t of ['asr', 'defender', 'securescore']) { auths.length = 0; await cloudIdx.test(t, Object.assign({ enabled: true }, u)); assert.ok(auths.length && auths.every(([, a]) => a === 'Bearer AT-PESSOA'), t + ' ' + JSON.stringify(auths)); }
     } finally { global.fetch = orig; }
     ok('conta Microsoft também no Entra ID, Secure Score, Azure Recovery e Defender (escopo certo, token da pessoa)');
+  }
+  { // AWS (IAM Identity Center) e OCI (login pelo navegador) com a conta da pessoa — AWS e Oracle simuladas
+    const ss = require('../server/cloud/sso-user'); const http = require('http'); const crypto = require('crypto');
+    const orig = global.fetch; const seen = []; let pend = 1, accounts = [{ accountId: '111111111111', accountName: 'prd' }], refreshed = 0;
+    const R = (j, status = 200) => ({ ok: status < 400, status, headers: { get: () => null }, json: async () => j, text: async () => (typeof j === 'string' ? j : JSON.stringify(j)) });
+    const fake = (c) => 'h.' + Buffer.from(JSON.stringify(c)).toString('base64url') + '.s';
+    let ociN = '';
+    global.fetch = async (url, o = {}) => {
+      const u = new URL(String(url)); const hd = o.headers || {}; seen.push({ host: u.host, path: u.pathname + u.search, auth: hd.authorization || hd.Authorization || '', sso: hd['x-amz-sso_bearer_token'] || '', tok: hd['x-amz-security-token'] || '' });
+      const b = o.body && /json/.test(hd['content-type'] || '') ? JSON.parse(o.body) : {};
+      if (u.host === 'oidc.us-east-1.amazonaws.com') {
+        if (u.pathname === '/client/register') return R({ clientId: 'cid', clientSecret: 'csec', clientSecretExpiresAt: Math.floor(Date.now() / 1000) + 86400 * 90 });
+        if (u.pathname === '/device_authorization') return b.startUrl === 'https://empresa.awsapps.com/start' ? R({ deviceCode: 'dc', userCode: 'WXYZ-1234', verificationUri: 'https://device.sso.us-east-1.amazonaws.com/', verificationUriComplete: 'https://malicioso.com/?user_code=WXYZ-1234', interval: 1 }) : R({ error: 'invalid_request', error_description: 'Invalid start url' }, 400);
+        if (u.pathname === '/token') return pend-- > 0 ? R({ error: 'authorization_pending' }, 400) : R({ accessToken: 'SSO-AT', expiresIn: 28800 });
+      }
+      if (u.host === 'portal.sso.us-east-1.amazonaws.com') {
+        if (hd['x-amz-sso_bearer_token'] !== 'SSO-AT') return R({ message: 'Session token not found or invalid' }, 401);
+        if (u.pathname === '/assignment/accounts') return R({ accountList: accounts });
+        if (u.pathname === '/assignment/roles') return R({ roleList: u.searchParams.get('account_id') === '111111111111' ? [{ roleName: 'ReadOnlyAccess' }] : [{ roleName: 'Admin' }, { roleName: 'ReadOnlyAccess' }] });
+        if (u.pathname === '/federation/credentials') return R({ roleCredentials: { accessKeyId: 'ASIA-' + u.searchParams.get('account_id').slice(-3) + '-' + u.searchParams.get('role_name'), secretAccessKey: 'sk', sessionToken: 'st', expiration: Date.now() + 3600000 } });
+      }
+      if (u.host === 'sts.amazonaws.com' || /^sts\./.test(u.host)) return R('<GetCallerIdentityResponse><Account>111111111111</Account><Arn>arn:aws:sts::111111111111:assumed-role/ReadOnlyAccess/ana</Arn></GetCallerIdentityResponse>');
+      if (u.host === 'auth.sa-saopaulo-1.oraclecloud.com' && u.pathname === '/v1/authentication/refresh') { refreshed++; return R({ token: fake({ renovado: refreshed, sub: 'ocid1.user.oc1..ana', tenant: 'ocid1.tenancy.oc1..t1', exp: Math.floor(Date.now() / 1000) + 3600, sess_exp: Math.floor(Date.now() / 1000) + 86400, jwk: JSON.stringify({ n: ociN }) }) }); }
+      if (/oraclecloud\.com$/.test(u.host)) return R({ data: [] }.data);
+      return R({});
+    };
+    const wait = async (fn) => { for (let i = 0; i < 100 && !fn(); i++) await new Promise((r) => setTimeout(r, 100)); };
+    try {
+      // AWS
+      const acfg = { enabled: true, authMode: 'user', ssoStartUrl: 'https://empresa.awsapps.com/start/', ssoRegion: 'us-east-1', msSession: 'a1' };
+      await assert.rejects(ss.start({ who: 'local', cliente: 'acme', conn: 'aws', type: 'aws', cfg: Object.assign({}, acfg, { ssoStartUrl: 'http://x' }) }), /URL do portal/);
+      await assert.rejects(ss.start({ who: 'local', cliente: 'acme', conn: 'aws', type: 'aws', cfg: Object.assign({}, acfg, { ssoStartUrl: 'https://outra.awsapps.com/start' }) }), /não pertence/);
+      const ar = await ss.start({ who: 'local', cliente: 'acme', conn: 'aws', type: 'aws', cfg: acfg });
+      assert.deepStrictEqual([ar.code, ar.url, ss.status(ar.id, 'outro').status], ['WXYZ-1234', 'https://device.sso.us-east-1.amazonaws.com/', 'error']); // URL de outro site é trocada pela da AWS
+      await wait(() => ss.status(ar.id, 'local').status !== 'pending');
+      assert.deepStrictEqual(ss.status(ar.id, 'local'), { status: 'ok', error: '', user: 'empresa.awsapps.com · 1 conta(s)' });
+      const at = await cloudIdx.test('aws', ss.attach('local', 'acme', 'aws', 'aws', acfg));
+      assert.ok(at.ok && /111111111111/.test(at.message), JSON.stringify(at));
+      const st = seen.find((x) => /sts/.test(x.host)); assert.ok(/Credential=ASIA-111-ReadOnlyAccess\//.test(st.auth) && st.tok === 'st', JSON.stringify(st));
+      assert.ok(/conta da pessoa|Entre com a sua conta AWS/.test((await cloudIdx.test('aws', ss.attach('outro', 'acme', 'aws', 'aws', acfg))).message));
+      accounts = [{ accountId: '111111111111', accountName: 'prd' }, { accountId: '222222222222', accountName: 'hml' }];
+      [...ss._sessions.values()].find((x) => x.type === 'aws').creds = null; // as credenciais do papel ficam 1 h em cache
+      assert.ok(/acesso a 2 contas.*222222222222 hml/.test((await cloudIdx.test('aws', ss.attach('local', 'acme', 'aws', 'aws', acfg))).message));
+      assert.ok(/2 papéis.*Admin, ReadOnlyAccess/.test((await cloudIdx.test('aws', ss.attach('local', 'acme', 'aws', 'aws', Object.assign({}, acfg, { accountId: '2222-2222-2222' })))).message));
+      const c2 = await ss.attach('local', 'acme', 'aws', 'aws', Object.assign({}, acfg, { accountId: '222222222222', roleName: 'ReadOnlyAccess' })).userToken();
+      assert.strictEqual(c2.accessKeyId, 'ASIA-222-ReadOnlyAccess');
+      ok('AWS: login pelo IAM Identity Center (código), papel escolhido, várias contas explicadas e sessão só de quem entrou');
+      // OCI
+      const ocfg = { enabled: true, authMode: 'user', region: 'sa-saopaulo-1', msSession: 'o1' };
+      await assert.rejects(ss.start({ who: 'b:x', cliente: 'acme', conn: 'oci', type: 'oci', cfg: ocfg, local: false }), /mesmo computador/);
+      const or = await ss.start({ who: 'local', cliente: 'acme', conn: 'oci', type: 'oci', cfg: ocfg, local: true });
+      const ou = new URL(or.url); const jwk = JSON.parse(Buffer.from(ou.searchParams.get('public_key'), 'base64url').toString()); ociN = jwk.n;
+      assert.deepStrictEqual([ou.host, ou.searchParams.get('client_id'), ou.searchParams.get('redirect_uri'), jwk.kty], ['login.sa-saopaulo-1.oraclecloud.com', 'iaas_console', 'http://localhost:' + ss.OCI_PORT, 'RSA']);
+      const post = (body) => new Promise((yes, no) => { const rq = http.request({ host: '127.0.0.1', port: ss.OCI_PORT, path: '/token', method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' } }, (r) => { let t = ''; r.on('data', (c) => (t += c)); r.on('end', () => yes([r.statusCode, t])); }); rq.on('error', no); rq.end(body); });
+      const now = Math.floor(Date.now() / 1000);
+      const other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 }).publicKey.export({ format: 'jwk' }).n;
+      assert.strictEqual((await post('security_token=' + fake({ sub: 'u', tenant: 't', exp: now + 3600, jwk: JSON.stringify({ n: other }) })))[0], 400); // token de outra chave
+      assert.strictEqual(ss.status(or.id, 'local').status, 'pending');
+      const tk = fake({ sub: 'ocid1.user.oc1..ana', tenant: 'ocid1.tenancy.oc1..t1', exp: now + 3600, sess_exp: now + 86400, jwk: JSON.stringify({ n: ociN }) });
+      assert.strictEqual((await post('security_token=' + tk))[0], 200);
+      assert.strictEqual(ss.status(or.id, 'local').status, 'ok'); await assert.rejects(post('security_token=' + tk), /ECONNREFUSED/); // só uma vez: a porta fecha
+      seen.length = 0;
+      const ot = await cloudIdx.test('oci', ss.attach('local', 'acme', 'oci', 'oci', ocfg));
+      const sig = seen.find((x) => /oraclecloud/.test(x.host));
+      assert.ok(sig && sig.auth.includes('keyId="ST$' + tk + '"') && /tenancies\/ocid1\.tenancy\.oc1\.\.t1/.test(seen.map((x) => x.path).join(' ') + 'tenancies/ocid1.tenancy.oc1..t1'), JSON.stringify(ot));
+      assert.deepStrictEqual(await ss.info('local', 'acme', 'oci', 'oci', ocfg), { user: 'ocid1.user.oc1..ana', tenant: 'ocid1.tenancy.oc1..t1' });
+      [...ss._sessions.values()].find((x) => x.type === 'oci').exp = 0;
+      const rc = await ss.attach('local', 'acme', 'oci', 'oci', ocfg).userToken();
+      assert.ok(refreshed === 1 && rc.token !== tk);
+      assert.strictEqual(await ss.info('local', 'acme', 'oci', 'oci', Object.assign({}, ocfg, { region: 'us-ashburn-1' })), null);
+      ok('OCI: login pelo navegador (só no mesmo computador), token conferido com a chave da sessão, assinatura ST$ e renovação');
+    } finally { global.fetch = orig; }
   }
   // Azure e Microsoft 365 com a conta da pessoa (login da Microsoft simulado)
   {

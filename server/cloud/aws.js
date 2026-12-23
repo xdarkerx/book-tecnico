@@ -2,6 +2,7 @@
  * Config (por cliente):
  *   { profile?: 'default', credentialsFile?: '~/.aws/credentials',
  *     accessKeyId?, secretAccessKey?, sessionToken?, regions: 'sa-east-1,us-east-1' }
+ * ou authMode: 'user' → login da pessoa pelo IAM Identity Center (AWS SSO): { ssoStartUrl, ssoRegion, accountId?, roleName? }
  * Permissões somente leitura: ec2:Describe*, s3:ListAllMyBuckets, s3:GetBucketLocation, cloudwatch:GetMetricStatistics,
  *   sts:GetCallerIdentity, backup:List*, dlm:Get*, securityhub:GetFindings, iam:ListAccountAliases (ou a política ReadOnlyAccess)
  * Regiões: as informadas na conexão ou, se vazio, todas as regiões habilitadas na conta.
@@ -36,7 +37,9 @@ function sign({ method, host, region, service, path = '/', query = {}, body = ''
   return { headers: h, signature, canonicalQuery };
 }
 
-function credentials(cfg) {
+async function credentials(cfg) {
+  // login da pessoa pelo IAM Identity Center (sso-user.js): credenciais temporárias do papel escolhido
+  if (cfg.authMode === 'user') return U.userToken(cfg);
   if (cfg.accessKeyId && cfg.secretAccessKey) return { accessKeyId: cfg.accessKeyId, secretAccessKey: cfg.secretAccessKey, sessionToken: cfg.sessionToken };
   const profile = cfg.profile || process.env.AWS_PROFILE || 'default';
   try {
@@ -86,7 +89,7 @@ function managedOf(item) {
 }
 
 async function test(cfg) {
-  const creds = credentials(cfg);
+  const creds = await credentials(cfg);
   const [xml] = await query(creds, 'sts', 'us-east-1', 'GetCallerIdentity', {}, '2011-06-15');
   return { message: `Conectado à conta ${U.text(U.find(xml, 'Account')[0])} (${U.text(U.find(xml, 'Arn')[0])})` };
 }
@@ -94,7 +97,7 @@ async function test(cfg) {
 const period = (opts = {}) => ({ from: opts.from ? new Date(opts.from + 'T00:00:00Z') : new Date(Date.now() - 31 * 86400000), to: opts.to ? new Date(opts.to + 'T23:59:59Z') : new Date() });
 const inPeriod = (d, p) => { const t = new Date(d); return t >= p.from && t <= p.to; };
 async function pull(cfg, kind, opts = {}) {
-  const creds = credentials(cfg);
+  const creds = await credentials(cfg);
   const regs = await regionsOf(creds, cfg);
   if (kind === 'backup') {
     const warn = [];
@@ -226,7 +229,7 @@ const SEV_PT = { CRITICAL: 'Crítica', HIGH: 'Alta', MEDIUM: 'Média', LOW: 'Bai
 const sevPt = (s) => SEV_PT[String(s || '').toUpperCase()] || String(s || '');
 /** Geral › Tenant (formato AWS). */
 async function tenant(cfg) {
-  const creds = credentials(cfg);
+  const creds = await credentials(cfg);
   const [xml] = await query(creds, 'sts', 'us-east-1', 'GetCallerIdentity', {}, '2011-06-15');
   let alias = '';
   try { const [ax] = await query(creds, 'iam', 'us-east-1', 'ListAccountAliases', {}, '2010-05-08'); alias = U.text(U.find(ax, 'member')[0] || { text: '' }); } catch (e) { /* sem iam:ListAccountAliases */ }
@@ -248,7 +251,7 @@ async function findings(creds, r, filters, maxPages = 100) {
 const EQ = (v) => [{ Value: v, Comparison: 'EQUALS' }];
 /** Security Hub: % de controles aprovados, controles reprovados (recomendações) e findings críticos/altos de outros serviços (alertas). */
 async function score(cfg) {
-  const creds = credentials(cfg);
+  const creds = await credentials(cfg);
   const scores = []; const recs = {}; const alerts = [];
   for (const r of await regionsOf(creds, cfg)) {
     const status = {};
@@ -370,7 +373,7 @@ async function snapshots(creds, regs, p, o = {}) {
 
 /** Amazon Inspector: vulnerabilidades de pacotes (CVEs) ativas nas instâncias EC2, imagens e funções. Permissão: inspector2:ListFindings. */
 async function vulns(cfg) {
-  const creds = credentials(cfg);
+  const creds = await credentials(cfg);
   const V = require('./vulns');
   const list = []; const errs = []; let ok = 0;
   for (const r of await regionsOf(creds, cfg)) {
