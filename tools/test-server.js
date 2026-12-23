@@ -1214,7 +1214,7 @@ async function main() {
   const [gi] = await gcp.pull({ serviceAccountJson: JSON.stringify(sa) }, 'servers');
   assert.deepStrictEqual([gi.rows[0].Name, gi.rows[0]['Internal IP'], gi.rows[0]['Operating System']], ['gce-app01', '10.10.0.2', 'debian-12-bookworm']); ok('GCP instâncias (JWT assinado)');
   assert.strictEqual(gi.rows.find((r) => r.Name === 'gce-img')['Operating System'], 'ubuntu-2204-jammy'); ok('GCP: instância sem licença no disco usa a imagem do disco de boot');
-  assert.deepStrictEqual(gi.rows.map((r) => [r['Gerenciado por'], r['Grupo gerenciado']]), [['', ''], ['Cluster GKE', 'gke-prd / pool-1'], ['Grupo gerenciado (MIG)', 'mig-web']]); ok('GCP: nós do GKE e VMs de grupo gerenciado marcados');
+  assert.deepStrictEqual(gi.rows.map((r) => [r['Gerenciado por'], r['Grupo gerenciado']]), [['', ''], ['', ''], ['Cluster GKE', 'gke-prd / pool-1'], ['Grupo gerenciado (MIG)', 'mig-web']]); ok('GCP: nós do GKE e VMs de grupo gerenciado marcados');
 
   // Zabbix (JSON-RPC)
   const ts = (d) => Math.floor(new Date(d).getTime() / 1000);
