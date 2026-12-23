@@ -474,7 +474,7 @@
             fresh.forEach((b) => {
               if (b.type !== 'topology' || !prev || prev.type !== 'topology') return;
               const keep = it.how === 'keep' || (it.how !== 'replace' && !!prev.data.syncKeep);
-              ['title', 'hidden', 'extra', 'layout', 'bends', 'areas', 'views', 'hide', 'nodeIcons', 'hiddenNodes', 'showPeering', 'pathOff', 'pathLines', 'linkLook', 'zone', 'zoneView', 'zoneFree', 'showGateways', ...(prev.data.styleByUser ? ['style', 'styleByUser', 'showSubnets'] : [])]
+              ['title', 'hidden', 'extra', 'layout', 'bends', 'areas', 'views', 'hide', 'nodeIcons', 'nodeColors', 'hiddenNodes', 'showPeering', 'pathOff', 'pathLines', 'linkLook', 'zone', 'zoneView', 'zoneFree', 'showGateways', ...(prev.data.styleByUser ? ['style', 'styleByUser', 'showSubnets'] : [])]
                 .forEach((k) => { if (prev.data[k] !== undefined) b.data[k] = prev.data[k]; });
               if (keep) b.data.syncKeep = true; else BT.blocks.topo.showAll(b.data);
             });

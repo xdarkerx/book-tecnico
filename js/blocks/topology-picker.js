@@ -6,6 +6,8 @@
  *       d        dados do bloco (os ícones próprios ficam em d.extra.icons)
  *       current  'firewall' | 'icon:<id>' (realça o atual)
  *       onPick   (valor) → 'tipo' ou 'icon:<id>'; sem onPick a janela só gerencia "Meus ícones"
+ *       color    cor escolhida ('' = padrão) · base: cor padrão, só para a prévia · onColor(cor | ''): com ela a janela oferece a cor
+ *       original { svg, onPick }: mostra "Original" em todas as categorias (volta ao ícone da sincronização)
  *       tab      categoria aberta ('mine' = Meus ícones)
  *   BT.blocks.topoPicker.addIcon(d, src, nome)   guarda uma imagem (data: URL) no book → {id, name, src}
  *   BT.blocks.topoPicker.fromLink(d, url)        baixa a imagem do link (pelo servidor, ou direto se o site deixar)
@@ -14,7 +16,7 @@
 (function (BT) {
   const h = BT.h;
   const T = () => BT.blocks.topo;
-  const ensure = (d) => (d.extra = Object.assign({ items: [], links: [], icons: [] }, d.extra || {}));
+  const ensure = (d) => T().ensureExtra(d);
   const ICON_OK = /^data:image\/(png|jpe?g|gif|webp|svg\+xml)[;,]/i;
 
   async function addIcon(d, src, name) {
@@ -40,12 +42,12 @@
   }
 
   /** Desenho de um tipo (ou ícone próprio) num quadrado, para botões e listas. */
-  const preview = (d, value, size = 40) => {
-    const svg = T().iconSvg(value, ensure(d).icons, size);
+  const preview = (d, value, size = 40, color = '') => {
+    const svg = T().iconSvg(value, ensure(d).icons, size, color);
     return h('span', { class: 'tpk-ic', html: `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${svg}</svg>` });
   };
 
-  function open({ d, title = 'Escolher ícone', current = '', onPick = null, tab = '', onChange = null }) {
+  function open({ d, title = 'Escolher ícone', current = '', onPick = null, tab = '', onChange = null, color = '', base = '', onColor = null, original = null }) {
     const EQ = T().EQ;
     const cats = (BT.topoIcons ? BT.topoIcons.CATS : []).map((c) => Object.assign({}, c, { kinds: c.kinds.filter((k) => EQ[k]) }));
     // tipos que não estão em nenhuma categoria (novos em topology.js) aparecem em "Outros"
@@ -59,7 +61,20 @@
     const search = h('input', { class: 'inp', type: 'search', placeholder: '🔎 Buscar ícone (ex.: firewall, vpn, ec2, veeam)…', oninput: (e) => { q = e.target.value.trim().toLowerCase(); draw(); } });
     const changed = () => { onChange && onChange(); };
     const pick = (v) => { if (!onPick) return; m.close(); onPick(v); };
-    const tileBtn = (value, label, extra) => h('button', { type: 'button', class: 'tpk-tile' + (value === current ? ' on' : ''), title: label, onclick: () => pick(value), disabled: onPick ? null : true }, [preview(d, value), h('span', {}, label), extra || null]);
+    const tileBtn = (value, label, extra) => h('button', { type: 'button', class: 'tpk-tile' + (value === current ? ' on' : ''), title: label, onclick: () => pick(value), disabled: onPick ? null : true }, [preview(d, value, 40, color || (/^net_/.test(value) ? base : '')), h('span', {}, label), extra || null]);
+    // cor: vale na hora no desenho (a janela continua aberta para escolher o ícone também)
+    const COLORS = ['#c0392b', '#e8590c', '#b86e00', '#2f9e44', '#00845f', '#0b6fa4', '#1c7ed6', '#5E3FE1', '#c23b6c', '#5f6788', '#1f2547'];
+    const colors = h('div', { class: 'tpk-colors', role: 'group', 'aria-label': 'Cor do ícone' });
+    const setColor = (c, typing) => { color = c; onColor(c); draw(); if (!typing) drawColors(); };
+    function drawColors() {
+      const cur = color.toLowerCase();
+      colors.replaceChildren(h('b', {}, 'Cor'), ...COLORS.map((c) => h('button', { type: 'button', class: 'tl-c' + (c.toLowerCase() === cur ? ' on' : ''), title: 'Cor ' + c, 'aria-label': 'Cor ' + c, 'aria-pressed': String(c.toLowerCase() === cur), style: { background: c }, onclick: () => setColor(c) })),
+        h('input', { type: 'color', class: 'tl-any', value: color || base || '#5E3FE1', title: 'Outra cor', 'aria-label': 'Outra cor', oninput: (e) => setColor(e.target.value, true), onchange: () => drawColors() }),
+        h('button', { type: 'button', class: 'btn btn-ghost btn-xs', disabled: color ? null : true, onclick: () => setColor('') }, '↺ Cor padrão'),
+        h('span', { class: 'muted' }, 'Logotipos e imagens próprias mantêm a cor deles.'));
+    }
+    const origTile = () => (original ? [h('button', { type: 'button', class: 'tpk-tile tpk-orig' + (!current ? ' on' : ''), title: 'Volta ao ícone e à cor que vieram da sincronização', onclick: () => { m.close(); original.onPick(); } }, [
+      original.svg ? h('span', { class: 'tpk-ic', html: `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">${original.svg}</svg>` }) : h('span', { class: 'tpk-ic', style: { fontSize: '26px' } }, '↩'), h('span', {}, '↩ Original')])] : []);
     const nameOf = (k) => EQ[k][0].replace(/^\S+\s/, '');
 
     function mine() {
@@ -97,13 +112,13 @@
       }
       if (at === 'mine') { grid.append(h('div', { class: 'tpk-hd' }, 'Meus ícones (guardados no book)'), ...mine()); return; }
       const c = cats.find((x) => x.id === at) || cats[0];
-      grid.append(h('div', { class: 'tpk-hd' }, c.label), h('div', { class: 'tpk-tiles' }, c.kinds.map((k) => tileBtn(k, nameOf(k)))));
+      grid.append(h('div', { class: 'tpk-hd' }, c.label), h('div', { class: 'tpk-tiles' }, [...origTile(), ...c.kinds.map((k) => tileBtn(k, nameOf(k)))]));
     }
-    draw();
+    draw(); if (onColor) drawColors();
     const m = BT.ui.modal.open({
       title, size: 'lg',
-      body: [h('div', { class: 'tpk' }, [search, h('div', { class: 'tpk-body' }, [side, grid])])],
-      footer: [h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, onPick ? 'Cancelar' : 'Fechar')]
+      body: [h('div', { class: 'tpk' }, [search, onColor ? colors : null, h('div', { class: 'tpk-body' }, [side, grid])])],
+      footer: [h('button', { class: 'btn btn-ghost btn-sm', onclick: () => m.close() }, onPick && !onColor ? 'Cancelar' : 'Fechar')]
     });
     setTimeout(() => search.focus(), 30);
     return m;

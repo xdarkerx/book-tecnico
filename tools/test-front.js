@@ -588,11 +588,21 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     const s1 = T.svg(two({ line: 'dash', color: '#ffcc00', arrow: 'to', label: 'fluxo' }));
     assert.ok(/stroke="#ffcc00" stroke-width="2" stroke-dasharray="7 5"/.test(s1) && />fluxo</.test(s1) && !/fill="#ffcc00">fluxo/.test(s1) && !/NaN|undefined/.test(s1), 'texto do rótulo legível');
     assert.ok(!/onload|script/.test(T.svg(two({ color: '"><script>', line: 'constructor' }))) && !/Só a linha/.test(T.svg(two({}))));
-    const old = two({ type: 'vpn' }), b4 = T.svg(old); assert.ok(/>VPN</.test(b4) && /stroke="#c23b6c"/.test(b4)); TP.toLine(old.extra.links[0]);
-    assert.strictEqual(JSON.stringify([old.extra.links[0].type, old.extra.links[0].line, old.extra.links[0].color, old.extra.links[0].label]), JSON.stringify(['line', 'dash', '#c23b6c', 'VPN'])); assert.ok(/>VPN</.test(T.svg(old)));
+    // tipos também na topologia livre; customizado usa o nome escrito; nome e linha escondidos um a um
+    assert.ok(/>VPN</.test(T.svg(two({ type: 'vpn' }))) && />Peer link</.test(T.svg(two({ type: 'peerlink' }))) && />Ethernet</.test(T.svg(two({ type: 'ethernet' }))));
+    assert.strictEqual(Object.keys(TP.LINK).pop(), 'custom'); const cu = T.svg(two({ type: 'custom', label: 'Anel <b>óptico' })); assert.ok(/>Anel &lt;b&gt;óptico</.test(cu) && !/Customizado/.test(cu) && !/Customizado/.test(T.svg(two({ type: 'custom' }))));
+    assert.ok(!/>MPLS 1</.test(T.svg(two({ type: 'mpls', label: 'MPLS 1', nolabel: true }))) && /stroke-dasharray="1[^"]*"|stroke="#/.test(T.svg(two({ type: 'mpls', nolabel: true }))));
+    const cutM = two({ type: 'vpn', label: 'some', off: true }); assert.ok(!/>some</.test(T.svg(cutM)) && TP.offCount(cutM) === 1); TP.showAll(cutM); assert.ok(/>some</.test(T.svg(cutM)) && TP.offCount(cutM) === 0);
+    const chg = { type: 'vpn', line: 'dot', color: '#123456', label: 'n' }; TP.setType(chg, 'custom'); assert.strictEqual(JSON.stringify([chg.type, chg.line, chg.color, chg.label]), JSON.stringify(['custom', 'dot', '#123456', 'n'])); TP.setType(chg, 'mpls'); assert.ok(!chg.line && !chg.color && chg.label === 'n');
     const auto = Object.assign({}, d, { hidden: [], style: 'free', styleByUser: true }); assert.ok(!/topo-arrow/.test(T.svg(auto)));
     const key = (T.svg(auto, 900, { editor: true }).match(/data-bend="([^"]+)"/) || [])[1]; assert.ok(key); const withLook = T.svg(Object.assign({}, auto, { linkLook: { [key]: { arrow: 'to', color: '#123456' } } }));
     assert.ok((withLook.match(/topo-arrow/g) || []).length === 1 && /stroke="#123456"/.test(withLook)); const gone = Object.assign({}, auto, { linkLook: { [key]: { arrow: 'to', off: true } } }); assert.ok(!/topo-arrow/.test(T.svg(gone)) && !T.svg(gone, 900, { editor: true }).includes(`data-bend="${key}"`)); assert.strictEqual(TP.offCount(gone), 1); TP.showAll(gone); assert.strictEqual(JSON.stringify([TP.offCount(gone), gone.linkLook]), JSON.stringify([0, { [key]: { arrow: 'to' } }]));
+    { // automáticas: tipo, nome e mostrar/esconder ficam em linkLook; "padrão" limpa
+      const da = Object.assign({}, auto, { linkLook: undefined }), all = TP.autoLinks(da), l = all.find((x) => x.base.type === 'auto'); assert.ok(all.length > 1 && l);
+      TP.setType(l, 'custom'); l.label = 'Rota X'; TP.keepLook(da, l); assert.ok(/>Rota X</.test(T.svg(da)) && />Rota X</.test(T.svg(Object.assign({}, da, { style: 'tree' }))), 'nos dois estilos');
+      TP.setType(l, ''); TP.keepLook(da, l); assert.ok(!('type' in ((da.linkLook || {})[l.bk] || {})));
+      TP.showLink(da, l, false); assert.strictEqual(TP.offCount(da), 1); assert.ok(!T.svg(da, 900, { editor: true }).includes(`data-bend="${l.bk}"`)); TP.showLink(da, l, true); assert.strictEqual(TP.offCount(da), 0);
+      const bad = Object.assign({}, da, { linkLook: { [l.bk]: { type: 'constructor', label: '<script>', color: '"><x', line: '__proto__', arrow: 'zz' } } }); assert.ok(!/<script|"><x|NaN|undefined/.test(T.svg(bad))); }
     assert.deepStrictEqual(['to', 'from', 'both', undefined].map((a) => String(TP.flipArrow({ arrow: a }).arrow)), ['from', 'to', 'both', 'undefined']); ok('topologia: linha, cor e seta nas ligações manuais e automáticas; ligação antiga mantém a aparência'); }
   ok('topologia só com itens manuais (sem sincronizar): desenha os itens ligados e o bloco não some do book');
   // modo livre (arrastar): posição gravada vale, as ligações acompanham, o editor marca os nós e o book não
@@ -1077,6 +1087,16 @@ assert.ok(new RegExp(B.ZEBRA).test(defs.score.word(sec2, { target: 'word', state
     assert.ok(!TP.svg(net, 760).includes('FGT'));
     net.nodeIcons = { n1: 'fortigate' }; const s2 = TP.svg(net, 760);
     assert.ok(s2.includes('FGT') && s2.includes('vcn-prod'), 'rede com ícone trocado mostra o ícone novo e o nome');
+    assert.ok(s2.includes('10.0.0.0/16'), 'o cartão da rede continua inteiro');
+    { // ícone e cor em todo nó, em todo estilo e provedor; d.extra é sempre o mesmo objeto
+      const M = { networks: [{ id: 'n1', name: 'vcn-a', cidr: '10.0.0.0/16', subnets: [{ name: 's', cidr: '10.0.0.0/24', egress: 'nat', via: 'nat', private: ['hub'] }], gateways: [{ type: 'NAT GW' }] }], hubs: [{ id: 'h1', type: 'DRG', name: 'drg' }], links: [{ a: 'n1', b: 'h1', type: 'attach' }, { a: 'h1', b: 'onprem', type: 'vpn' }] };
+      for (const provider of ['oci', 'vmware']) for (const style of ['free', 'tree', 'compact']) {
+        const x = { title: 't', provider, style, styleByUser: true, hidden: [], model: M }, ids = Object.keys(TP.positions(x)); assert.ok(ids.length);
+        for (const id of ids) for (const ic of ['firewall', 'net_lock', 'oci_vcn', 'icon:nada', 'constructor']) { const s9 = TP.svg(Object.assign({}, x, { nodeIcons: { [id]: ic }, nodeColors: { [id]: '#0a1b2c' } }), 760); assert.ok(!/NaN|undefined|function/.test(s9), [provider, style, id, ic].join()); }
+        if (ids.includes('n1')) assert.ok(TP.svg(Object.assign({}, x, { nodeIcons: { n1: 'net_lock' }, nodeColors: { n1: '#0a1b2c' } }), 760).includes('#0a1b2c'), provider + style);
+      }
+      const e0 = {}, a1 = TP.ensureExtra(e0); a1.links = [1]; assert.ok(TP.ensureExtra(e0) === a1 && e0.extra.links.length === 1); }
+    net.nodeIcons = { n1: 'net_db' }; net.nodeColors = { n1: '#12ab34' }; const sc = TP.svg(net, 760); assert.ok(sc.includes('#12ab34') && sc.includes('10.0.0.0/16')); net.nodeColors = { n1: '"><script>' }; assert.ok(!TP.svg(net, 760).includes('script')); delete net.nodeColors; assert.ok(TP.origIcon(net, 'n1').startsWith('<'));
     ok('topologia: trocar o ícone de uma rede da sincronização (nodeIcons) aparece no desenho');
     const pe = { title: 't', style: 'tree', styleByUser: true, provider: 'oci', hidden: [], model: { networks: [{ id: 'a1', name: 'vcn-a', subnets: [], gateways: [] }, { id: 'b1', name: 'vcn-b', subnets: [], gateways: [] }],
       hubs: [{ id: 'h1', type: 'DRG', name: 'drg-x' }], links: [{ a: 'a1', b: 'h1', type: 'attach' }, { a: 'a1', b: 'b1', type: 'peering' }] }, views: { tree: { layout: { a1: { x: 10, y: 300 } } } } };

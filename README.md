@@ -712,7 +712,7 @@ descrita abaixo.
 
 **Logotipos dos fabricantes.** Por padrão a cloud aparece com o logotipo dela (Oracle, AWS, Azure, Google Cloud,
 VMware…) e equipamentos como FortiGate, Veeam, Hyper-V e Kubernetes com o do fabricante. Para trocar: clique direito ›
-*🎨 Trocar ícone…*; *↩ Voltar ao ícone original* devolve o logotipo. A janela de ícones tem a categoria
+*🎨 Ícone e cor…*; *↩ Voltar ao ícone e à cor originais* devolve o logotipo. A janela de ícones tem a categoria
 *🏷️ Fabricantes*, com os mesmos logotipos do catálogo de Conexões.
 
 **☁️ Zona da cloud: sim ou não.** No Livre e no Detalhado de uma cloud, o editor tem, logo abaixo do estilo, a opção *☁️ Zona da
@@ -726,8 +726,8 @@ desenho*; **Ctrl+Z** desfaz a limpeza.
 **🧩 Topologia livre (backup, VMs…).** Bloco à parte, sem redes da cloud: um desenho de arrastar para mostrar o fluxo
 de backup, as VMs de um host, uma aplicação… Tem, além dos equipamentos da topologia de rede, **VM**, **host /
 hypervisor**, **servidor de backup**, **repositório de backup**, **fita / LTO**, **bucket / storage em cloud** e **banco
-de dados**. As ligações não têm tipo (VPN, MPLS…): você escolhe a **linha** (direta, tracejada ou pontilhada), a **cor**, a
-**seta** e um rótulo opcional. Usa o mesmo editor (áreas, ligar puxando, desfazer,
+de dados**. As ligações têm os mesmos tipos da topologia de rede (VPN, MPLS, Peer link, Ethernet… ou *Só a linha*), com
+**linha**, **cor**, **seta** e nome. Usa o mesmo editor (áreas, ligar puxando, desfazer,
 zoom, ícones próprios).
 
 **Copiar o book para o mês seguinte.** Copiando tudo, as topologias vêm exatamente como estão. Copiando *só a
@@ -749,11 +749,14 @@ desenho automático como ponto de partida:
   redimensiona; um clique abre título, cor e *Excluir área* (os itens de dentro continuam).
 - **Ligar puxando:** o item selecionado mostra quatro bolinhas; puxe uma até outro item. *🔗 Ligar a…* continua como
   alternativa (selecione, clique no botão e depois no destino).
-- **Editar a ligação no desenho:** clique na linha ou no rótulo para trocar o tipo, o rótulo, inverter ou excluir.
+- **Editar a ligação no desenho:** clique na linha para abrir o balão. Vale para as feitas à mão e para as da
+  sincronização. O **Tipo** pode ser VPN, MPLS, Link dedicado, Peering, Peer link, Ethernet, Fibra óptica, SD-WAN, Wi-Fi,
+  Internet, Backup… e, no fim da lista, **✏️ Customizado…**, em que você escreve o **nome da ligação**. Em *Mostrar*, dá para
+  tirar do desenho a ligação ou só o nome dela, sem perder o que foi configurado.
 - **Linha, cor e seta:** no mesmo balão, a linha pode ser direta, tracejada ou pontilhada, com qualquer cor, e o fluxo (seta) aponta
   para o destino, para a origem ou para os dois lados. **— Sem fluxo** tira a seta, **⇄ Inverter** vira a seta para o outro
-  lado e **🗑️ Excluir** apaga a ligação (as automáticas saem do desenho e voltam com *👀 Reiniciar exibição* ou na próxima
-  sincronização). Ligação nova já nasce apontando de quem você puxou para onde soltou.
+  lado e **🗑️ Excluir** apaga a ligação (as automáticas só saem do desenho e voltam pela lista *Ligações*, com *👀 Reiniciar exibição*
+  ou na próxima sincronização). Ligação nova já nasce apontando de quem você puxou para onde soltou.
   Vale também para as ligações automáticas da topologia de rede (clique na linha); a escolha continua depois de sincronizar.
   Trocar o **tipo** volta a linha e a cor para as do tipo.
 - **Mover uma ligação:** arraste a linha (ou o rótulo) pelo meio, inclusive as automáticas (rede → hub, saídas,
@@ -777,13 +780,13 @@ desenho automático como ponto de partida:
 - **Botão direito:**
   - *no vazio:* adicionar equipamento ali (com os últimos usados à mão), criar área, selecionar tudo, camadas e
     reorganizar;
-  - *num item, rede, hub ou na cloud:* **🎨 Trocar ícone…** (abre a mesma janela; numa rede da sincronização o ícone
-    trocado fica guardado e volta com *↩ Voltar ao ícone original*), nome e detalhe, ligar a…, duplicar, criar área
+  - *num item, rede, hub ou na cloud:* **🎨 Ícone e cor…** (abre a mesma janela; numa rede só o ícone e a cor mudam, o cartão
+    com CIDR e subnets continua. A categoria *🌐 Redes* tem os ícones de rede, e **↩ Original** devolve o da sincronização), nome e detalhe, ligar a…, duplicar, criar área
     em volta, **🙈 Ocultar do desenho** (em qualquer nó: rede, hub/DRG, a própria cloud ou um item; não apaga nada) e,
     nos itens, **🗑️ Remover**. Para voltar: botão direito no vazio › *Mostrar ocultos* (ou Ctrl+Z);
-  - *com vários selecionados:* trocar o ícone de todos, criar área em volta, duplicar e remover;
+  - *com vários selecionados:* ícone e cor de todos, criar área em volta, duplicar e remover;
   - *numa área:* título e cor, selecionar o que está dentro, adicionar equipamento dentro e excluir;
-  - *numa ligação:* linha, cor e rótulo, inverter o fluxo, sem fluxo, trocar o tipo ou a linha e excluir.
+  - *numa ligação:* tipo, nome, linha, cor e fluxo, inverter, sem fluxo, tirar do desenho e excluir.
 - **👁 Camadas:** esconde ou mostra tipos inteiros de itens: *equipamentos*, *redes/hubs/cloud*, *ligações
   automáticas*, *ligações manuais*, *rótulos das ligações*, *áreas* e *legendas*. Vale no editor e no book (PDF, Word,
   HTML e apresentação). O botão mostra quantas camadas estão escondidas; *Mostrar tudo* volta todas.
@@ -796,7 +799,7 @@ desenho automático como ponto de partida:
 - Posições e áreas ficam gravadas no book e continuam na próxima sincronização. Uma rede nova que chegar depois entra
   na posição automática; arraste-a ou use *Reorganizar*. O PDF, o HTML e o Word saem exatamente como ficou na tela.
 
-**Itens e ligações manuais.** No editor do bloco, em *Itens e ligações manuais*:
+**Itens e ligações.** No editor do bloco, em *Itens e ligações*:
 - **Equipamentos:** todos os da janela de ícones. Cada item tem o botão do ícone (clique para trocar), nome, um
   detalhe (ex.: IP, local) e fica **acima** (padrão, como o on-premises) ou **abaixo** da topologia.
 - **Ícones próprios:** em *🖼️ Meus ícones* (no topo da lista ou na janela de ícones): *📁 Enviar imagem* (PNG, JPG,
@@ -805,9 +808,11 @@ desenho automático como ponto de partida:
   qualquer outro equipamento. Com o servidor, quem baixa o link é o servidor, e ele só aceita endereços públicos
   (localhost, redes privadas e o endereço de metadados da cloud são recusados) e SVG sem scripts. Sem servidor, o
   navegador tenta baixar e só consegue se o site permitir (CORS); se não, baixe o arquivo e use *Enviar imagem*.
-- **Ligações:** de um item para outro item, para a cloud (raiz), um hub (DRG, Transit Gateway…) ou uma rede, do tipo
-  **VPN** (tracejada), **MPLS**, **link dedicado**, **internet** (pontilhada) ou **LAN**, com rótulo (ex.: *VPN IPsec
-  200 Mb*). A legenda mostra só os tipos usados. Ligação para uma rede escondida não aparece.
+- **Ligações:** uma linha para cada ligação, **todas** elas: as da sincronização, as feitas à mão e as customizadas. O 👁
+  põe ou tira do desenho; clicar na linha abre a edição (tipo, nome, linha, fluxo, cor, nome no desenho) com **↺ Padrão**
+  (volta ao que veio da sincronização) ou **🗑️ Excluir**. **👁 Por tipo** mostra ou esconde todas de um tipo de uma vez; com
+  mais de 8 ligações há busca. **＋ Ligação** liga um item a outro item, à cloud (raiz), a um hub (DRG, Transit Gateway…) ou a
+  uma rede. A legenda mostra só os tipos usados. Ligação para uma rede escondida não aparece.
 - Dá para montar a topologia **só com itens manuais**, sem sincronizar nada. Itens, ligações e ícones **continuam**
   quando as redes são sincronizadas de novo.
 

@@ -149,6 +149,7 @@
 
   // ordem do seletor; tipos de topology.js (firewall, router…) entram aqui também
   const CATS = [
+    { id: 'nets', label: '🌐 Redes (VCN, VPC, VNet)', kinds: ['net_net', 'net_app', 'net_db', 'net_globe', 'net_desktop', 'net_storage', 'net_backup', 'net_mgmt', 'net_lock', 'net_cloud', 'oci_vcn', 'aws_vpc', 'az_vnet', 'gcp_vpc'] },
     { id: 'net', label: '🔀 Rede e switches', kinds: ['router', 'switch', 'l3switch', 'wifi', 'lb', 'vpngw', 'sdwan', 'proxy', 'dns', 'internet'] },
     { id: 'sec', label: '🛡️ Segurança', kinds: ['firewall', 'waf', 'ids', 'vaultkey', 'siem'] },
     { id: 'forti', label: '🧱 Fortinet', kinds: ['fortigate', 'forticlient', 'fortiap', 'fortiswitch', 'fortianalyzer', 'fortimanager'] },
